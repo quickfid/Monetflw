@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -68,7 +71,7 @@ import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.logic.Fmt
 import java.time.LocalDate
 
-private enum class Page { MENU, PROFILE, CATEGORIES, MANDATORY, ACCOUNTS, PEOPLE, NOTIFICATIONS, SYNC, REPORTS }
+private enum class Page { MENU, PROFILE, CATEGORIES, MANDATORY, ACCOUNTS, PEOPLE, NOTIFICATIONS, APPEARANCE, SYNC, REPORTS }
 
 private data class Quad(val title: String, val sub: String, val iconKey: String, val page: Page)
 
@@ -91,6 +94,7 @@ fun SettingsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         Page.ACCOUNTS -> "Счета"
                         Page.PEOPLE -> "Люди"
                         Page.NOTIFICATIONS -> "Уведомления"
+                        Page.APPEARANCE -> "Внешний вид"
                         Page.REPORTS -> "Отчёты"
                         else -> "Google Таблица"
                     },
@@ -106,6 +110,7 @@ fun SettingsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             Page.ACCOUNTS -> AccountsPage(vm)
             Page.PEOPLE -> PeoplePage(vm)
             Page.NOTIFICATIONS -> NotificationsPage(vm)
+            Page.APPEARANCE -> AppearancePage(vm)
             Page.SYNC -> SyncPage(vm)
             Page.REPORTS -> ReportsHost(vm, PaddingValues(0.dp))
         }
@@ -117,40 +122,58 @@ fun SettingsScreen(vm: BudgetViewModel, padding: PaddingValues) {
 private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
     val settings by vm.settings.collectAsState()
     val unsynced by vm.unsyncedCount.collectAsState()
-    var currency by remember(settings.currency) { mutableStateOf(settings.currency) }
+    val accounts by vm.accounts.collectAsState()
+    val categories by vm.categories.collectAsState()
+    val mandatory by vm.mandatory.collectAsState()
+
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) vm.exportCsv(uri)
     }
-
     val backupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
     }
     val restoreLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importBackup(uri)
     }
-    val notifPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) vm.setDailyReminder(true)
-    }
+
     var confirmRestore by remember { mutableStateOf(false) }
     var confirmReset by remember { mutableStateOf(false) }
+    var resetWord by remember { mutableStateOf("") }
+
     if (confirmReset) {
         AlertDialog(
-            onDismissRequest = { confirmReset = false },
-            title = { Text("Сбросить все данные?") },
-            text = { Text("Все операции, счета, планы и вклады на этом телефоне будут удалены, и откроется стартовая настройка заново.") },
+            onDismissRequest = { confirmReset = false; resetWord = "" },
+            title = { Text("Сбросить все данные?", color = MaterialTheme.colorScheme.error) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Все операции, счета, планы и вклады на этом телефоне будут удалены. Рекомендуем сначала сделать резервную копию.")
+                    OutlinedTextField(
+                        value = resetWord,
+                        onValueChange = { resetWord = it },
+                        label = { Text("Введите УДАЛИТЬ для подтверждения") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
             confirmButton = {
-                TextButton(onClick = { confirmReset = false; vm.resetAllData() }) {
+                TextButton(
+                    enabled = resetWord.trim().equals("УДАЛИТЬ", ignoreCase = true),
+                    onClick = { confirmReset = false; resetWord = ""; vm.resetAllData() }
+                ) {
                     Text("Сбросить", color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Отмена") } }
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false; resetWord = "" }) { Text("Отмена") }
+            }
         )
     }
     if (confirmRestore) {
         AlertDialog(
             onDismissRequest = { confirmRestore = false },
             title = { Text("Восстановить из копии?") },
-            text = { Text("Все текущие данные в приложении будут заменены данными из файла.") },
+            text = { Text("Текущие данные в приложении будут полностью заменены данными из выбранного файла.") },
             confirmButton = {
                 TextButton(onClick = { confirmRestore = false; restoreLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }) {
                     Text("Выбрать файл")
@@ -160,11 +183,16 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
         )
     }
 
-    var reorderMode by remember { mutableStateOf(false) }
-    val defaultMenuKeys = remember { listOf("profile", "accounts", "mandatory", "categories", "notifications", "people", "sync") }
-    val orderedMenuKeys = remember(settings.menuOrder) {
-        val custom = settings.menuOrder.filter { it in defaultMenuKeys }
-        custom + defaultMenuKeys.filter { it !in custom }
+    val ctx = LocalContext.current
+    val appVer = remember(ctx) { AppUpdater.currentVersion(ctx) }
+    val profileSub = buildString {
+        if (settings.userName.isNotBlank()) append(settings.userName) else append("Имя и даты")
+        if (settings.monthlyIncome > 0L) append(" · ${Fmt.money(settings.monthlyIncome, settings.currency, false)}")
+    }
+    val syncSub = when {
+        settings.apiUrl.isBlank() || settings.token.isBlank() -> "Не подключена"
+        unsynced > 0 -> "Не отправлено: $unsynced"
+        else -> "🟢 Синхронизировано"
     }
 
     Column(
@@ -172,278 +200,250 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text("Ещё", style = MaterialTheme.typography.headlineSmall)
-            TextButton(onClick = { reorderMode = !reorderMode }) {
-                Text(if (reorderMode) "Готово ✓" else "↕ Порядок")
+        Text("Ещё", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp))
+
+        if (vm.message.isNotEmpty()) {
+            Text(vm.message, modifier = Modifier.padding(horizontal = 6.dp), color = MaterialTheme.colorScheme.primary)
+        }
+
+        // 1. Профиль и данные
+        MenuGroup("ПРОФИЛЬ И ДАННЫЕ") {
+            MenuItem("Профиль", profileSub, "family") { open(Page.PROFILE) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Счета", "${accounts.size} шт.", "income") { open(Page.ACCOUNTS) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Люди", settings.persons.joinToString(", ").ifBlank { "Добавить участников" }, "cafe") { open(Page.PEOPLE) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Категории", "${categories.size} категорий", "shopping") { open(Page.CATEGORIES) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Платежи", "${mandatory.size} в месяц", "utilities") { open(Page.MANDATORY) }
+        }
+
+        // 2. Аналитика и облако
+        MenuGroup("АНАЛИТИКА И ОБЛАКО") {
+            MenuItem("Отчёты", "Динамика доходов и расходов", "savings") { open(Page.REPORTS) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Поделиться отчётом", "Отправить сводку за месяц в таблицу", "transfer") { vm.exportReport(vm.month) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Google Таблица", syncSub, "education") { open(Page.SYNC) }
+        }
+
+        // 3. Настройки и оформление
+        MenuGroup("НАСТРОЙКИ") {
+            MenuItem("Уведомления", "Напоминания и авто-учёт банков", "phone") { open(Page.NOTIFICATIONS) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem(
+                "Внешний вид",
+                "${if (settings.uiStyle == "classic") "Классика" else "Матовое стекло"} · Валюта ${settings.currency}",
+                "entertainment"
+            ) { open(Page.APPEARANCE) }
+        }
+
+        // 4. Данные и резервные копии
+        MenuGroup("ДАННЫЕ И РЕЗЕРВНЫЕ КОПИИ") {
+            MenuItem("Резервная копия", "Сохранить все данные в JSON-файл", "credit") {
+                backupLauncher.launch("family_budget_backup_${LocalDate.now()}.json")
+            }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Восстановить", "Заменить текущие данные из копии", "home") { confirmRestore = true }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            MenuItem("Экспорт CSV", "Выгрузить операции для Excel", "transport") {
+                exportLauncher.launch("budget_${LocalDate.now()}.csv")
             }
         }
+
+        // 5. О приложении
+        MenuGroup("О ПРИЛОЖЕНИИ") {
+            MenuItem(
+                "Проверить обновления",
+                if (vm.checkingUpdate) "Проверяем…" else "Версия v$appVer · 🔒 Данные только на вашем телефоне",
+                "gifts"
+            ) { vm.checkForUpdate(silent = false) }
+        }
+
+        // 6. Опасная зона (отдельно внизу)
+        Text(
+            "ОПАСНАЯ ЗОНА",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
+        Surface(
+            shape = RoundedCornerShape(22.dp),
+            color = Sheet.tone(Tone.EXPENSE),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f))
+        ) {
+            ListItem(
+                headlineContent = { Text("Сбросить все данные", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold) },
+                supportingContent = { Text("Удалит все операции, счета, планы и вклады") },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier.clickable { confirmReset = true }
+            )
+        }
+    }
+}
+
+@Composable
+private fun MenuGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 8.dp)
+        )
         Surface(
             shape = RoundedCornerShape(22.dp),
             color = Sheet.glass(),
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
         ) {
-            Column {
-                orderedMenuKeys.forEachIndexed { idx, key ->
-                    val entry = when (key) {
-                        "profile" -> Quad("Профиль", "Имя, доход и даты поступлений", "other", Page.PROFILE)
-                        "accounts" -> Quad("Счета", "Карты и наличные", "income", Page.ACCOUNTS)
-                        "mandatory" -> Quad("Платежи", "Ежемесячные, окно дат и галочки", "utilities", Page.MANDATORY)
-                        "categories" -> Quad("Категории", "Расходы и доходы", "shopping", Page.CATEGORIES)
-                        "notifications" -> Quad("Уведомления", "Время, дни и напоминания", "phone", Page.NOTIFICATIONS)
-                        "people" -> Quad("Люди", settings.persons.joinToString(", "), "family", Page.PEOPLE)
-                        else -> Quad(
-                            "Google Таблица",
-                            if (settings.apiUrl.isBlank()) "Не подключена" else "Не отправлено: $unsynced",
-                            "phone",
-                            Page.SYNC
-                        )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+            Column(content = content)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearancePage(vm: BudgetViewModel) {
+    val settings by vm.settings.collectAsState()
+    val currencies = remember { listOf("₽", "$", "€", "₸", "₴", "Br") }
+    val styles = remember { listOf("modern" to "Матовое стекло", "classic" to "Классика") }
+    val accents = remember {
+        listOf(
+            Triple("teal", "Бирюза", Color(0xFF158055)),
+            Triple("calm_glass", "Графит", Color(0xFF293D47)),
+            Triple("emerald", "Изумруд", Color(0xFF127A52)),
+            Triple("ocean", "Океан", Color(0xFF1D4ED8)),
+            Triple("violet", "Фиолет", Color(0xFF6D28D9)),
+            Triple("amber", "Янтарь", Color(0xFFB45309))
+        )
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Section("Валюта") {
+            Text(
+                "Символ валюты отображается рядом со всеми суммами без пересчёта курса.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                currencies.forEach { cur ->
+                    val selected = settings.currency == cur
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Sheet.glass(),
+                        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else Sheet.border()),
+                        modifier = Modifier.clickable { vm.setCurrency(cur) }
                     ) {
-                        Box(Modifier.weight(1f)) {
-                            MenuItem(entry.title, entry.sub, entry.iconKey) {
-                                if (!reorderMode) open(entry.page)
-                            }
-                        }
-                        if (reorderMode) {
-                            Row(Modifier.padding(end = 6.dp)) {
-                                TextButton(
-                                    onClick = {
-                                        if (idx > 0) {
-                                            val next = orderedMenuKeys.toMutableList()
-                                            val tmp = next[idx - 1]
-                                            next[idx - 1] = next[idx]
-                                            next[idx] = tmp
-                                            vm.setMenuOrder(next)
-                                        }
-                                    },
-                                    enabled = idx > 0
-                                ) { Text("↑") }
-                                TextButton(
-                                    onClick = {
-                                        if (idx < orderedMenuKeys.lastIndex) {
-                                            val next = orderedMenuKeys.toMutableList()
-                                            val tmp = next[idx + 1]
-                                            next[idx + 1] = next[idx]
-                                            next[idx] = tmp
-                                            vm.setMenuOrder(next)
-                                        }
-                                    },
-                                    enabled = idx < orderedMenuKeys.lastIndex
-                                ) { Text("↓") }
-                            }
-                        }
-                    }
-                }
-                MenuItem("Отчёты", "Анализ доходов, расходов и динамики", "savings") { open(Page.REPORTS) }
-                MenuItem("Отправить отчёт в таблицу", "Таблицы и графики для другого человека", "transfer") {
-                    vm.exportReport(vm.month)
-                }
-                MenuItem("Экспорт CSV", "Все операции в файл", "education") {
-                    exportLauncher.launch("budget_${LocalDate.now()}.csv")
-                }
-                MenuItem("Резервная копия", "Сохранить все данные в файл", "credit") {
-                    backupLauncher.launch("family_budget_backup_${LocalDate.now()}.json")
-                }
-                MenuItem("Восстановить", "Из файла резервной копии", "health") { confirmRestore = true }
-                MenuItem("Сбросить все данные", "Очистить всё и пройти настройку заново", "other") { confirmReset = true }
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = Sheet.glass(),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-        ) {
-            Column(Modifier.padding(vertical = 8.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = currency,
-                        onValueChange = { if (it.length <= 4) currency = it },
-                        label = { Text("Валюта") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(onClick = { vm.setCurrency(currency) }) { Text("Применить") }
-                }
-                HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                var salaryText by remember(settings.monthlyIncome) {
-                    mutableStateOf(
-                        if (settings.monthlyIncome > 0L) Fmt.plain(settings.monthlyIncome) else ""
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    MoneyField(
-                        value = salaryText,
-                        onChange = { salaryText = it },
-                        label = "Фикс. зарплата, ${settings.currency}",
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(
-                        onClick = {
-                            val cents = Fmt.parseCents(salaryText) ?: 0L
-                            vm.setFixedSalary(cents)
-                        }
-                    ) { Text("Сохранить") }
-                }
-                if (vm.message.isNotEmpty()) {
-                    Text(vm.message, modifier = Modifier.padding(16.dp), color = MaterialTheme.colorScheme.primary)
-                }
-                HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("🔔 Напоминание в 20:00", style = MaterialTheme.typography.bodyLarge)
-                        Text("Ежедневно вечером, чтобы не забыть записать траты", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = settings.dailyReminder,
-                        onCheckedChange = { enabled ->
-                            if (enabled && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-                                notifPermLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                vm.setDailyReminder(enabled)
-                            }
-                        }
-                    )
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("🖼️ Размытые обои рабочего стола", style = MaterialTheme.typography.bodyLarge)
-                        Text("Фон из обоев телефона с эффектом Liquid Glass", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(
-                        checked = settings.wallpaperBackground,
-                        onCheckedChange = { vm.setWallpaperBackground(it) }
-                    )
-                }
-                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(
-                        "Прозрачность стекла: ${(settings.glassOpacity * 100).toInt()}%",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Slider(
-                        value = settings.glassOpacity,
-                        onValueChange = { vm.setGlassOpacity(it) },
-                        valueRange = 0.20f..0.85f
-                    )
-                }
-                if (settings.wallpaperBackground && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
                         Text(
-                            "Сила размытия обоев: ${settings.blurRadius}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Slider(
-                            value = settings.blurRadius.toFloat(),
-                            onValueChange = { vm.setBlurRadius(it.toInt()) },
-                            valueRange = 0f..120f
+                            if (selected) "$cur ✓" else cur,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        "Стиль интерфейса",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("classic" to "Классика", "modern" to "Матовое стекло").forEach { (key, label) ->
-                            FilterChip(
-                                selected = settings.uiStyle == key,
-                                onClick = { vm.setUiStyle(key) },
-                                label = { Text(label) }
-                            )
-                        }
-                    }
-                    Text(
-                        "Акцентный цвет",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+            }
+        }
+
+        Section("Стиль интерфейса") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                styles.forEach { (key, label) ->
+                    val selected = settings.uiStyle == key
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { vm.setUiStyle(key) },
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (selected) MaterialTheme.colorScheme.primary else Sheet.glass(),
+                        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.2.dp, if (selected) MaterialTheme.colorScheme.primary else Sheet.border())
                     ) {
-                        listOf(
-                            Triple("teal", "Бирюза", Color(0xFF1B6B7A)),
-                            Triple("emerald", "Изумруд", Color(0xFF127A52)),
-                            Triple("indigo", "Индиго", Color(0xFF3E44A8)),
-                            Triple("graphite", "Графит", Color(0xFF2E3A47))
-                        ).forEach { (key, label, swatch) ->
-                            val selected = settings.accentTheme == key
+                        Text(
+                            if (selected) "✓ $label" else label,
+                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+                            textAlign = TextAlign.Center,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+        }
+
+        Section("Акцентный цвет") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                accents.forEach { (key, label, swatch) ->
+                    val selected = settings.accentTheme == key
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = if (selected) swatch.copy(alpha = 0.28f) else Sheet.glass(),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) swatch else Sheet.border()),
+                        modifier = Modifier.clickable { vm.setAccentTheme(key) }
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (selected) swatch.copy(alpha = 0.85f) else Sheet.glass(),
-                                contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                border = BorderStroke(
-                                    if (selected) 2.dp else 1.dp,
-                                    if (selected) Color.White else Sheet.border()
-                                ),
-                                modifier = Modifier.clickable { vm.setAccentTheme(key) }
+                                shape = CircleShape,
+                                color = swatch,
+                                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.85f)),
+                                modifier = Modifier.size(18.dp)
                             ) {
-                                Row(
-                                    Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = swatch,
-                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f)),
-                                        modifier = Modifier.size(14.dp)
-                                    ) {}
-                                    Text(
-                                        label,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
-                                    )
+                                if (selected) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("✓", fontSize = 11.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                                    }
                                 }
                             }
+                            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
                         }
                     }
                 }
-                HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                MenuItem(
-                    "Проверить обновления",
-                    if (vm.checkingUpdate) "Проверяем…" else "Установить новую версию прямо в приложении",
-                    "transfer"
-                ) { vm.checkForUpdate(silent = false) }
             }
         }
-        val ctx = LocalContext.current
-        val appVer = remember(ctx) { AppUpdater.currentVersion(ctx) }
-        Text(
-            "Данные только на вашем телефоне · v$appVer",
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+
+        Section("Фон и стекло") {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Обои телефона как фон", style = MaterialTheme.typography.bodyLarge)
+                    Text("Шрифты автоматически подстроятся под яркость обоев", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Switch(checked = settings.wallpaperBackground, onCheckedChange = { vm.setWallpaperBackground(it) })
+            }
+            Text("Плотность стекла: ${(settings.glassOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
+            Slider(
+                value = settings.glassOpacity,
+                onValueChange = { vm.setGlassOpacity(it) },
+                valueRange = 0.25f..0.85f
+            )
+            if (settings.wallpaperBackground && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                Text("Размытие обоев: ${settings.blurRadius} px", style = MaterialTheme.typography.labelLarge)
+                Slider(
+                    value = settings.blurRadius.toFloat(),
+                    onValueChange = { vm.setBlurRadius(it.toInt()) },
+                    valueRange = 0f..120f
+                )
+            }
+            OutlinedButton(
+                onClick = {
+                    vm.setGlassOpacity(0.45f)
+                    vm.setBlurRadius(48)
+                    vm.setAccentTheme("teal")
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Сбросить оформление к стандарту") }
+        }
     }
 }
 
