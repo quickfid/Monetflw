@@ -99,7 +99,10 @@ data class AppSettings(
     /** Рассрочки и сплит-платежи. */
     val installments: List<InstallmentItem> = emptyList(),
     /** Автоматическая запись оплат из Push-уведомлений банков (без переводов). */
-    val bankAutoTrackEnabled: Boolean = false
+    val bankAutoTrackEnabled: Boolean = false,
+    /** Состояние сворачиваемых блоков на Главной. */
+    val homeBillsExpanded: Boolean = true,
+    val homeQuestsExpanded: Boolean = false
 )
 
 /** Простое хранилище настроек. URL и токен вводятся в приложении, пересобирать APK не нужно. */
@@ -161,7 +164,9 @@ class SettingsStore(context: Context) {
                 .split(",").map { it.trim() }.filter { it.isNotEmpty() },
             noSpendDays = prefs.getStringSet("noSpendDays", emptySet())?.toSet() ?: emptySet(),
             installments = parseInstallments(prefs.getString("installments_json", "").orEmpty()),
-            bankAutoTrackEnabled = prefs.getBoolean("bankAutoTrackEnabled", false)
+            bankAutoTrackEnabled = prefs.getBoolean("bankAutoTrackEnabled", false),
+            homeBillsExpanded = prefs.getBoolean("homeBillsExpanded", true),
+            homeQuestsExpanded = prefs.getBoolean("homeQuestsExpanded", false)
         )
     }
 
@@ -312,6 +317,8 @@ class SettingsStore(context: Context) {
             .putStringSet("noSpendDays", next.noSpendDays)
             .putString("installments_json", serializeInstallments(next.installments))
             .putBoolean("bankAutoTrackEnabled", next.bankAutoTrackEnabled)
+            .putBoolean("homeBillsExpanded", next.homeBillsExpanded)
+            .putBoolean("homeQuestsExpanded", next.homeQuestsExpanded)
             .apply()
         state.value = next
     }

@@ -128,7 +128,7 @@ private val tabs = listOf(
     Tab("Главная", AppIcons.Home),
     Tab("План", AppIcons.Plan),
     Tab("Траты", AppIcons.Expenses),
-    Tab("Накопления", AppIcons.Savings),
+    Tab("Вклады", AppIcons.Savings),
     Tab("Ещё", AppIcons.More)
 )
 

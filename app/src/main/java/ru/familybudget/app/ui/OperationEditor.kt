@@ -161,7 +161,15 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                 }
                 DateField(date, { date = it })
             }
-            TextField2(comment, { comment = it }, "Комментарий (необязательно)", singleLine = false)
+            TextField2(comment, { comment = it }, "Название / комментарий (например: Пятёрочка, Игра для PS)", singleLine = false)
+
+            if (cents == null || cents <= 0L) {
+                Text(
+                    "Введите сумму больше 0, чтобы сохранить операцию",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.warning()
+                )
+            }
 
             Button(
                 onClick = {

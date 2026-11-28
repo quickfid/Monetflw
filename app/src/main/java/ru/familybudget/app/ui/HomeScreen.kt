@@ -261,9 +261,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     modifier = Modifier.bouncyClickable { vm.toggleHideAmounts() }
                 ) {
                     Text(
-                        if (hidden) "🙈" else "👁️",
+                        if (hidden) "🙈 Скрыто" else "👁 Суммы",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelLarge
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium
                     )
                 }
                 if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
@@ -276,12 +277,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     ) {
                         Text(
                             when {
-                                vm.syncing -> "⏳"
+                                vm.syncing -> "🔄 Синк…"
                                 unsynced > 0 -> "☁️ $unsynced"
-                                else -> "☁️ ✓"
+                                else -> "☁️ Облако"
                             },
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -561,7 +562,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val q2Done = q1Done && (f.safeDaily <= 0L || todayExpense <= f.safeDaily)
             val q3Done = mandatory.isEmpty() || paidCount >= mandatory.size
             val doneCount = listOf(q1Done, q2Done, q3Done).count { it }
-            var questsOpen by remember { mutableStateOf(false) }
+            val leftCount = 3 - doneCount
+            val questsOpen = settings.homeQuestsExpanded
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -572,15 +574,20 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             ) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().clickable { questsOpen = !questsOpen },
+                        Modifier.fillMaxWidth().clickable { vm.setHomeQuestsExpanded(!questsOpen) },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                "🎯 Квесты дня ($doneCount/3)" + if (doneCount == 3) " · ✅" else "",
+                                "🎯 Задания дня ($doneCount/3)" + if (doneCount == 3) " · ✅" else "",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                if (leftCount == 0) "Все задания выполнены" else "Выполнено $doneCount · осталось $leftCount",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             val questProgress by androidx.compose.animation.core.animateFloatAsState(
                                 targetValue = doneCount / 3f,
@@ -592,14 +599,14 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             )
                             LinearProgressIndicator(
                                 progress = { questProgress },
-                                modifier = Modifier.fillMaxWidth(0.75f).height(5.dp).clip(RoundedCornerShape(3.dp)),
-                                color = incomeColor
+                                modifier = Modifier.fillMaxWidth(0.82f).height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                color = if (doneCount == 3) incomeColor else savingsColor
                             )
                         }
                         Text(
-                            if (questsOpen) "Свернуть ▴" else "›",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            if (questsOpen) "Свернуть ▴" else "Развернуть ▾",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                     androidx.compose.animation.AnimatedVisibility(visible = questsOpen) {
@@ -947,34 +954,74 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 7. Обязательные платежи
+        // 7. Обязательные платежи (сворачиваемый блок с запоминанием состояния)
         if (mandatory.isNotEmpty()) {
             item(key = "mandatory_bills") {
-                Section("Обязательные платежи") {
-                    mandatory.forEach { m ->
-                        val isPaid = m.id in md.paid
+                val billsOpen = settings.homeBillsExpanded
+                val paidBillsCount = mandatory.count { it.id in md.paid }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Sheet.glass(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.1.dp, Sheet.glassBorderBrush())
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { vm.toggleMandatory(m, ym, !isPaid) }.padding(vertical = 4.dp),
+                            Modifier.fillMaxWidth().clickable { vm.setHomeBillsExpanded(!billsOpen) },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = AppIcons.CheckBadge,
-                                contentDescription = if (isPaid) "Оплачено" else "Не оплачено",
-                                tint = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                modifier = Modifier.size(24.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "Обязательные платежи ($paidBillsCount/${mandatory.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                if (!billsOpen) {
+                                    Text(
+                                        if (md.summary.mandatoryUnpaid > 0) "Осталось: ${Fmt.money(md.summary.mandatoryUnpaid, cur, false)}"
+                                        else "Все оплачены ✅",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (md.summary.mandatoryUnpaid > 0) warningColor else incomeColor
+                                    )
+                                }
+                            }
+                            Text(
+                                if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                            CategoryBadge(m.category.ifBlank { m.name }, settings.categoryIcons, size = 30.dp)
-                            Text(m.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                            Text(Fmt.money(m.amountCents, cur, false), textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold)
                         }
-                        HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
+                        androidx.compose.animation.AnimatedVisibility(visible = billsOpen) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                mandatory.forEach { m ->
+                                    val isPaid = m.id in md.paid
+                                    Row(
+                                        Modifier.fillMaxWidth().clickable { vm.toggleMandatory(m, ym, !isPaid) }.padding(vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.CheckBadge,
+                                            contentDescription = if (isPaid) "Оплачено" else "Не оплачено",
+                                            tint = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                            modifier = Modifier.size(24.dp)
+                                        )
+                                        CategoryBadge(m.category.ifBlank { m.name }, settings.categoryIcons, size = 30.dp)
+                                        Text(m.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                                        Text(Fmt.money(m.amountCents, cur, false), textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold)
+                                    }
+                                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
+                                }
+                                KeyValueRow(
+                                    "Осталось оплатить",
+                                    Fmt.money(md.summary.mandatoryUnpaid, cur, false),
+                                    if (md.summary.mandatoryUnpaid > 0) expenseColor else incomeColor
+                                )
+                            }
+                        }
                     }
-                    KeyValueRow(
-                        "Осталось оплатить",
-                        Fmt.money(md.summary.mandatoryUnpaid, cur, false),
-                        if (md.summary.mandatoryUnpaid > 0) expenseColor else incomeColor
-                    )
                 }
             }
         }

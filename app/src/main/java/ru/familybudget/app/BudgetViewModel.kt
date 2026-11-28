@@ -612,6 +612,14 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         message = if (enabled) "Авто-учёт оплат из банков включён 🏦" else "Авто-учёт оплат из банков выключен"
     }
 
+    fun setHomeBillsExpanded(expanded: Boolean) {
+        store.update { it.copy(homeBillsExpanded = expanded) }
+    }
+
+    fun setHomeQuestsExpanded(expanded: Boolean) {
+        store.update { it.copy(homeQuestsExpanded = expanded) }
+    }
+
     fun setIncomeDates(salary1Days: String, salary2Days: String, benefitsDay: String, bonusDay: String) {
         store.update {
             it.copy(
