@@ -566,7 +566,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 if (!hasCur) {
                     val prevRows = allPlans.filter { it.ym == prevKey }
                     if (prevRows.isNotEmpty()) {
-                        dao.insertPlans(prevRows.map { PlanItem(ym = curKey, category = it.category, limitCents = it.limitCents) })
+                        dao.insertPlans(prevRows.map { PlanItem(ym = curKey, category = it.category, amountCents = it.amountCents) })
                     }
                 }
             }
