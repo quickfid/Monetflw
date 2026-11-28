@@ -983,7 +983,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         if (md.summary.mandatoryUnpaid > 0) "Осталось: ${Fmt.money(md.summary.mandatoryUnpaid, cur, false)}"
                                         else "Все оплачены ✅",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = if (md.summary.mandatoryUnpaid > 0) warningColor else incomeColor
+                                        color = if (md.summary.mandatoryUnpaid > 0) AppColors.warning() else incomeColor
                                     )
                                 }
                             }
