@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -7,8 +9,6 @@ plugins {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
-
-import java.util.Properties
 
 // Подпись релиза берётся из переменных окружения (их задаёт workflow «Релиз»).
 val releaseKeystore: String? = System.getenv("KEYSTORE_FILE")
