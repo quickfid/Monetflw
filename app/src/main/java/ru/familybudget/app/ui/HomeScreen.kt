@@ -1029,15 +1029,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     "Сравнивайте траты текущего месяца с прошлым — даже небольшое снижение на 5% даёт заметный плюс за год."
                 )
             }
-            androidx.compose.runtime.LaunchedEffect(extraTips.size) {
-                while (true) {
-                    kotlinx.coroutines.delay(10_000L)
-                    tipIdx = (tipIdx + 1) % (extraTips.size + 1)
-                }
-            }
             val shownTip = if (tipIdx == 0) tip else extraTips[(tipIdx - 1) % extraTips.size]
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { tipIdx = (tipIdx + 1) % (extraTips.size + 1) },
                 shape = RoundedCornerShape(16.dp),
                 color = AppColors.accentBlue(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
