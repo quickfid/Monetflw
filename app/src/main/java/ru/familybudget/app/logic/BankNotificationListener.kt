@@ -120,7 +120,7 @@ class BankNotificationListener : NotificationListenerService() {
         val appCtx = applicationContext
         scope.launch {
             try {
-                val store = settingsStore ?: SettingsStore(appCtx).also { settingsStore = it }
+                val store = settingsStore ?: ru.familybudget.app.FamilyBudgetApp.settingsStore(appCtx).also { settingsStore = it }
                 val settings = store.flow.value
                 val dao = BudgetDb.get(appCtx).dao()
                 val primaryAccount = dao.accountsOnce().firstOrNull()?.name.orEmpty()

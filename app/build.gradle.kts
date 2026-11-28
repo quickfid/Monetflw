@@ -4,6 +4,10 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 import java.util.Properties
 
 // Подпись релиза берётся из переменных окружения (их задаёт workflow «Релиз»).

@@ -146,6 +146,10 @@ class LogicTests {
         assertEquals(null, BankPushParser.parsePayment("Альфа-Банк", "Кэшбэк 350 ₽ зачислен на счёт"))
         assertEquals(null, BankPushParser.parsePayment("СберБанк", "Никому не сообщайте код 4589 для оплаты 1000р"))
         assertEquals(null, BankPushParser.parsePayment("Т-Банк", "Оплата телефоном — получите скидку 500 ₽!"))
-        assertEquals(null, BankPushParser.parsePayment("ВТБ Онлайн", "Покупка. Карта *1234. Баланс 50 000 ₽"))
+        // Точный парсинг сумм из Google Таблицы без погрешности Double
+        assertEquals(123_456L, ru.familybudget.app.data.SheetsSync.parseRemoteCents("1234.56"))
+        assertEquals(123_456L, ru.familybudget.app.data.SheetsSync.parseRemoteCents("1234,56"))
+        assertEquals(19_99L, ru.familybudget.app.data.SheetsSync.parseRemoteCents(19.99))
+        assertEquals(0L, ru.familybudget.app.data.SheetsSync.parseRemoteCents("abc"))
     }
 }

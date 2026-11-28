@@ -52,7 +52,7 @@ class ReminderReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 val appCtx = context.applicationContext
-                val settings = SettingsStore(appCtx).flow.value
+                val settings = ru.familybudget.app.FamilyBudgetApp.settingsStore(appCtx).flow.value
                 val dao = BudgetDb.get(appCtx).dao()
                 val today = LocalDate.now()
                 val ym = YearMonth.from(today)
@@ -176,9 +176,9 @@ class ReminderReceiver : BroadcastReceiver() {
 /** Восстанавливает все включённые уведомления после перезагрузки устройства. */
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED || intent?.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             val appCtx = context.applicationContext
-            val settings = SettingsStore(appCtx).flow.value
+            val settings = ru.familybudget.app.FamilyBudgetApp.settingsStore(appCtx).flow.value
             ReminderScheduler.rescheduleAll(appCtx, settings)
         }
     }
