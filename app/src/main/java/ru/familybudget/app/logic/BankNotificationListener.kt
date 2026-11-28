@@ -101,14 +101,13 @@ class BankNotificationListener : NotificationListenerService() {
         // 4. Предкомпилированный парсер (без запуска IO-корутины, если это не оплата)
         val parsed = BankPushParser.parsePayment(title, text) ?: return
 
-        // 5. Атомарная защита от дублей + ограниченная очистка кеша
+        // 5. Кросс-приложенческая атомарная защита от дублей по сумме (например, Mir Pay + банк за одну покупку)
         val now = System.currentTimeMillis()
-        if (recentKeys.size > MAX_CACHE_SIZE) {
-            recentKeys.entries.removeIf { now - it.value >= DEDUP_WINDOW_MS }
+        if (recentAmounts.size > MAX_CACHE_SIZE) {
+            recentAmounts.entries.removeIf { now - it.value >= DEDUP_WINDOW_MS }
         }
-        val dedupKey = "$pkg|${parsed.amountCents}|${parsed.merchant.lowercase()}"
         var isDuplicate = false
-        recentKeys.compute(dedupKey) { _, prev ->
+        recentAmounts.compute(parsed.amountCents) { _, prev ->
             if (prev != null && now - prev < DEDUP_WINDOW_MS) {
                 isDuplicate = true
                 prev

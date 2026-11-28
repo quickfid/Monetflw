@@ -44,7 +44,9 @@ object BankPushParser {
         "ru.otpbank.mobile",
         "ru.bcs.bank",
         "ru.uralsib.mobile",
-        "ru.ubrr.mobile"
+        "ru.ubrr.mobile",
+        "ru.nspk.mirpay",
+        "ru.sberbank.sberpay"
     )
 
     private val ignoredKeywords = listOf(
