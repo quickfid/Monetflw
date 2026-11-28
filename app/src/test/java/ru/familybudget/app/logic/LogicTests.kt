@@ -131,10 +131,14 @@ class LogicTests {
         assertEquals("Пятёрочка", tbank?.merchant)
         assertEquals("Продукты", tbank?.category)
 
-        // Оплата по СБП / QR
+        // Оплата по СБП / QR и через Mir Pay
         val sbp = BankPushParser.parsePayment("Альфа-Банк", "Оплата по СБП 390 ₽. Яндекс Go")
         assertEquals(39_000L, sbp?.amountCents)
         assertEquals("Транспорт", sbp?.category)
+        assertTrue(BankPushParser.isSupportedBank("ru.nspk.mirpay"))
+        val mirPay = BankPushParser.parsePayment("Mir Pay", "Оплата 520,00 ₽ · ВкусВилл")
+        assertEquals(52_000L, mirPay?.amountCents)
+        assertEquals("Продукты", mirPay?.category)
 
         // Строго игнорируются переводы, возвраты, кэшбэк, коды и рекламные пуши
         assertEquals(null, BankPushParser.parsePayment("СберБанк", "Перевод по СБП 5 000 ₽ Иван И."))
