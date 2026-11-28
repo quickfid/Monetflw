@@ -117,4 +117,31 @@ class LogicTests {
         // Форматирование целых рублей без «,00»
         assertTrue(!Fmt.money(150_000L, "₽", false).contains(",00"))
     }
+
+    @Test
+    fun bankPushParserHandlesPaymentsAndIgnoresNoise() {
+        // Сбер: покупка с балансом в конце
+        val sber = BankPushParser.parsePayment("СберБанк", "MIR-1234 14:20 Покупка 845,50р PYATEROCHKA Баланс: 12 340р")
+        assertEquals(84_550L, sber?.amountCents)
+        assertEquals("Продукты", sber?.category)
+
+        // Т-Банк: магазин в заголовке, сумма и «Доступно» в тексте
+        val tbank = BankPushParser.parsePayment("Пятёрочка", "Покупка на 1 250 ₽. Доступно 45 000 ₽")
+        assertEquals(125_000L, tbank?.amountCents)
+        assertEquals("Пятёрочка", tbank?.merchant)
+        assertEquals("Продукты", tbank?.category)
+
+        // Оплата по СБП / QR
+        val sbp = BankPushParser.parsePayment("Альфа-Банк", "Оплата по СБП 390 ₽. Яндекс Go")
+        assertEquals(39_000L, sbp?.amountCents)
+        assertEquals("Транспорт", sbp?.category)
+
+        // Строго игнорируются переводы, возвраты, кэшбэк, коды и рекламные пуши
+        assertEquals(null, BankPushParser.parsePayment("СберБанк", "Перевод по СБП 5 000 ₽ Иван И."))
+        assertEquals(null, BankPushParser.parsePayment("Т-Банк", "Возврат 1 200 ₽ Ozon"))
+        assertEquals(null, BankPushParser.parsePayment("Альфа-Банк", "Кэшбэк 350 ₽ зачислен на счёт"))
+        assertEquals(null, BankPushParser.parsePayment("СберБанк", "Никому не сообщайте код 4589 для оплаты 1000р"))
+        assertEquals(null, BankPushParser.parsePayment("Т-Банк", "Оплата телефоном — получите скидку 500 ₽!"))
+        assertEquals(null, BankPushParser.parsePayment("ВТБ Онлайн", "Покупка. Карта *1234. Баланс 50 000 ₽"))
+    }
 }

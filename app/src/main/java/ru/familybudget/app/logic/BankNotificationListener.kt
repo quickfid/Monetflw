@@ -2,6 +2,7 @@ package ru.familybudget.app.logic
 
 import android.app.Notification
 import android.content.Context
+import android.content.SharedPreferences
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import kotlinx.coroutines.CoroutineScope
@@ -18,65 +19,95 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Фоновый слушатель Push-уведомлений банков.
- * Оптимизирован под минимальное энергопотребление:
- * - мгновенно отсеивает чужие пакеты, групповые/постоянные уведомления и выключенный режим
- *   через один быстрый boolean-флаг в SharedPreferences без запуска корутин и без парсинга JSON;
- * - очищает кеш дедупликации и корректно освобождает CoroutineScope в onDestroy().
+ * Максимально оптимизирован под постоянную работу в фоне (минимальный расход CPU, RAM и батареи):
+ * - хранит флаг включения в volatile-переменной с подпиской на SharedPreferences:
+ *   когда авто-учёт выключен, onNotificationPosted завершается за 1 чтение boolean (0 аллокаций);
+ * - отсеивает чужие приложения за O(1) по HashSet до чтения Notification.extras;
+ * - отсеивает постоянные сервисные и групповые summary-уведомления;
+ * - атомарная дедупликация с ограниченным размером кеша предотвращает дубли при повторной отправке;
+ * - переиспользует SettingsStore и корректно освобождает ресурсы и CoroutineScope в onDestroy().
  */
 class BankNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefs: SharedPreferences? = null
+    private var settingsStore: SettingsStore? = null
+
+    @Volatile
+    private var autoTrackEnabled: Boolean = false
+
+    private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
+        if (key == KEY_AUTO_TRACK || key == null) {
+            autoTrackEnabled = sp.getBoolean(KEY_AUTO_TRACK, false)
+        }
+    }
 
     companion object {
         private val recentKeys = ConcurrentHashMap<String, Long>()
         private const val DEDUP_WINDOW_MS = 30_000L
+        private const val MAX_CACHE_SIZE = 32
         private const val PREFS_NAME = "settings"
         private const val KEY_AUTO_TRACK = "bankAutoTrackEnabled"
+        private const val IGNORED_FLAGS = Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val sp = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs = sp
+        autoTrackEnabled = sp.getBoolean(KEY_AUTO_TRACK, false)
+        sp.registerOnSharedPreferenceChangeListener(prefListener)
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        prefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
+        prefs = null
+        settingsStore = null
         scope.cancel()
+        super.onDestroy()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (sbn == null) return
+        // 1. Мгновенный выход без аллокаций, если авто-учёт выключен
+        if (!autoTrackEnabled || sbn == null) return
 
-        // 1. Быстрая проверка флага без создания SettingsStore и без парсинга JSON
-        val appCtx = applicationContext
-        val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_AUTO_TRACK, false)) return
-
-        // 2. Отсеиваем постоянные сервисные и групповые summary-уведомления
-        val notif = sbn.notification ?: return
-        val ignoredFlags = Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY
-        if ((notif.flags and ignoredFlags) != 0) return
-
-        // 3. Проверяем пакет банка (O(1) по HashSet)
+        // 2. O(1) проверка пакета банка ДО чтения Notification и extras
         val pkg = sbn.packageName ?: return
         if (!BankPushParser.isSupportedBank(pkg)) return
 
+        // 3. Отсеиваем постоянные сервисные и групповые summary-уведомления
+        val notif = sbn.notification ?: return
+        if ((notif.flags and IGNORED_FLAGS) != 0) return
+
         val extras = notif.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
-            ?: extras.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val text = extractNotificationText(extras)
         if (title.isBlank() && text.isBlank()) return
 
         // 4. Предкомпилированный парсер (без запуска IO-корутины, если это не оплата)
         val parsed = BankPushParser.parsePayment(title, text) ?: return
 
-        // 5. Защита от дублей + периодическая очистка кеша
+        // 5. Атомарная защита от дублей + ограниченная очистка кеша
         val now = System.currentTimeMillis()
-        if (recentKeys.size > 32) {
+        if (recentKeys.size > MAX_CACHE_SIZE) {
             recentKeys.entries.removeIf { now - it.value >= DEDUP_WINDOW_MS }
         }
-        val dedupKey = "$pkg|${parsed.amountCents}|${parsed.merchant}"
-        val prev = recentKeys[dedupKey]
-        if (prev != null && now - prev < DEDUP_WINDOW_MS) return
-        recentKeys[dedupKey] = now
+        val dedupKey = "$pkg|${parsed.amountCents}|${parsed.merchant.lowercase()}"
+        var isDuplicate = false
+        recentKeys.compute(dedupKey) { _, prev ->
+            if (prev != null && now - prev < DEDUP_WINDOW_MS) {
+                isDuplicate = true
+                prev
+            } else {
+                now
+            }
+        }
+        if (isDuplicate) return
 
+        val appCtx = applicationContext
         scope.launch {
             try {
-                val settings = SettingsStore(appCtx).flow.value
+                val store = settingsStore ?: SettingsStore(appCtx).also { settingsStore = it }
+                val settings = store.flow.value
                 val dao = BudgetDb.get(appCtx).dao()
                 val primaryAccount = dao.accountsOnce().firstOrNull()?.name.orEmpty()
                 val primaryPerson = settings.persons.firstOrNull().orEmpty()
@@ -98,8 +129,18 @@ class BankNotificationListener : NotificationListenerService() {
                     "−${Fmt.money(parsed.amountCents, settings.currency, false)} · ${parsed.category} (${parsed.merchant})"
                 )
             } catch (_: Exception) {
-                // Игнорируем единичные ошибки фоновой записи
+                // Игнорируем единичные ошибки фоновой записи, чтобы не уронить системный сервис
             }
         }
+    }
+
+    private fun extractNotificationText(extras: android.os.Bundle): String {
+        val big = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+        if (!big.isNullOrBlank()) return big
+        val regular = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+        if (!regular.isNullOrBlank()) return regular
+        val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+        if (!lines.isNullOrEmpty()) return lines.last().toString()
+        return ""
     }
 }
