@@ -212,80 +212,93 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Компактная шапка: приветствие + серия + кнопка синхронизации справа
+        // 1. Компактная шапка: приветствие сверху, ниже в один уровень капсула уровня + Суммы + Облако
         item {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        if (settings.userName.isBlank()) "Добрый день!" else "Привет, ${settings.userName}!",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (settings.userName.isBlank()) "Добрый день!" else "Привет, ${settings.userName}!",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Surface(
-                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(18.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.dp, Sheet.glassBorderBrush())
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Image(
                                 painter = painterResource(levelDrawable(game.level)),
                                 contentDescription = "Уровень ${game.level}",
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(20.dp).clip(CircleShape)
+                                modifier = Modifier.size(24.dp).clip(CircleShape)
                             )
-                            Text(
-                                "Ур. ${game.level} · ${game.title} · 🔥 ${game.streak} дн.",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "Ур. ${game.level} · ${game.title}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    "🔥 ${game.streak} дн.",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                     }
-                }
-                Surface(
-                    shape = RoundedCornerShape(50),
-                    color = Sheet.glass(),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
-                    modifier = Modifier.bouncyClickable { vm.toggleHideAmounts() }
-                ) {
-                    Text(
-                        if (hidden) "🙈 Скрыто" else "👁 Суммы",
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(50),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
-                        modifier = Modifier.bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
+                        modifier = Modifier.bouncyClickable { vm.toggleHideAmounts() }
                     ) {
                         Text(
-                            when {
-                                vm.syncing -> "🔄 Синк…"
-                                unsynced > 0 -> "☁️ $unsynced"
-                                else -> "☁️ Облако"
-                            },
+                            if (hidden) "🙈 Скрыто" else "👁 Суммы",
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                             style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
+                    }
+                    if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Sheet.glass(),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                            modifier = Modifier.bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
+                        ) {
+                            Text(
+                                when {
+                                    vm.syncing -> "🔄 Синк…"
+                                    unsynced > 0 -> "☁️ $unsynced"
+                                    else -> "☁️ Облако"
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }
