@@ -2,10 +2,14 @@ package ru.familybudget.app.data
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
+import ru.familybudget.app.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
@@ -29,13 +33,22 @@ object AppUpdater {
     fun currentVersion(context: Context): String {
         return try {
             @Suppress("DEPRECATION")
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "1.4.0"
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: BuildConfig.VERSION_NAME
         } catch (_: Exception) {
-            "1.4.0"
+            BuildConfig.VERSION_NAME
         }
     }
 
+    /** Удаляет устаревший кеш update.apk из cacheDir. */
+    fun cleanupCachedUpdate(context: Context) {
+        val dir = File(context.cacheDir, "updates")
+        if (!dir.exists()) return
+        File(dir, "update.apk").delete()
+        File(dir, "update.apk.part").delete()
+    }
+
     fun checkLatest(context: Context): UpdateInfo? {
+        cleanupCachedUpdate(context)
         val req = Request.Builder()
             .url(RELEASES_API)
             .header("Accept", "application/vnd.github+json")
@@ -114,6 +127,15 @@ object AppUpdater {
         } catch (e: Exception) {
             partFile.delete()
             throw e
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            val permIntent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(permIntent)
+            return
         }
 
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", outFile)
