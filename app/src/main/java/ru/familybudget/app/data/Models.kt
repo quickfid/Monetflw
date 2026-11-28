@@ -1,6 +1,7 @@
 package ru.familybudget.app.data
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -26,19 +27,25 @@ object OpType {
     val all = listOf(EXPENSE, INCOME, TRANSFER)
 }
 
-@Entity(tableName = "categories")
+@Entity(
+    tableName = "categories",
+    indices = [Index(value = ["name"], unique = true)]
+)
 data class Category(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val name: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
     val isIncome: Boolean = false,
     /** Месячный лимит в копейках (0 = без лимита). Только для расходов. */
     val limitCents: Long = 0
 )
 
-@Entity(tableName = "accounts")
+@Entity(
+    tableName = "accounts",
+    indices = [Index(value = ["name"], unique = true)]
+)
 data class Account(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val name: String,
+    @ColumnInfo(collate = ColumnInfo.NOCASE) val name: String,
     val initialCents: Long = 0
 )
 
@@ -89,7 +96,12 @@ data class InterestEntry(
 
 @Entity(
     tableName = "operations",
-    indices = [Index("date"), Index(value = ["uid"], unique = true)]
+    indices = [
+        Index("date"),
+        Index(value = ["uid"], unique = true),
+        Index("mandatoryId"),
+        Index("synced")
+    ]
 )
 data class Operation(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -107,13 +119,16 @@ data class Operation(
     val destAccount: String = "",
     /** Если операция создана галочкой «обязательный платёж». */
     val mandatoryId: Long? = null,
-    val synced: Boolean = false
+    val synced: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deleted: Boolean = false
 )
 
 @Dao
 interface BudgetDao {
     // --- операции
-    @Query("SELECT * FROM operations ORDER BY date DESC, id DESC")
+    @Query("SELECT * FROM operations WHERE deleted = 0 ORDER BY date DESC, id DESC")
     fun operations(): Flow<List<Operation>>
 
     @Insert
@@ -125,14 +140,29 @@ interface BudgetDao {
     @Delete
     suspend fun deleteOperation(op: Operation)
 
+    @Query("UPDATE operations SET deleted = 1, synced = 0, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun softDeleteOperation(id: Long, updatedAt: Long = System.currentTimeMillis())
+
     @Query("SELECT * FROM operations WHERE synced = 0 ORDER BY date, id")
     suspend fun unsynced(): List<Operation>
 
-    @Query("SELECT * FROM operations")
+    @Query("SELECT * FROM operations WHERE deleted = 0")
     suspend fun operationsOnce(): List<Operation>
+
+    @Query("SELECT * FROM operations")
+    suspend fun allOperationsIncludingDeleted(): List<Operation>
 
     @Query("UPDATE operations SET synced = 1 WHERE id = :id")
     suspend fun markSynced(id: Long)
+
+    @Query("UPDATE operations SET synced = 1 WHERE id IN (:ids)")
+    suspend fun markSyncedBatch(ids: List<Long>)
+
+    @Query("SELECT * FROM operations WHERE mandatoryId = :mandatoryId AND deleted = 0 AND date >= :fromDay AND date <= :toDay")
+    suspend fun findMandatoryOperationsInRange(mandatoryId: Long, fromDay: Long, toDay: Long): List<Operation>
+
+    @Query("UPDATE operations SET deleted = 1, synced = 0, updatedAt = :updatedAt WHERE mandatoryId = :mandatoryId AND deleted = 0 AND date >= :fromDay AND date <= :toDay")
+    suspend fun softDeleteMandatoryInRange(mandatoryId: Long, fromDay: Long, toDay: Long, updatedAt: Long = System.currentTimeMillis())
 
     @Query("UPDATE operations SET category = :newName WHERE category = :oldName")
     suspend fun renameCategoryInOperations(oldName: String, newName: String)
@@ -161,6 +191,9 @@ interface BudgetDao {
     // --- планы по месяцам
     @Query("SELECT * FROM plans")
     fun plans(): Flow<List<PlanItem>>
+
+    @Query("SELECT * FROM plans")
+    suspend fun plansOnce(): List<PlanItem>
 
     @Query("DELETE FROM plans WHERE ym = :ym")
     suspend fun clearPlan(ym: String)
@@ -236,10 +269,10 @@ interface BudgetDao {
     @Query("SELECT COUNT(*) FROM categories")
     suspend fun categoryCount(): Int
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCategory(c: Category): Long
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertCategories(list: List<Category>)
 
     @Update
@@ -255,7 +288,7 @@ interface BudgetDao {
     @Query("SELECT COUNT(*) FROM accounts")
     suspend fun accountCount(): Int
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAccount(a: Account): Long
 
     @Update
@@ -283,8 +316,8 @@ interface BudgetDao {
         Category::class, Account::class, Mandatory::class, Operation::class, PlanItem::class,
         Deposit::class, InterestEntry::class
     ],
-    version = 4,
-    exportSchema = false
+    version = 5,
+    exportSchema = true
 )
 abstract class BudgetDb : RoomDatabase() {
     abstract fun dao(): BudgetDao
@@ -297,7 +330,8 @@ abstract class BudgetDb : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, BudgetDb::class.java, "budget.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .build().also { instance = it }
             }
     }
 }
@@ -338,5 +372,67 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
 val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `mandatory` ADD COLUMN `endDay` INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+/**
+ * Версия 4 → 5:
+ * - Operation: createdAt, updatedAt, deleted (tombstone) + индексы mandatoryId и synced;
+ * - Очистка устаревших имён категорий («Коммуналка», «Развлечения и досуг»);
+ * - Дедупликация categories и accounts без учёта регистра + уникальные индексы COLLATE NOCASE.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // 1. Новые колонки и индексы в operations
+        db.execSQL("ALTER TABLE `operations` ADD COLUMN `createdAt` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `operations` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `operations` ADD COLUMN `deleted` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_mandatoryId` ON `operations` (`mandatoryId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_synced` ON `operations` (`synced`)")
+
+        // 2. Перенос устаревших имён категорий
+        val renames = listOf(
+            "Коммуналка" to "Коммунальные платежи",
+            "Развлечения и досуг" to "Развлечения"
+        )
+        for ((oldName, newName) in renames) {
+            db.execSQL("UPDATE `operations` SET `category` = ? WHERE `category` = ?", arrayOf(newName, oldName))
+            db.execSQL("UPDATE `mandatory` SET `category` = ? WHERE `category` = ?", arrayOf(newName, oldName))
+            db.execSQL("DELETE FROM `plans` WHERE `category` = ? AND EXISTS (SELECT 1 FROM `plans` p2 WHERE p2.`ym` = `plans`.`ym` AND p2.`category` = ?)", arrayOf(oldName, newName))
+            db.execSQL("UPDATE `plans` SET `category` = ? WHERE `category` = ?", arrayOf(newName, oldName))
+            db.execSQL("DELETE FROM `categories` WHERE `name` = ? AND EXISTS (SELECT 1 FROM `categories` c2 WHERE LOWER(c2.`name`) = LOWER(?))", arrayOf(oldName, newName))
+            db.execSQL("UPDATE `categories` SET `name` = ? WHERE `name` = ?", arrayOf(newName, oldName))
+        }
+
+        // 3. Пересоздание categories с COLLATE NOCASE и уникальным индексом (дедупликация по LOWER(name))
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `categories_new` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL COLLATE NOCASE, " +
+                "`isIncome` INTEGER NOT NULL, " +
+                "`limitCents` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO `categories_new` (`id`, `name`, `isIncome`, `limitCents`) " +
+                "SELECT MIN(`id`), `name`, `isIncome`, MAX(`limitCents`) FROM `categories` GROUP BY LOWER(`name`)"
+        )
+        db.execSQL("DROP TABLE `categories`")
+        db.execSQL("ALTER TABLE `categories_new` RENAME TO `categories`")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_categories_name` ON `categories` (`name`)")
+
+        // 4. Пересоздание accounts с COLLATE NOCASE и уникальным индексом (дедупликация по LOWER(name))
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `accounts_new` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`name` TEXT NOT NULL COLLATE NOCASE, " +
+                "`initialCents` INTEGER NOT NULL)"
+        )
+        db.execSQL(
+            "INSERT OR IGNORE INTO `accounts_new` (`id`, `name`, `initialCents`) " +
+                "SELECT MIN(`id`), `name`, MAX(`initialCents`) FROM `accounts` GROUP BY LOWER(`name`)"
+        )
+        db.execSQL("DROP TABLE `accounts`")
+        db.execSQL("ALTER TABLE `accounts_new` RENAME TO `accounts`")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_accounts_name` ON `accounts` (`name`)")
     }
 }

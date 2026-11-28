@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -69,7 +70,7 @@ data class OnboardingData(
 class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     private val db = BudgetDb.get(app)
     private val dao = db.dao()
-    private val store = SettingsStore(app)
+    private val store = FamilyBudgetApp.settingsStore(app)
 
     val settings: StateFlow<AppSettings> = store.flow
     // Автоматически останавливает подписки Room Flow через 5 сек после сворачивания приложения (экономия АКБ)
@@ -196,7 +197,14 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 val exists = dao.categoriesOnce().any { it.isIncome == isInc && it.name.equals(catName, ignoreCase = true) }
                 if (!exists) dao.insertCategory(Category(name = catName, isIncome = isInc))
             }
-            val clean = op.copy(category = catName, synced = false)
+            val now = System.currentTimeMillis()
+            val clean = op.copy(
+                category = catName,
+                synced = false,
+                deleted = false,
+                createdAt = if (op.id == 0L) now else op.createdAt,
+                updatedAt = now
+            )
             if (clean.id == 0L) dao.insertOperation(clean) else dao.updateOperation(clean)
             editing = null
             if (settings.value.autoSync) sync()
@@ -205,37 +213,48 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteOperation(op: Operation) {
         viewModelScope.launch {
-            dao.deleteOperation(op)
+            dao.softDeleteOperation(op.id, System.currentTimeMillis())
             editing = null
         }
     }
 
-    // ---------- обязательные платежи: галочка создаёт/удаляет расход
+    // ---------- обязательные платежи: идемпотентная галочка внутри транзакции
     fun toggleMandatory(m: Mandatory, ym: YearMonth, paid: Boolean) {
         viewModelScope.launch {
             val start = ym.atDay(1).toEpochDay()
             val end = ym.atEndOfMonth().toEpochDay()
-            if (paid) {
-                val today = LocalDate.now()
-                val date = if (YearMonth.from(today) == ym) today else ym.atDay(minOf(m.day, ym.lengthOfMonth()))
-                dao.insertOperation(
-                    Operation(
-                        date = date.toEpochDay(),
-                        amountCents = m.amountCents,
-                        type = OpType.EXPENSE,
-                        category = m.category.ifBlank { "Обязательные платежи" },
-                        comment = m.name,
-                        person = settings.value.persons.firstOrNull().orEmpty(),
-                        account = accounts.value.firstOrNull()?.name.orEmpty(),
-                        mandatoryId = m.id
-                    )
-                )
-                if (settings.value.autoSync) sync()
-            } else {
-                operations.value
-                    .filter { it.mandatoryId == m.id && it.date in start..end }
-                    .forEach { dao.deleteOperation(it) }
+            val now = System.currentTimeMillis()
+            var inserted = false
+            db.withTransaction {
+                val existing = dao.findMandatoryOperationsInRange(m.id, start, end)
+                if (paid) {
+                    if (existing.isEmpty()) {
+                        val today = LocalDate.now()
+                        val date = if (YearMonth.from(today) == ym) today else ym.atDay(minOf(m.day, ym.lengthOfMonth()))
+                        val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
+                        dao.insertOperation(
+                            Operation(
+                                date = date.toEpochDay(),
+                                amountCents = m.amountCents,
+                                type = OpType.EXPENSE,
+                                category = m.category.ifBlank { "Обязательные платежи" },
+                                comment = m.name,
+                                person = settings.value.persons.firstOrNull().orEmpty(),
+                                account = acc,
+                                mandatoryId = m.id,
+                                createdAt = now,
+                                updatedAt = now
+                            )
+                        )
+                        inserted = true
+                    }
+                } else {
+                    if (existing.isNotEmpty()) {
+                        dao.softDeleteMandatoryInRange(m.id, start, end, now)
+                    }
+                }
             }
+            if (inserted && settings.value.autoSync) sync()
         }
     }
 
@@ -817,7 +836,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         if (syncing) return
         viewModelScope.launch {
             syncing = true
-            message = SheetsSync.push(dao, settings.value)
+            message = SheetsSync.push(db, dao, settings.value)
             syncing = false
         }
     }
@@ -826,7 +845,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         if (syncing) return
         viewModelScope.launch {
             syncing = true
-            message = SheetsSync.pull(dao, settings.value)
+            message = SheetsSync.pull(db, dao, settings.value, lastPullServerMs) { lastPullServerMs = it }
             syncing = false
         }
     }
@@ -835,12 +854,13 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         if (syncing) return
         viewModelScope.launch {
             syncing = true
-            message = SheetsSync.syncBoth(dao, settings.value)
+            message = SheetsSync.syncBoth(db, dao, settings.value, lastPullServerMs) { lastPullServerMs = it }
             syncing = false
         }
     }
 
     private var lastForegroundSyncMs = 0L
+    private var lastPullServerMs = 0L
 
     /** Тихая синхронизация при открытии приложения: подтягивает операции из Telegram/таблицы и отправляет локальные. */
     fun syncOnForeground() {
@@ -852,7 +872,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             syncing = true
             try {
-                SheetsSync.syncBoth(dao, st)
+                SheetsSync.syncBoth(db, dao, st, lastPullServerMs) { lastPullServerMs = it }
             } finally {
                 syncing = false
             }
@@ -867,7 +887,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             syncing = true
             try {
-                SheetsSync.syncBoth(dao, st)
+                SheetsSync.syncBoth(db, dao, st, lastPullServerMs) { lastPullServerMs = it }
             } finally {
                 syncing = false
             }
