@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            BudgetTheme { BudgetApp() }
+            BudgetApp()
         }
     }
 
@@ -141,10 +141,62 @@ private fun BudgetApp() {
     val settings by vm.settings.collectAsState()
     val view = LocalView.current
 
-    val isDarkTheme = isSystemInDarkTheme()
+    val systemDark = isSystemInDarkTheme()
+    var wallpaperLightBg by remember { mutableStateOf<Boolean?>(null) }
+
+    androidx.compose.runtime.DisposableEffect(settings.wallpaperBackground, view) {
+        if (!settings.wallpaperBackground || Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+            wallpaperLightBg = null
+            onDispose {}
+        } else {
+            val wm = android.app.WallpaperManager.getInstance(view.context.applicationContext)
+            fun evaluate(colors: android.app.WallpaperColors?): Boolean? {
+                if (colors == null) return null
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val hints = colors.colorHints
+                    if ((hints and android.app.WallpaperColors.HINT_SUPPORTS_DARK_TEXT) != 0) return true
+                    if ((hints and android.app.WallpaperColors.HINT_SUPPORTS_DARK_THEME) != 0) return false
+                }
+                val lum = androidx.core.graphics.ColorUtils.calculateLuminance(colors.primaryColor.toArgb())
+                return lum > 0.52
+            }
+            wallpaperLightBg = try {
+                evaluate(wm.getWallpaperColors(android.app.WallpaperManager.FLAG_SYSTEM))
+            } catch (_: Exception) {
+                null
+            }
+            val listener = android.app.WallpaperManager.OnColorsChangedListener { colors, which ->
+                if ((which and android.app.WallpaperManager.FLAG_SYSTEM) != 0) {
+                    wallpaperLightBg = evaluate(colors)
+                }
+            }
+            try {
+                wm.addOnColorsChangedListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
+            } catch (_: Exception) {
+                // Игнорируем на прошивках с ограничениями
+            }
+            onDispose {
+                try {
+                    wm.removeOnColorsChangedListener(listener)
+                } catch (_: Exception) {}
+            }
+        }
+    }
+
+    // Если включён фон-обои, шрифты и стекло автоматически подстраиваются под реальную яркость обоев
+    val isDarkTheme = if (settings.wallpaperBackground && wallpaperLightBg != null) {
+        wallpaperLightBg == false
+    } else {
+        systemDark
+    }
+
     LaunchedEffect(settings.wallpaperBackground, settings.blurRadius, isDarkTheme) {
         val activity = view.context as? ComponentActivity ?: return@LaunchedEffect
         val window = activity.window ?: return@LaunchedEffect
+        androidx.core.view.WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !isDarkTheme
+            isAppearanceLightNavigationBars = !isDarkTheme
+        }
         window.setFormat(PixelFormat.TRANSLUCENT)
         if (settings.wallpaperBackground) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
@@ -179,6 +231,7 @@ private fun BudgetApp() {
         }
     }
 
+    BudgetTheme(darkTheme = isDarkTheme) {
     val planMonth = vm.planEditing
     val opsNow by vm.operations.collectAsState()
     val mandatoryNow by vm.mandatory.collectAsState()
@@ -572,5 +625,6 @@ private fun BudgetApp() {
                 }
             }
         }
+    }
     }
 }
