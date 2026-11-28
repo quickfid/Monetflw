@@ -904,10 +904,6 @@ private fun NotificationsPage(vm: BudgetViewModel) {
         val serviceConnected = remember(statusTick, s.bankAutoTrackEnabled) {
             ru.familybudget.app.logic.BankNotificationListener.isConnected
         }
-        val ignoringBattery = remember(statusTick) {
-            val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
-            pm?.isIgnoringBatteryOptimizations(context.packageName) == true
-        }
         Section("🏦 Авто-учёт оплат из банков (Push)") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -929,70 +925,23 @@ private fun NotificationsPage(vm: BudgetViewModel) {
             }
             Text(
                 when {
-                    listenerEnabled && serviceConnected -> "✅ Сервис активен в фоне · доступ к уведомлениям выдан"
-                    listenerEnabled -> "⏳ Доступ выдан, но сервис остановлен системой — снимите ограничения батареи или переподключите доступ"
-                    else -> "⚠️ Чтобы читать Push от банков, выдайте доступ к уведомлениям Android"
+                    listenerEnabled && serviceConnected -> "✅ Сервис активен в фоне"
+                    listenerEnabled -> "⏳ Доступ выдан · сервис подключается"
+                    else -> "⚠️ Выдайте доступ к уведомлениям Android"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (listenerEnabled && serviceConnected) AppColors.income() else AppColors.warning()
             )
-            OutlinedButton(
-                onClick = {
-                    context.startActivity(
-                        android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
-                            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Открыть доступ к уведомлениям Android") }
-
-            Text(
-                if (ignoringBattery) "🔋 Батарея: без ограничений (система не усыпит сервис)"
-                else "⚠️ Батарея: есть ограничения — Xiaomi / HyperOS / Samsung могут усыплять сервис в фоне",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (ignoringBattery) AppColors.income() else AppColors.warning()
-            )
-            if (!ignoringBattery) {
+            if (!listenerEnabled) {
                 OutlinedButton(
                     onClick = {
-                        try {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                                    android.net.Uri.parse("package:${context.packageName}")
-                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        } catch (_: Exception) {
-                            context.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
+                        context.startActivity(
+                            android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
                     },
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Разрешить работу без ограничений батареи") }
-                OutlinedButton(
-                    onClick = {
-                        val miuiAutoStart = android.content.Intent().apply {
-                            component = android.content.ComponentName(
-                                "com.miui.securitycenter",
-                                "com.miui.permcenter.autostart.AutoStartManagementActivity"
-                            )
-                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        try {
-                            context.startActivity(miuiAutoStart)
-                        } catch (_: Exception) {
-                            context.startActivity(
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.parse("package:${context.packageName}")
-                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("HyperOS / MIUI: Автозапуск и контроль активности") }
+                ) { Text("Открыть доступ к уведомлениям Android") }
             }
         }
 
