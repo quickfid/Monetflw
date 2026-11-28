@@ -72,7 +72,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     private val store = SettingsStore(app)
 
     val settings: StateFlow<AppSettings> = store.flow
-    private val shared = SharingStarted.Lazily
+    // Автоматически останавливает подписки Room Flow через 5 сек после сворачивания приложения (экономия АКБ)
+    private val shared = SharingStarted.WhileSubscribed(5_000L)
     val operations: StateFlow<List<Operation>> =
         dao.operations().stateIn(viewModelScope, shared, emptyList())
     val categories: StateFlow<List<Category>> =
@@ -838,7 +839,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         val st = settings.value
         if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
         val now = System.currentTimeMillis()
-        if (now - lastForegroundSyncMs < 20_000L) return
+        if (now - lastForegroundSyncMs < 45_000L) return
         lastForegroundSyncMs = now
         viewModelScope.launch {
             syncing = true
@@ -850,11 +851,11 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Тихая синхронизация при сворачивании: выполняется только если есть неотправленные операции или включена автосинхронизация. */
+    /** Тихая синхронизация при сворачивании: не будит радиомодуль впустую, если нет неотправленных операций. */
     fun syncOnBackground() {
         val st = settings.value
         if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
-        if (!st.autoSync && unsyncedCount.value == 0) return
+        if (unsyncedCount.value == 0) return
         viewModelScope.launch {
             syncing = true
             try {
