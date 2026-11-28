@@ -135,6 +135,7 @@ class SettingsStore(context: Context) {
             glassOpacity = prefs.getFloat("glassOpacity", 0.40f).coerceIn(0.20f, 0.85f),
             blurRadius = prefs.getInt("blurRadius", 48).coerceIn(0, 120),
             accentTheme = prefs.getString("accentTheme", "teal").orEmpty().ifBlank { "teal" },
+            uiStyle = prefs.getString("uiStyle", "modern").orEmpty().ifBlank { "modern" },
             cushionCents = prefs.getLong("cushionCents", 0L).coerceAtLeast(0L),
             notifMorningEnabled = prefs.getBoolean("notifMorningEnabled", false),
             notifMorningHour = prefs.getInt("notifMorningHour", 9).coerceIn(0, 23),
@@ -285,6 +286,7 @@ class SettingsStore(context: Context) {
             .putFloat("glassOpacity", next.glassOpacity)
             .putInt("blurRadius", next.blurRadius)
             .putString("accentTheme", next.accentTheme)
+            .putString("uiStyle", next.uiStyle)
             .putLong("cushionCents", next.cushionCents)
             .putBoolean("notifMorningEnabled", next.notifMorningEnabled)
             .putInt("notifMorningHour", next.notifMorningHour.coerceIn(0, 23))
