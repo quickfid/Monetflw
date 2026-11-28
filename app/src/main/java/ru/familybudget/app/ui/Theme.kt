@@ -23,11 +23,11 @@ object Sheet {
         return if (LocalAdaptiveDark.current) Color(0xFF223631).copy(alpha = (a * 0.75f).coerceIn(0.18f, 0.75f))
         else Color.White.copy(alpha = a)
     }
-    /** Настоящее полупрозрачное «жидкое стекло» (Apple Liquid Glass) без тени-артефакта. */
+    /** Настоящее полупрозрачное «жидкое стекло» (Apple Liquid Glass) с повышенным контрастом текста на фото-обоях. */
     @Composable fun glass(): Color {
         val a = LocalGlassAlpha.current
-        return if (LocalAdaptiveDark.current) Color(0xFF14222A).copy(alpha = (a * 0.7f).coerceIn(0.16f, 0.75f))
-        else Color.White.copy(alpha = a)
+        return if (LocalAdaptiveDark.current) Color(0xFF101C24).copy(alpha = (a * 0.88f).coerceIn(0.46f, 0.86f))
+        else Color.White.copy(alpha = a.coerceIn(0.62f, 0.90f))
     }
     @Composable fun border(): Color = if (LocalAdaptiveDark.current) Color(0x4DFFFFFF) else Color(0xD9FFFFFF)
     @Composable fun glassBorderBrush(): Brush {
@@ -126,7 +126,7 @@ fun BudgetTheme(
             surface = Color(0xFF18211E),
             onSurface = Color.White,
             surfaceVariant = Color(0xFF212E2A),
-            onSurfaceVariant = Color(0xFFEAF0F5),
+            onSurfaceVariant = Color(0xFFF1F5F9),
             surfaceContainer = Color(0xFF151E1B),
             outline = Color(0xFF334740),
             outlineVariant = Color(0xFF263630)
