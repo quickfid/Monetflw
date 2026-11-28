@@ -26,7 +26,9 @@ function doPost(e) {
     }
     if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok:false, error:'unauthorized' });
     if (data.action === 'exportReport') return exportReport_(data);
-    if (data.action === 'getOperations') return getOperations_();
+    if (data.action === 'getOperations') return getOperations_(data);
+    if (data.action === 'deleteOperation') return deleteOperation_(data);
+    if (data.action === 'addOperations') return addOperations_(data);
     if (data.action !== 'addOperation') return json_({ ok:false, error:'unknown_action' });
 
     const requestId = String(data.requestId || '').trim();
@@ -60,16 +62,18 @@ function doPost(e) {
         when, amount, type, category, comment, clean_(data.paymentMethod, 100), person,
         type === 'Перевод' ? source : '', type === 'Перевод' ? destination : ''
       ]];
+      const nowMs = Date.now();
       if (existing) {
         operations.getRange(existing, 1, 1, 9).setValues(rowValues);
-        return json_({ ok:true, duplicate:true, updated:true, row:existing, message:'operation_updated' });
+        markRequestUpdated_(requests, requestId, existing, false, nowMs);
+        return json_({ ok:true, duplicate:true, updated:true, row:existing, updatedAt:nowMs, message:'operation_updated' });
       }
       const row = operations.getLastRow() + 1;
       // A:I: date, amount, type, category, comment, payment method, person, source account, destination account.
       operations.getRange(row, 1, 1, 9).setValues(rowValues);
       formatOperationRow_(operations, row);
-      requests.appendRow([requestId, row, new Date()]);
-      return json_({ ok:true, duplicate:false, row:row, message:'operation_added' });
+      requests.appendRow([requestId, row, new Date(nowMs), false, nowMs]);
+      return json_({ ok:true, duplicate:false, row:row, updatedAt:nowMs, message:'operation_added' });
     } finally {
       lock.releaseLock();
     }
@@ -122,56 +126,175 @@ function json_(obj) {
 }
 
 /** Возвращает все операции с листа «Операции» для обратной синхронизации в приложение. */
-function getOperations_() {
+function markRequestUpdated_(requests, requestId, rowNum, isDeleted, updatedAtMs) {
+  const last = requests.getLastRow();
+  if (last < 2) {
+    requests.appendRow([requestId, rowNum, new Date(updatedAtMs), Boolean(isDeleted), updatedAtMs]);
+    return;
+  }
+  const vals = requests.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = 0; i < vals.length; i++) {
+    if (String(vals[i][0] || '').trim() === requestId) {
+      requests.getRange(i + 2, 2, 1, 4).setValues([[rowNum, new Date(updatedAtMs), Boolean(isDeleted), updatedAtMs]]);
+      return;
+    }
+  }
+  requests.appendRow([requestId, rowNum, new Date(updatedAtMs), Boolean(isDeleted), updatedAtMs]);
+}
+
+function addOperations_(data) {
+  const items = Array.isArray(data && data.operations) ? data.operations : null;
+  if (!items || items.length === 0 || items.length > 100) {
+    return json_({ ok:false, error:'invalid_batch_size' });
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try {
+    const ss = openSpreadsheet_();
+    const operations = ss.getSheetByName(OPERATIONS_SHEET);
+    if (!operations) throw new Error('Не найден лист «Операции»');
+    const requests = getRequestsSheet_(ss);
+    const results = [];
+    const nowMs = Date.now();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i] || {};
+      const requestId = String(it.requestId || it.uid || '').trim();
+      const amount = Number(String(it.amount).replace(',', '.'));
+      const type = String(it.type || '');
+      const category = clean_(it.category, 100);
+      const comment = clean_(it.comment, 500);
+      const person = clean_(it.person, 100);
+      const source = clean_(it.sourceAccount, 100);
+      const destination = clean_(it.destinationAccount, 100);
+      if (!/^[A-Za-z0-9-]{8,64}$/.test(requestId) || !Number.isFinite(amount) || amount <= 0 ||
+          amount > 1000000000 || !['Доход','Расход','Перевод'].includes(type) || !category || !person) {
+        results.push({ requestId:requestId, ok:false, error:'invalid_operation' });
+        continue;
+      }
+      if (type === 'Перевод' && (!source || !destination || source === destination)) {
+        results.push({ requestId:requestId, ok:false, error:'transfer_accounts_invalid' });
+        continue;
+      }
+      const when = /^\d{4}-\d{2}-\d{2}$/.test(String(it.date || ''))
+        ? new Date(String(it.date) + 'T12:00:00') : new Date();
+      const rowValues = [[
+        when, amount, type, category, comment, clean_(it.paymentMethod, 100), person,
+        type === 'Перевод' ? source : '', type === 'Перевод' ? destination : ''
+      ]];
+      const existing = findRequest_(requests, requestId);
+      if (existing && existing > 0) {
+        operations.getRange(existing, 1, 1, 9).setValues(rowValues);
+        markRequestUpdated_(requests, requestId, existing, false, nowMs);
+        results.push({ requestId:requestId, ok:true, updated:true, row:existing, updatedAt:nowMs });
+      } else {
+        const row = operations.getLastRow() + 1;
+        operations.getRange(row, 1, 1, 9).setValues(rowValues);
+        formatOperationRow_(operations, row);
+        requests.appendRow([requestId, row, new Date(nowMs), false, nowMs]);
+        results.push({ requestId:requestId, ok:true, updated:false, row:row, updatedAt:nowMs });
+      }
+    }
+    return json_({ ok:true, count:results.length, updatedAt:nowMs, results:results });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function deleteOperation_(data) {
+  const requestId = String((data && (data.uid || data.requestId)) || '').trim();
+  if (!requestId) return json_({ ok:false, error:'invalid_request_id' });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = openSpreadsheet_();
+    const operations = ss.getSheetByName(OPERATIONS_SHEET);
+    if (!operations) throw new Error('Не найден лист «Операции»');
+    const requests = getRequestsSheet_(ss);
+    const existing = findRequest_(requests, requestId);
+    const nowMs = Date.now();
+    if (existing && existing > 0 && existing <= operations.getLastRow()) {
+      // Очищаем содержимое строки без сдвига индексов остальных строк в _API_Requests
+      operations.getRange(existing, 1, 1, 9).clearContent();
+    }
+    markRequestUpdated_(requests, requestId, existing || 0, true, nowMs);
+    return json_({ ok:true, uid:requestId, deleted:true, updatedAt:nowMs });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function getOperations_(data) {
+  const since = Number(data && data.since) || 0;
   const ss = openSpreadsheet_();
   const sheet = ss.getSheetByName(OPERATIONS_SHEET);
   if (!sheet) return json_({ ok:false, error:'spreadsheet_access_error', message:'Не найден лист «Операции»' });
   const lastRow = sheet.getLastRow();
-  if (lastRow < 1) return json_({ ok:true, operations:[] });
 
-  const rowToUid = {};
+  const rowToMeta = {};
+  const tombstones = [];
   const reqSheet = ss.getSheetByName(REQUESTS_SHEET);
   if (reqSheet && reqSheet.getLastRow() >= 2) {
-    const reqVals = reqSheet.getRange(2, 1, reqSheet.getLastRow() - 1, 2).getValues();
+    const cols = Math.min(5, Math.max(3, reqSheet.getLastColumn()));
+    const reqVals = reqSheet.getRange(2, 1, reqSheet.getLastRow() - 1, cols).getValues();
     for (let i = 0; i < reqVals.length; i++) {
       const uid = String(reqVals[i][0] || '').trim();
-      const rowNum = Number(reqVals[i][1]);
-      if (uid && rowNum > 0) rowToUid[rowNum] = uid;
+      const rowNum = Number(reqVals[i][1]) || 0;
+      const tsDate = reqVals[i][2];
+      const isDel = cols >= 4 ? (reqVals[i][3] === true || String(reqVals[i][3]).toLowerCase() === 'true') : false;
+      const updMs = cols >= 5 && Number(reqVals[i][4]) > 0
+        ? Number(reqVals[i][4])
+        : (tsDate instanceof Date && !isNaN(tsDate.getTime()) ? tsDate.getTime() : 0);
+      if (!uid) continue;
+      if (isDel) {
+        if (since <= 0 || updMs > since) {
+          tombstones.push({ uid: uid, deleted: true, updatedAt: updMs });
+        }
+      } else if (rowNum > 0) {
+        rowToMeta[rowNum] = { uid: uid, updatedAt: updMs };
+      }
     }
   }
 
-  const tz = ss.getSpreadsheetTimeZone() || 'UTC';
-  const values = sheet.getRange(1, 1, lastRow, 9).getValues();
   const out = [];
-  for (let i = 0; i < values.length; i++) {
-    const r = values[i];
-    const rowNum = i + 1;
-    const rawAmount = Number(String(r[1]).replace(',', '.'));
-    const type = String(r[2] || '').trim();
-    if (!Number.isFinite(rawAmount) || rawAmount <= 0 || !['Доход','Расход','Перевод'].includes(type)) continue;
-    let dateStr = '';
-    if (r[0] instanceof Date && !isNaN(r[0].getTime())) {
-      dateStr = Utilities.formatDate(r[0], tz, 'yyyy-MM-dd');
-    } else if (/^\d{4}-\d{2}-\d{2}/.test(String(r[0] || ''))) {
-      dateStr = String(r[0]).slice(0, 10);
-    } else {
-      continue;
+  if (lastRow >= 1) {
+    const tz = ss.getSpreadsheetTimeZone() || 'UTC';
+    const values = sheet.getRange(1, 1, lastRow, 9).getValues();
+    for (let i = 0; i < values.length; i++) {
+      const r = values[i];
+      const rowNum = i + 1;
+      const rawAmount = Number(String(r[1]).replace(',', '.'));
+      const type = String(r[2] || '').trim();
+      if (!Number.isFinite(rawAmount) || rawAmount <= 0 || !['Доход','Расход','Перевод'].includes(type)) continue;
+      let dateStr = '';
+      if (r[0] instanceof Date && !isNaN(r[0].getTime())) {
+        dateStr = Utilities.formatDate(r[0], tz, 'yyyy-MM-dd');
+      } else if (/^\d{4}-\d{2}-\d{2}/.test(String(r[0] || ''))) {
+        dateStr = String(r[0]).slice(0, 10);
+      } else {
+        continue;
+      }
+      const meta = rowToMeta[rowNum];
+      const uid = (meta && meta.uid) || ('sheet-row-' + rowNum);
+      const updatedAt = (meta && meta.updatedAt) || 0;
+      if (since > 0 && updatedAt > 0 && updatedAt <= since) continue;
+      out.push({
+        uid: uid,
+        date: dateStr,
+        amount: rawAmount,
+        type: type,
+        category: clean_(r[3], 100),
+        comment: clean_(r[4], 500),
+        paymentMethod: clean_(r[5], 100),
+        person: clean_(r[6], 100),
+        sourceAccount: clean_(r[7], 100),
+        destinationAccount: clean_(r[8], 100),
+        updatedAt: updatedAt,
+        deleted: false
+      });
     }
-    const uid = rowToUid[rowNum] || ('sheet-row-' + rowNum);
-    out.push({
-      uid: uid,
-      date: dateStr,
-      amount: rawAmount,
-      type: type,
-      category: clean_(r[3], 100),
-      comment: clean_(r[4], 500),
-      paymentMethod: clean_(r[5], 100),
-      person: clean_(r[6], 100),
-      sourceAccount: clean_(r[7], 100),
-      destinationAccount: clean_(r[8], 100)
-    });
   }
-  return json_({ ok:true, operations:out });
+  for (let i = 0; i < tombstones.length; i++) out.push(tombstones[i]);
+  return json_({ ok:true, serverTime:Date.now(), operations:out });
 }
 
 // =====================================================================
@@ -582,21 +705,28 @@ function handleTelegramUpdate_(update) {
   const comment = rest ? rest : 'Telegram';
   const requestId = 'tg-' + chatId + '-' + (msg.message_id || Date.now());
 
-  const ss = openSpreadsheet_();
-  const operations = ss.getSheetByName(OPERATIONS_SHEET);
-  if (!operations) {
-    tgSend_(chatId, '❌ В таблице не найден лист «Операции».');
-    return json_({ ok: true });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    const ss = openSpreadsheet_();
+    const operations = ss.getSheetByName(OPERATIONS_SHEET);
+    if (!operations) {
+      tgSend_(chatId, '❌ В таблице не найден лист «Операции».');
+      return json_({ ok: true });
+    }
+    const requests = getRequestsSheet_(ss);
+    if (findRequest_(requests, requestId)) return json_({ ok: true });
+    const nowMs = Date.now();
+    const when = new Date(nowMs);
+    const nextRow = operations.getLastRow() + 1;
+    operations.getRange(nextRow, 1, 1, 9).setValues([[
+      when, amount, type, category, comment, TELEGRAM_DEFAULT_ACCOUNT, senderName, '', ''
+    ]]);
+    formatOperationRow_(operations, nextRow);
+    requests.appendRow([requestId, nextRow, when, false, nowMs]);
+  } finally {
+    lock.releaseLock();
   }
-  const requests = getRequestsSheet_(ss);
-  if (findRequest_(requests, requestId)) return json_({ ok: true });
-  const when = new Date();
-  const nextRow = operations.getLastRow() + 1;
-  operations.getRange(nextRow, 1, 1, 9).setValues([[
-    when, amount, type, category, comment, TELEGRAM_DEFAULT_ACCOUNT, senderName, '', ''
-  ]]);
-  formatOperationRow_(operations, nextRow);
-  requests.appendRow([requestId, nextRow, when]);
 
   const sign = isIncome ? '+' : '−';
   tgSend_(chatId, '✅ Записано: ' + sign + amount.toLocaleString('ru-RU') + ' ₽ · ' + category, true);
