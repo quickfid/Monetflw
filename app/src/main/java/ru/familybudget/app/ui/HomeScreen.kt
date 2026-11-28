@@ -1221,7 +1221,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             TrophyTier.PLATINUM -> Color(0xFF4FC3F7).copy(alpha = platGlowAlpha)
                         }
                         Surface(
-                            modifier = Modifier.width(96.dp).clickable { selectedBadge = b },
+                            modifier = Modifier.width(100.dp).height(132.dp).clickable { selectedBadge = b },
                             shape = RoundedCornerShape(16.dp),
                             color = cardTone,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1235,9 +1235,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             )
                         ) {
                             Column(
-                                Modifier.padding(8.dp),
+                                Modifier.fillMaxSize().padding(8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.SpaceBetween
                             ) {
                                 if (b.tier == TrophyTier.PLATINUM) {
                                     // Платиновый трофей: ТОЛЬКО яркий анимированный кубок с сиянием

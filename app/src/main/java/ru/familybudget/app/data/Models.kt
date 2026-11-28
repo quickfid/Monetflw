@@ -165,6 +165,9 @@ interface BudgetDao {
     @Query("DELETE FROM plans WHERE ym = :ym")
     suspend fun clearPlan(ym: String)
 
+    @Query("DELETE FROM plans WHERE category = :category")
+    suspend fun deletePlanCategory(category: String)
+
     @Query("DELETE FROM plans")
     suspend fun clearAllPlans()
 

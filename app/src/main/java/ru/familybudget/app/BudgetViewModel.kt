@@ -96,15 +96,23 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     dao.insertCategory(Category(name = name, isIncome = false))
                 }
             }
-            // Удаляем дубль «Коммуналка», если уже есть «Коммунальные платежи»
+            // Убираем дубли категорий: «Коммуналка» → «Коммунальные платежи», «Развлечения и досуг» → «Развлечения»
+            val dupPairs = listOf(
+                "Коммуналка" to "Коммунальные платежи",
+                "Развлечения и досуг" to "Развлечения"
+            )
             val catsNow = dao.categoriesOnce()
-            if (catsNow.any { it.name.equals("Коммунальные платежи", ignoreCase = true) }) {
-                catsNow.filter { it.name.equals("Коммуналка", ignoreCase = true) }
-                    .forEach { dao.deleteCategory(it) }
-            }
             val mandNow = dao.mandatoryOnce()
-            if (mandNow.any { it.name.equals("Коммунальные платежи", ignoreCase = true) }) {
-                mandNow.filter { it.name.equals("Коммуналка", ignoreCase = true) }
+            dupPairs.forEach { (oldName, newName) ->
+                if (catsNow.none { it.name.equals(newName, ignoreCase = true) }) {
+                    dao.insertCategory(Category(name = newName, isIncome = false))
+                }
+                dao.renameCategoryInOperations(oldName, newName)
+                dao.renameCategoryInMandatory(oldName, newName)
+                dao.deletePlanCategory(oldName)
+                catsNow.filter { it.name.equals(oldName, ignoreCase = true) }
+                    .forEach { dao.deleteCategory(it) }
+                mandNow.filter { it.name.equals(oldName, ignoreCase = true) }
                     .forEach { dao.deleteMandatory(it) }
             }
         }
@@ -150,7 +158,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             val existing = dao.categoriesOnce().filter { !it.isIncome }.map { it.name }
             listOf(
                 "Аренда квартиры", "Транспорт и бензин", "Связь и интернет",
-                "Стрижка, маникюр", "Продукты", "Развлечения и досуг", "Коммунальные платежи",
+                "Стрижка, маникюр", "Продукты", "Развлечения", "Коммунальные платежи",
                 "Кафе и рестораны", "Подписки", "Подарки", "Спорт", "Кредит", "Прочие расходы"
             ).forEach { n ->
                 if (n !in existing) dao.insertCategory(Category(name = n, isIncome = false))
@@ -731,7 +739,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 dao.clearAllInterest()
                 dao.insertAccount(Account(name = "Карта"))
                 dao.insertAccount(Account(name = "Наличные"))
-                listOf("Продукты", "Аренда квартиры", "Коммуналка", "Транспорт", "Связь и интернет", "Кредит", "Развлечения")
+                listOf("Продукты", "Аренда квартиры", "Коммунальные платежи", "Транспорт", "Связь и интернет", "Кредит", "Развлечения")
                     .forEach { dao.insertCategory(Category(name = it, isIncome = false)) }
                 dao.insertCategory(Category(name = "Зарплата", isIncome = true))
             }
@@ -1188,7 +1196,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         fun exp(name: String) = Category(name = name, isIncome = false, limitCents = 0)
         return listOf(
             exp("Аренда квартиры"), exp("Транспорт и бензин"), exp("Связь и интернет"),
-            exp("Стрижка, маникюр"), exp("Продукты"), exp("Развлечения и досуг"),
+            exp("Стрижка, маникюр"), exp("Продукты"), exp("Развлечения"),
             exp("Коммунальные платежи"), exp("Кафе и рестораны"), exp("Здоровье"),
             exp("Одежда и обувь"), exp("Дом и быт"), exp("Подписки"), exp("Подарки"),
             exp("Спорт"), exp("Кредит"), exp("Подушка безопасности"), exp("Прочие расходы"),
