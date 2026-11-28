@@ -507,8 +507,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             item {
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.Top
                 ) {
                     topCats.forEach { cat ->
                         Column(
@@ -518,9 +518,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     quickPreselectedCat = cat
                                     showQuickExpense = true
                                 }
-                                .padding(vertical = 2.dp),
+                                .padding(horizontal = 2.dp, vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Surface(
                                 shape = CircleShape,
@@ -535,7 +535,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Text(
                                 cat,
                                 fontSize = 10.sp,
-                                maxLines = 1,
+                                lineHeight = 12.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                minLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
