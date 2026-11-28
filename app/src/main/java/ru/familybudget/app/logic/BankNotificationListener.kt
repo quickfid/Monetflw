@@ -46,8 +46,8 @@ class BankNotificationListener : NotificationListenerService() {
         var isConnected: Boolean = false
             private set
 
-        private val recentKeys = ConcurrentHashMap<String, Long>()
-        private const val DEDUP_WINDOW_MS = 30_000L
+        private val recentAmounts = ConcurrentHashMap<Long, Long>()
+        private const val DEDUP_WINDOW_MS = 60_000L
         private const val MAX_CACHE_SIZE = 32
         private const val PREFS_NAME = "settings"
         private const val KEY_AUTO_TRACK = "bankAutoTrackEnabled"
