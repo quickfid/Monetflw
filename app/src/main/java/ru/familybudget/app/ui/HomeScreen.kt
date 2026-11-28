@@ -1187,25 +1187,35 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = trophiesExpanded) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "platGlow")
-                    val platScale by infiniteTransition.animateFloat(
-                        initialValue = 1.0f,
-                        targetValue = 1.09f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            animation = tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                        ),
-                        label = "platScale"
-                    )
-                    val platGlowAlpha by infiniteTransition.animateFloat(
-                        initialValue = 0.35f,
-                        targetValue = 0.85f,
-                        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                            animation = tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                            repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                        ),
-                        label = "platGlowAlpha"
-                    )
+                    val hasUnlockedPlatinum = remember(game.badges) {
+                        game.badges.any { it.unlocked && it.tier == TrophyTier.PLATINUM }
+                    }
+                    val platScale: Float
+                    val platGlowAlpha: Float
+                    if (hasUnlockedPlatinum) {
+                        val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "platGlow")
+                        platScale = infiniteTransition.animateFloat(
+                            initialValue = 1.0f,
+                            targetValue = 1.09f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "platScale"
+                        ).value
+                        platGlowAlpha = infiniteTransition.animateFloat(
+                            initialValue = 0.35f,
+                            targetValue = 0.85f,
+                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                                animation = tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
+                            ),
+                            label = "platGlowAlpha"
+                        ).value
+                    } else {
+                        platScale = 1.0f
+                        platGlowAlpha = 0f
+                    }
                     game.badges.forEach { b ->
                         val cardTone = when {
                             !b.unlocked -> Sheet.glass()
