@@ -6,14 +6,15 @@ const OPERATIONS_SHEET = 'Операции';
 const REQUESTS_SHEET = '_API_Requests';
 const API_TOKEN = 'REPLACE_WITH_A_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS';
 
-// ─── Настройки Telegram-бота для ввода с iPhone ──────────────────────────────
-// Вставьте сюда токен от @BotFather (НИКОГДА не публикуйте реальный токен в открытый Git).
+// ─── Настройки Telegram и VK ботов для ввода с iPhone ────────────────────────
+// Вставьте сюда токены (НИКОГДА не публикуйте реальные токены в открытый Git).
 const TELEGRAM_BOT_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_ОТ_BOTFATHER';
-// Ваш числовой Telegram Chat ID (чтобы ботом могли пользоваться только вы).
-// Оставьте пустым при первом запуске — бот сам пришлёт ваш ID в ответ на /start.
-const TELEGRAM_ALLOWED_CHAT_ID = '';
+const VK_TOKEN = 'ВСТАВЬТЕ_СЮДА_КЛЮЧ_VK';
+const HUSBAND_TG_ID = '';
 const TELEGRAM_DEFAULT_PERSON = 'Антон';
 const TELEGRAM_DEFAULT_ACCOUNT = 'Карта';
+const BIG_EXPENSE_WARN = 5000;
+const HUGE_EXPENSE_WARN = 15000;
 
 function doPost(e) {
   const lock = LockService.getScriptLock();
@@ -66,6 +67,7 @@ function doPost(e) {
       const row = operations.getLastRow() + 1;
       // A:I: date, amount, type, category, comment, payment method, person, source account, destination account.
       operations.getRange(row, 1, 1, 9).setValues(rowValues);
+      formatOperationRow_(operations, row);
       requests.appendRow([requestId, row, new Date()]);
       return json_({ ok:true, duplicate:false, row:row, message:'operation_added' });
     } finally {
@@ -512,28 +514,46 @@ function setupTelegramWebhook() {
   Logger.log(resp.getContentText());
 }
 
+/** Форматирует строку операции и при необходимости оформляет шапку листа «Операции». */
+function formatOperationRow_(sh, row) {
+  try {
+    sh.getRange(row, 1).setNumberFormat('dd.MM.yyyy');
+    sh.getRange(row, 2).setNumberFormat('#,##0.00" ₽"');
+    if (sh.getFrozenRows() < 1 && sh.getLastRow() >= 1) {
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, 9)
+        .setBackground('#1B7F79')
+        .setFontColor('#FFFFFF')
+        .setFontWeight('bold')
+        .setHorizontalAlignment('center');
+      const widths = [110, 120, 95, 175, 220, 120, 100, 130, 130];
+      for (let c = 0; c < widths.length; c++) sh.setColumnWidth(c + 1, widths[c]);
+    }
+  } catch (e) {}
+}
+
 function handleTelegramUpdate_(update) {
+  const updId = update.update_id ? String(update.update_id) : '';
+  if (updId) {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('tg_' + updId)) return json_({ ok: true });
+    cache.put('tg_' + updId, '1', 21600);
+  }
   const msg = update.message;
   if (!msg || !msg.chat || !msg.text) return json_({ ok: true });
   const chatId = String(msg.chat.id);
   const text = String(msg.text).trim();
-
-  // Защита по личному Chat ID
-  if (TELEGRAM_ALLOWED_CHAT_ID && chatId !== String(TELEGRAM_ALLOWED_CHAT_ID)) {
-    tgSend_(chatId, '⛔ Доступ запрещён.');
-    return json_({ ok: true });
-  }
+  const isWife = HUSBAND_TG_ID ? (chatId !== String(HUSBAND_TG_ID)) : false;
+  const senderName = isWife ? 'Даша' : TELEGRAM_DEFAULT_PERSON;
 
   if (text === '/start' || text === '/help') {
-    const idNote = TELEGRAM_ALLOWED_CHAT_ID ? '' : ('\n\n🔑 Ваш Chat ID: `' + chatId + '` (впишите его в TELEGRAM_ALLOWED_CHAT_ID в скрипте для защиты).');
     tgSend_(
       chatId,
-      '👋 Привет! Я синхронизирую ваши траты с Android-приложением через Google Таблицу.\n\n' +
-      'Как записывать:\n' +
-      '• `650 продукты` — расход\n' +
-      '• `1200 такси до дома` — расход с комментарием\n' +
-      '• `+15000 премия` — доход\n\n' +
-      'Нажмите «📊 Сводка» для баланса за месяц.' + idNote,
+      '👋 Привет! Я синхронизирую траты с Android-приложением через Google Таблицу.\n\n' +
+      'Пишите в свободной форме:\n' +
+      '• Капучино 350 или 350 кофе\n' +
+      '• Продукты 1500 рублей 50 копеек\n' +
+      '• +15000 премия',
       true
     );
     return json_({ ok: true });
@@ -544,15 +564,14 @@ function handleTelegramUpdate_(update) {
     return json_({ ok: true });
   }
 
-  // Парсинг сообщения вида: "650 продукты", "+5000 премия", "1250,50 озон кроссовки"
-  const m = text.match(/^([+-])?\s*(\d+(?:[.,]\d{1,2})?)\s*(.*)$/);
+  const m = text.match(/([+-])?\s*(\d{1,3}(?:\s\d{3})+|\d+)(?:[.,](\d{1,2}))?/);
   if (!m) {
-    tgSend_(chatId, 'Не понял сумму. Пример: `650 продукты` или `+10000 премия`.', true);
+    tgSend_(chatId, 'Не понял сумму. Пример: Капучино 350 или +10000 премия.', true);
     return json_({ ok: true });
   }
-  const isIncome = m[1] === '+';
-  const amount = Number(m[2].replace(',', '.'));
-  const rest = (m[3] || '').trim();
+  const isIncome = m[1] === '+' || /доход|зарплат|преми|аванс/i.test(text);
+  const amount = Number(m[2].replace(/\s+/g, '') + (m[3] ? ('.' + m[3]) : ''));
+  const rest = text.replace(m[0], ' ').replace(/\b(руб(лей|ля|ль)?|р\.?|₽)\b/gi, '').replace(/\s+/g, ' ').trim();
   if (!Number.isFinite(amount) || amount <= 0) {
     tgSend_(chatId, 'Сумма должна быть больше 0.', true);
     return json_({ ok: true });
@@ -560,7 +579,7 @@ function handleTelegramUpdate_(update) {
 
   const type = isIncome ? 'Доход' : 'Расход';
   const category = isIncome ? (rest || 'Доход') : tgDetectCategory_(rest);
-  const comment = rest ? (rest + ' (Telegram)') : 'Telegram';
+  const comment = rest ? rest : 'Telegram';
   const requestId = 'tg-' + chatId + '-' + (msg.message_id || Date.now());
 
   const ss = openSpreadsheet_();
@@ -570,14 +589,17 @@ function handleTelegramUpdate_(update) {
     return json_({ ok: true });
   }
   const requests = getRequestsSheet_(ss);
+  if (findRequest_(requests, requestId)) return json_({ ok: true });
   const when = new Date();
-  const row = [[when, type, category, amount, comment, TELEGRAM_DEFAULT_PERSON, TELEGRAM_DEFAULT_ACCOUNT, '']];
   const nextRow = operations.getLastRow() + 1;
-  operations.getRange(nextRow, 1, 1, 8).setValues(row);
+  operations.getRange(nextRow, 1, 1, 9).setValues([[
+    when, amount, type, category, comment, TELEGRAM_DEFAULT_ACCOUNT, senderName, '', ''
+  ]]);
+  formatOperationRow_(operations, nextRow);
   requests.appendRow([requestId, nextRow, when]);
 
   const sign = isIncome ? '+' : '−';
-  tgSend_(chatId, '✅ Записано: ' + sign + amount.toLocaleString('ru-RU') + ' ₽ · ' + category + '\nНажмите ☁️ в приложении на Android для синхронизации.', true);
+  tgSend_(chatId, '✅ Записано: ' + sign + amount.toLocaleString('ru-RU') + ' ₽ · ' + category, true);
   return json_({ ok: true });
 }
 
@@ -603,13 +625,13 @@ function tgBuildSummary_() {
   const now = new Date();
   const y = now.getFullYear();
   const m = now.getMonth();
-  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues();
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
   let inc = 0, exp = 0;
   for (let i = 0; i < vals.length; i++) {
     const d = vals[i][0];
     if (!(d instanceof Date) || d.getFullYear() !== y || d.getMonth() !== m) continue;
-    const t = String(vals[i][1] || '');
-    const a = Number(vals[i][3]) || 0;
+    const a = Number(vals[i][1]) || 0;
+    const t = String(vals[i][2] || '');
     if (t === 'Доход') inc += a;
     else if (t === 'Расход') exp += a;
   }
@@ -623,8 +645,7 @@ function tgBuildSummary_() {
 function tgSend_(chatId, text, withKeyboard) {
   const payload = {
     chat_id: chatId,
-    text: text,
-    parse_mode: 'Markdown'
+    text: text
   };
   if (withKeyboard) {
     payload.reply_markup = {
