@@ -4,8 +4,15 @@ plugins {
     id("com.google.devtools.ksp")
 }
 
+import java.util.Properties
+
 // Подпись релиза берётся из переменных окружения (их задаёт workflow «Релиз»).
 val releaseKeystore: String? = System.getenv("KEYSTORE_FILE")
+val versionProps = Properties().apply {
+    val file = rootProject.file("version.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val defaultVersionName: String = versionProps.getProperty("VERSION_NAME")?.trim()?.takeIf { it.isNotBlank() } ?: "1.5.1"
 
 android {
     namespace = "ru.familybudget.app"
@@ -17,7 +24,7 @@ android {
         targetSdk = 36
         // Для магазина versionCode должен расти с каждой загрузкой: берём номер запуска GitHub Actions.
         versionCode = System.getenv("VERSION_CODE")?.toIntOrNull() ?: System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: "1.4.0"
+        versionName = System.getenv("VERSION_NAME")?.takeIf { it.isNotBlank() } ?: defaultVersionName
     }
 
     signingConfigs {
@@ -44,7 +51,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
 
     lint {
         checkReleaseBuilds = false
