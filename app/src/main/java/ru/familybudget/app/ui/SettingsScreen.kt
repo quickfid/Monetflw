@@ -885,7 +885,7 @@ private fun NotificationsPage(vm: BudgetViewModel) {
             }
         }
 
-        var statusTick by remember { mutableIntStateOf(0) }
+        var statusTick by remember { mutableStateOf(0) }
         val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
         androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
             val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
