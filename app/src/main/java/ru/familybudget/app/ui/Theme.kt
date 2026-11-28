@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -12,25 +13,26 @@ import androidx.compose.ui.graphics.Color
 val LocalGlassAlpha = compositionLocalOf { 0.40f }
 val LocalAccentTheme = compositionLocalOf { "teal" }
 val LocalUiStyle = compositionLocalOf { "modern" }
+val LocalAdaptiveDark = compositionLocalOf { false }
 
 enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
 
 object Sheet {
     @Composable fun header(): Color {
         val a = LocalGlassAlpha.current
-        return if (isSystemInDarkTheme()) Color(0xFF223631).copy(alpha = (a * 0.75f).coerceIn(0.18f, 0.75f))
+        return if (LocalAdaptiveDark.current) Color(0xFF223631).copy(alpha = (a * 0.75f).coerceIn(0.18f, 0.75f))
         else Color.White.copy(alpha = a)
     }
     /** Настоящее полупрозрачное «жидкое стекло» (Apple Liquid Glass) без тени-артефакта. */
     @Composable fun glass(): Color {
         val a = LocalGlassAlpha.current
-        return if (isSystemInDarkTheme()) Color(0xFF14222A).copy(alpha = (a * 0.7f).coerceIn(0.16f, 0.75f))
+        return if (LocalAdaptiveDark.current) Color(0xFF14222A).copy(alpha = (a * 0.7f).coerceIn(0.16f, 0.75f))
         else Color.White.copy(alpha = a)
     }
-    @Composable fun border(): Color = if (isSystemInDarkTheme()) Color(0x4DFFFFFF) else Color(0xD9FFFFFF)
+    @Composable fun border(): Color = if (LocalAdaptiveDark.current) Color(0x4DFFFFFF) else Color(0xD9FFFFFF)
     @Composable fun glassBorderBrush(): Brush {
         val calm = LocalUiStyle.current == "modern"
-        return if (isSystemInDarkTheme()) {
+        return if (LocalAdaptiveDark.current) {
             if (calm) Brush.linearGradient(listOf(Color(0x3DFFFFFF), Color(0x12FFFFFF), Color(0x29FFFFFF)))
             else Brush.linearGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF), Color(0x45FFFFFF)))
         } else {
@@ -40,7 +42,7 @@ object Sheet {
     }
     @Composable fun tone(t: Tone): Color {
         val a = LocalGlassAlpha.current
-        return if (isSystemInDarkTheme()) {
+        return if (LocalAdaptiveDark.current) {
             val da = (a * 0.78f).coerceIn(0.18f, 0.78f)
             when (t) {
                 Tone.NEUTRAL -> Color(0xFF14222A).copy(alpha = da)
@@ -62,14 +64,14 @@ object Sheet {
 }
 
 object AppColors {
-    @Composable fun income(): Color = if (isSystemInDarkTheme()) Color(0xFF34D399) else Color(0xFF128A54)
-    @Composable fun expense(): Color = if (isSystemInDarkTheme()) Color(0xFFF87171) else Color(0xFFD14845)
-    @Composable fun warning(): Color = if (isSystemInDarkTheme()) Color(0xFFFBBF24) else Color(0xFFC47A10)
-    @Composable fun savings(): Color = if (isSystemInDarkTheme()) Color(0xFFF59E0B) else Color(0xFFB87B12)
-    @Composable fun accentBlue(): Color = if (isSystemInDarkTheme()) Color(0x471B3B4D) else Color(0x66CBE8FA)
+    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF128A54)
+    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF87171) else Color(0xFFD14845)
+    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFC47A10)
+    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF59E0B) else Color(0xFFB87B12)
+    @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0x471B3B4D) else Color(0x66CBE8FA)
 
     /** Насыщенный атмосферный градиент фона, сквозь который ярко просвечивают прозрачные стеклянные карточки. */
-    @Composable fun ambientBackground(): Brush = if (isSystemInDarkTheme()) {
+    @Composable fun ambientBackground(): Brush = if (LocalAdaptiveDark.current) {
         Brush.verticalGradient(listOf(Color(0xFF0A2433), Color(0xFF0D2824), Color(0xFF0B1C2B)))
     } else {
         Brush.verticalGradient(listOf(Color(0xFFAADDFB), Color(0xFFC8EFE9), Color(0xFFBADAFB)))
@@ -77,7 +79,7 @@ object AppColors {
 
     @Composable fun heroBrush(): Brush {
         val accent = LocalAccentTheme.current
-        val dark = isSystemInDarkTheme()
+        val dark = LocalAdaptiveDark.current
         return when (accent) {
             "calm_glass" -> if (dark) Brush.linearGradient(listOf(Color(0xB818232A), Color(0xB8121B21)))
                 else Brush.linearGradient(listOf(Color(0xCC293D47), Color(0xCC1E2E36)))
@@ -100,8 +102,11 @@ object AppColors {
 }
 
 @Composable
-fun BudgetTheme(content: @Composable () -> Unit) {
-    val scheme = if (isSystemInDarkTheme()) {
+fun BudgetTheme(
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    content: @Composable () -> Unit
+) {
+    val scheme = if (darkTheme) {
         // Премиальный тёмный (все шрифты и кнопки — чистый белый)
         darkColorScheme(
             primary = Color(0xFF158055),
@@ -152,5 +157,7 @@ fun BudgetTheme(content: @Composable () -> Unit) {
             outlineVariant = Color(0xFFE2E8F0)
         )
     }
-    MaterialTheme(colorScheme = scheme, content = content)
+    CompositionLocalProvider(LocalAdaptiveDark provides darkTheme) {
+        MaterialTheme(colorScheme = scheme, content = content)
+    }
 }
