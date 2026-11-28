@@ -75,8 +75,10 @@ object Game {
         val expenseDays = HashSet<Long>()
         val expenseCategories = HashSet<String>()
         val persons = HashSet<String>()
+        val accounts = HashSet<String>()
         var withNotes = 0
         var hasIncome = false
+        var hasTransfer = false
 
         for (o in ops) {
             val k = YearMonth.from(LocalDate.ofEpochDay(o.date)).toString()
@@ -89,8 +91,13 @@ object Game {
                 incomeByMonth[k] = (incomeByMonth[k] ?: 0L) + o.amountCents
                 hasIncome = true
             }
+            if (o.type == OpType.TRANSFER) {
+                hasTransfer = true
+            }
             if (o.comment.isNotBlank()) withNotes++
             if (o.person.isNotBlank()) persons.add(o.person)
+            if (o.account.isNotBlank()) accounts.add(o.account)
+            if (o.destAccount.isNotBlank()) accounts.add(o.destAccount)
         }
         val planTotals = plans.groupBy { it.ym }.mapValues { e -> e.value.sumOf { it.amountCents } }
         val keptPlan = planTotals.any { (k, total) ->
@@ -103,8 +110,21 @@ object Game {
             income > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) * 4 <= income * 3
         }
         val firstDay = days.firstOrNull()
-        val zeroSpendDay = firstDay != null && firstDay < todayDay &&
-            (firstDay until todayDay).any { d -> !expenseDays.contains(d) }
+        var zeroSpendDays = 0
+        var weekendZeroSpend = false
+        if (firstDay != null && firstDay < todayDay) {
+            for (d in firstDay until todayDay) {
+                if (!expenseDays.contains(d)) {
+                    zeroSpendDays++
+                    val dow = LocalDate.ofEpochDay(d).dayOfWeek
+                    if (dow == java.time.DayOfWeek.SATURDAY || dow == java.time.DayOfWeek.SUNDAY) {
+                        weekendZeroSpend = true
+                    }
+                }
+            }
+        }
+        val zeroSpendDay = zeroSpendDays >= 1
+        val incomeMonths = incomeByMonth.size
 
         val coreBadges = listOf(
             // Бронза (+15 XP) — первые шаги и базовые привычки
@@ -119,11 +139,15 @@ object Game {
             Badge("☑️", "Первый платёж", paidOps >= 1, "Отметьте первый обязательный платёж", TrophyTier.BRONZE),
             Badge("✅", "Платежи в срок", paidOps >= 3, "Отметьте 3 обязательных платежа", TrophyTier.BRONZE),
             Badge("👨‍👩‍👧", "Командная работа", persons.size >= 2, "Добавьте операции от 2 и более участников", TrophyTier.BRONZE),
+            Badge("🔄", "Первый перевод", hasTransfer, "Сделайте перевод между своими счетами", TrophyTier.BRONZE),
+            Badge("💳", "Два счёта", accounts.size >= 2, "Ведите учёт по 2 и более счетам", TrophyTier.BRONZE),
+            Badge("🌿", "Выходной без трат", weekendZeroSpend, "Проведите субботу или воскресенье без расходов", TrophyTier.BRONZE),
 
             // Серебро (+30 XP) — уверенная финансовая дисциплина
             Badge("⚡", "Неделя подряд", best >= 7, "Ведите учёт 7 дней подряд", TrophyTier.SILVER),
             Badge("🏆", "Железная привычка", best >= 14, "Серия из 14 дней подряд", TrophyTier.SILVER),
             Badge("✍️", "Внимание к деталям", withNotes >= 10, "Добавьте заметку к 10 операциям", TrophyTier.SILVER),
+            Badge("📚", "Аккуратный архив", withNotes >= 30, "Добавьте заметки к 30 операциям", TrophyTier.SILVER),
             Badge("📒", "25 записей", ops.size >= 25, "Зафиксируйте 25 операций", TrophyTier.SILVER),
             Badge("🧾", "50 записей", ops.size >= 50, "Зафиксируйте 50 операций", TrophyTier.SILVER),
             Badge("🗂️", "10 категорий", expenseCategories.size >= 10, "Используйте 10 разных категорий расходов", TrophyTier.SILVER),
@@ -131,16 +155,21 @@ object Game {
             Badge("📅", "Стратег", planMonths >= 3, "Запланируйте бюджет на 3 разных месяца", TrophyTier.SILVER),
             Badge("🛡️", "Без просрочек", paidOps >= 10, "Отметьте 10 обязательных платежей", TrophyTier.SILVER),
             Badge("🐷", "Накопитель", saver, "Отложите от 10% дохода за месяц", TrophyTier.SILVER),
+            Badge("📈", "Стабильный доход", incomeMonths >= 3, "Зафиксируйте доходы в 3 разных месяцах", TrophyTier.SILVER),
+            Badge("🍃", "3 дня без трат", zeroSpendDays >= 3, "Проведите 3 дня без единого расхода", TrophyTier.SILVER),
 
             // Золото (+90 XP) — мастерство бюджета
             Badge("💎", "Месяц дисциплины", best >= 30, "Серия из 30 дней подряд", TrophyTier.GOLD),
             Badge("🌟", "2 месяца подряд", best >= 60, "Серия из 60 дней подряд", TrophyTier.GOLD),
+            Badge("☀️", "100 дней подряд", best >= 100, "Ведите учёт 100 дней без перерыва", TrophyTier.GOLD),
             Badge("💯", "100 записей", ops.size >= 100, "Зафиксируйте 100 операций", TrophyTier.GOLD),
             Badge("🚀", "Профи учёта", ops.size >= 250, "Зафиксируйте 250 операций", TrophyTier.GOLD),
             Badge("🏛️", "500 записей", ops.size >= 500, "Зафиксируйте 500 операций", TrophyTier.GOLD),
             Badge("🗓️", "Полгода плана", planMonths >= 6, "Запланируйте бюджет на 6 месяцев", TrophyTier.GOLD),
+            Badge("🗓", "Год с бюджетом", planMonths >= 12, "Запланируйте бюджет на 12 месяцев", TrophyTier.GOLD),
             Badge("🎯", "В рамках плана", keptPlan, "Закройте месяц без превышения плана", TrophyTier.GOLD),
-            Badge("👑", "Супер-копилка", superSaver, "Отложите от 25% дохода за месяц", TrophyTier.GOLD)
+            Badge("👑", "Супер-копилка", superSaver, "Отложите от 25% дохода за месяц", TrophyTier.GOLD),
+            Badge("🕊️", "Мастер экономии", zeroSpendDays >= 10, "Проведите 10 дней без единого расхода", TrophyTier.GOLD)
         )
 
         val allUnlocked = coreBadges.all { it.unlocked }
@@ -148,7 +177,7 @@ object Game {
             "🏆",
             "Платина · Мастер",
             allUnlocked,
-            "Соберите все 29 бронзовых, серебряных и золотых трофеев",
+            "Соберите все ${coreBadges.size} бронзовых, серебряных и золотых трофеев",
             TrophyTier.PLATINUM
         )
         val badges = listOf(platinum) + coreBadges

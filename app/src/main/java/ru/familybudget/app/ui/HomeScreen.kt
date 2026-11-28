@@ -1294,10 +1294,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                             border = BorderStroke(1.dp, Sheet.glassBorderBrush())
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    b.emoji,
-                                                    fontSize = 21.sp,
-                                                    modifier = Modifier.alpha(if (b.unlocked) 1f else 0.35f)
+                                                OrigamiTrophyIcon(
+                                                    title = b.title,
+                                                    unlocked = b.unlocked,
+                                                    modifier = Modifier.size(28.dp)
                                                 )
                                             }
                                         }
