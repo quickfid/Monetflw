@@ -544,25 +544,50 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         message = "Фиксированная зарплата обновлена"
     }
 
-    /** Записать (или пропустить) ежемесячную премию 1-го числа месяца. */
-    fun submitMonthlyBonus(ym: YearMonth, bonusCents: Long) {
-        store.update { it.copy(bonusPromptYm = ym.toString()) }
-        if (bonusCents <= 0L) return
-        viewModelScope.launch(Dispatchers.IO) {
-            val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
-            val person = settings.value.persons.firstOrNull().orEmpty()
-            dao.insertOperation(
-                Operation(
-                    date = LocalDate.now().toEpochDay(),
-                    amountCents = bonusCents,
-                    type = OpType.INCOME,
-                    category = "Премия",
-                    comment = "Ежемесячная премия",
-                    person = person,
-                    account = acc
-                )
+    /** Записать (или пропустить) ежемесячную премию 1-го числа, обновить фикс. зарплату и при желании перенести план. */
+    fun submitMonthlyBonus(
+        ym: YearMonth,
+        bonusCents: Long,
+        newSalaryCents: Long? = null,
+        copyPrevPlan: Boolean = false
+    ) {
+        store.update { st ->
+            st.copy(
+                bonusPromptYm = ym.toString(),
+                monthlyIncome = if (newSalaryCents != null && newSalaryCents > 0L) newSalaryCents else st.monthlyIncome
             )
-            message = "Премия записана: +${Fmt.money(bonusCents, settings.value.currency, false)}"
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (copyPrevPlan) {
+                val curKey = ym.toString()
+                val prevKey = ym.minusMonths(1).toString()
+                val allPlans = plans.value
+                val hasCur = allPlans.any { it.ym == curKey }
+                if (!hasCur) {
+                    val prevRows = allPlans.filter { it.ym == prevKey }
+                    if (prevRows.isNotEmpty()) {
+                        dao.insertPlans(prevRows.map { PlanItem(ym = curKey, category = it.category, limitCents = it.limitCents) })
+                    }
+                }
+            }
+            if (bonusCents > 0L) {
+                val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
+                val person = settings.value.persons.firstOrNull().orEmpty()
+                dao.insertOperation(
+                    Operation(
+                        date = LocalDate.now().toEpochDay(),
+                        amountCents = bonusCents,
+                        type = OpType.INCOME,
+                        category = "Премия",
+                        comment = "Ежемесячная премия",
+                        person = person,
+                        account = acc
+                    )
+                )
+                message = "Новый месяц настроен · премия +${Fmt.money(bonusCents, settings.value.currency, false)}"
+            } else if (copyPrevPlan) {
+                message = "Новый месяц настроен · план перенесён"
+            }
         }
     }
 
