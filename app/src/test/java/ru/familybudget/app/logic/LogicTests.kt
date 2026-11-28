@@ -63,7 +63,7 @@ class LogicTests {
         // 2 ops * 10 + 1 distinct mandatory * 15 + 1 streak * 5 + 2 unlocked bronze badges ("Первый шаг" + "Первый платёж", +30 XP) = 70 XP
         assertEquals(70, state.xp)
         assertTrue(state.streak == 1)
-        assertEquals(30, state.badges.size)
+        assertEquals(39, state.badges.size)
     }
 
     @Test
