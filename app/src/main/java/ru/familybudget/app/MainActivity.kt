@@ -111,6 +111,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        ViewModelProvider(this)[BudgetViewModel::class.java].syncOnForeground()
+    }
+
     override fun onStop() {
         super.onStop()
         ViewModelProvider(this)[BudgetViewModel::class.java].syncOnBackground()

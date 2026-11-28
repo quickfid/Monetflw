@@ -798,6 +798,25 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var lastForegroundSyncMs = 0L
+
+    /** Тихая синхронизация при открытии приложения: подтягивает операции из Telegram/таблицы и отправляет локальные. */
+    fun syncOnForeground() {
+        val st = settings.value
+        if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
+        val now = System.currentTimeMillis()
+        if (now - lastForegroundSyncMs < 20_000L) return
+        lastForegroundSyncMs = now
+        viewModelScope.launch {
+            syncing = true
+            try {
+                SheetsSync.syncBoth(dao, st)
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
     /** Тихая синхронизация при сворачивании: выполняется только если есть неотправленные операции или включена автосинхронизация. */
     fun syncOnBackground() {
         val st = settings.value
