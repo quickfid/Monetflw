@@ -227,7 +227,8 @@ object ReminderScheduler {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
-        am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+        // Неточный будильник позволяет Android Doze объединять пробуждения и экономить заряд АКБ
+        am.set(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
     }
 
     internal fun show(context: Context, notifId: Int, title: String, text: String) {
