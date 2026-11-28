@@ -221,35 +221,93 @@ private fun BudgetApp() {
         (settings.bonusPromptYm.isBlank() || todayDate.dayOfMonth == 1)
 
     if (askMonthlyBonus) {
+        val prevYm = remember(nowMonth) { nowMonth.minusMonths(1) }
+        val opsAll by vm.operations.collectAsState()
+        val prevOps = remember(opsAll, prevYm) {
+            opsAll.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == prevYm }
+        }
+        val prevInc = remember(prevOps) { prevOps.filter { it.type == ru.familybudget.app.data.OpType.INCOME }.sumOf { it.amountCents } }
+        val prevExp = remember(prevOps) { prevOps.filter { it.type == ru.familybudget.app.data.OpType.EXPENSE }.sumOf { it.amountCents } }
+        val prevSaved = prevInc - prevExp
+        val canCopyPlan = remember(plansNow, prevYm, nowMonth) {
+            plansNow.any { it.ym == prevYm.toString() } && plansNow.none { it.ym == nowMonth.toString() }
+        }
+        var salaryText by remember(nowMonth, settings.monthlyIncome) {
+            mutableStateOf(if (settings.monthlyIncome > 0L) Fmt.plain(settings.monthlyIncome) else "")
+        }
         var bonusText by remember(nowMonth) { mutableStateOf("") }
+        var copyPlan by remember(nowMonth, canCopyPlan) { mutableStateOf(canCopyPlan) }
+
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { vm.submitMonthlyBonus(nowMonth, 0L) },
-            title = { Text("Ежемесячная премия") },
+            title = { Text("✨ Новый месяц · ${Fmt.monthTitle(nowMonth)}") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Начался новый месяц (${Fmt.monthTitle(nowMonth)}). Введите сумму премии за прошлый месяц — она сразу запишется в доходы.",
-                        style = MaterialTheme.typography.bodyMedium
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (prevInc > 0L || prevExp > 0L) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Sheet.glass(),
+                            border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "🏆 Итоги ${Fmt.monthTitle(prevYm)}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "Доход: ${Fmt.money(prevInc, settings.currency, false)} · Расход: ${Fmt.money(prevExp, settings.currency, false)}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                                Text(
+                                    if (prevSaved >= 0L) "В плюсе: +${Fmt.money(prevSaved, settings.currency, false)}"
+                                    else "Баланс: −${Fmt.money(-prevSaved, settings.currency, false)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (prevSaved >= 0L) Color(0xFF22C55E) else Color(0xFFEF4444)
+                                )
+                            }
+                        }
+                    }
+                    ru.familybudget.app.ui.MoneyField(
+                        value = salaryText,
+                        onChange = { salaryText = it },
+                        label = "Фикс. зарплата, ${settings.currency}"
                     )
                     ru.familybudget.app.ui.MoneyField(
                         value = bonusText,
                         onChange = { bonusText = it },
-                        label = "Сумма премии, ${settings.currency}"
+                        label = "Премия за прошлый месяц (необязательно)"
                     )
+                    if (canCopyPlan) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            androidx.compose.material3.Checkbox(
+                                checked = copyPlan,
+                                onCheckedChange = { copyPlan = it }
+                            )
+                            Text(
+                                "Перенести план с ${Fmt.monthTitle(prevYm)}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
                 }
             },
             confirmButton = {
                 androidx.compose.material3.Button(
                     onClick = {
-                        val cents = Fmt.parseCents(bonusText) ?: 0L
-                        vm.submitMonthlyBonus(nowMonth, cents)
+                        val bonusCents = Fmt.parseCents(bonusText) ?: 0L
+                        val salCents = Fmt.parseCents(salaryText)
+                        vm.submitMonthlyBonus(nowMonth, bonusCents, salCents, copyPlan)
                     }
-                ) { Text("Записать") }
+                ) { Text("Начать месяц") }
             },
             dismissButton = {
                 androidx.compose.material3.TextButton(
                     onClick = { vm.submitMonthlyBonus(nowMonth, 0L) }
-                ) { Text("Без премии") }
+                ) { Text("Пропустить") }
             }
         )
     }

@@ -55,6 +55,7 @@ private const val LAST_STEP = 2
 @Composable
 fun OnboardingScreen(vm: BudgetViewModel) {
     val categories by vm.categories.collectAsState()
+    val settings by vm.settings.collectAsState()
     var step by rememberSaveable { mutableIntStateOf(0) }
     var name by rememberSaveable { mutableStateOf("") }
     var partner by rememberSaveable { mutableStateOf("") }
@@ -113,7 +114,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
         val avail = (baseRub * mult).toLong()
         fun roundK(v: Double): String = (((v / 1000.0).toLong()).coerceAtLeast(1L) * 1000L).toString()
         values["Аренда квартиры"] = roundK(avail * 0.30)
-        values["Коммуналка"] = roundK(avail * 0.06)
+        values["Коммунальные платежи"] = roundK(avail * 0.06)
         values["Продукты"] = roundK(avail * 0.25)
         values["Транспорт"] = roundK(avail * 0.08)
         values["Связь и интернет"] = roundK(avail * 0.03)
@@ -159,6 +160,19 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                             TextField2(name, { name = it }, "Ваше имя")
                             TextField2(partner, { partner = it }, "Партнёр / семья (необязательно)")
                             ChipPicker("Валюта", currency, listOf("₽", "$", "€", "₸", "₴", "Br"), { currency = it })
+                            Text("Стиль интерфейса", style = MaterialTheme.typography.labelLarge)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(
+                                    selected = settings.uiStyle != "classic",
+                                    onClick = { vm.setUiStyle("modern") },
+                                    label = { Text("Матовое стекло") }
+                                )
+                                FilterChip(
+                                    selected = settings.uiStyle == "classic",
+                                    onClick = { vm.setUiStyle("classic") },
+                                    label = { Text("Классика") }
+                                )
+                            }
                         }
                     }
                     Surface(
