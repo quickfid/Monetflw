@@ -971,6 +971,28 @@ private fun NotificationsPage(vm: BudgetViewModel) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) { Text("Разрешить работу без ограничений батареи") }
+                OutlinedButton(
+                    onClick = {
+                        val miuiAutoStart = android.content.Intent().apply {
+                            component = android.content.ComponentName(
+                                "com.miui.securitycenter",
+                                "com.miui.permcenter.autostart.AutoStartManagementActivity"
+                            )
+                            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        try {
+                            context.startActivity(miuiAutoStart)
+                        } catch (_: Exception) {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    android.net.Uri.parse("package:${context.packageName}")
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("HyperOS / MIUI: Автозапуск и контроль активности") }
             }
         }
 
