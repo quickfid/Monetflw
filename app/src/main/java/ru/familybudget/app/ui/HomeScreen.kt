@@ -634,10 +634,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 val curItem = editInstallment
                 var title by remember(curItem) { mutableStateOf(curItem?.title.orEmpty()) }
                 var debt by remember(curItem) {
-                    mutableStateOf(if ((curItem?.totalDebtCents ?: 0L) > 0L) Fmt.plain(curItem!!.totalDebtCents) else "")
+                    val v = curItem?.totalDebtCents ?: 0L
+                    mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
                 }
                 var monthly by remember(curItem) {
-                    mutableStateOf(if ((curItem?.monthlyPaymentCents ?: 0L) > 0L) Fmt.plain(curItem!!.monthlyPaymentCents) else "")
+                    val v = curItem?.monthlyPaymentCents ?: 0L
+                    mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
                 }
                 var payDay by remember(curItem) { mutableStateOf((curItem?.paymentDay ?: 10).toString()) }
                 var comment by remember(curItem) { mutableStateOf(curItem?.comment.orEmpty()) }

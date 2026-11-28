@@ -73,23 +73,23 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item { MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) }) }
+        item(key = "plan_month") { MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) }) }
         if (!md.hasPlan) {
-            item {
+            item(key = "plan_empty") {
                 Banner("📋 Плана на месяц ещё нет", Tone.WARN) {
                     Text("Аренда, кредит, транспорт, связь, коммунальные, прочее")
                     Button(onClick = { vm.openPlan(ym) }, modifier = Modifier.fillMaxWidth()) { Text("Создать план · +100 XP") }
                 }
             }
         } else {
-            item {
+            item(key = "plan_stats") {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard("Доход", Fmt.money(settings.monthlyIncome, cur, false), Modifier.weight(1f), Tone.INCOME)
                     StatCard("План", Fmt.money(md.planTotal, cur, false), Modifier.weight(1f), Tone.WARN)
                     StatCard("Свободно", Fmt.money(free, cur, false), Modifier.weight(1f), if (free >= 0) Tone.NEUTRAL else Tone.EXPENSE)
                 }
             }
-            item {
+            item(key = "plan_edit_btn") {
                 OutlinedButton(onClick = { vm.openPlan(ym) }, modifier = Modifier.fillMaxWidth()) { Text("✏️ Изменить план") }
             }
         }
