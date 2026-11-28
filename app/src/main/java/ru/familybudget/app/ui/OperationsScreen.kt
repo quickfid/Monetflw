@@ -64,7 +64,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
+        item(key = "ops_header") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
                 Surface(
@@ -98,7 +98,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
         if (list.isEmpty()) {
-            item {
+            item(key = "ops_empty") {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = Sheet.glass(),
@@ -124,11 +124,13 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
         grouped.forEach { (day, dayOps) ->
             item(key = "day_$day") {
-                val dayTotal = dayOps.sumOf {
-                    when (it.type) {
-                        OpType.EXPENSE -> -it.amountCents
-                        OpType.INCOME -> it.amountCents
-                        else -> 0L
+                val dayTotal = remember(dayOps) {
+                    dayOps.sumOf {
+                        when (it.type) {
+                            OpType.EXPENSE -> -it.amountCents
+                            OpType.INCOME -> it.amountCents
+                            else -> 0L
+                        }
                     }
                 }
                 Surface(
