@@ -885,12 +885,28 @@ private fun NotificationsPage(vm: BudgetViewModel) {
             }
         }
 
-        val listenerEnabled = remember(s.bankAutoTrackEnabled) {
+        var statusTick by remember { mutableIntStateOf(0) }
+        val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+        androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+            val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) statusTick++
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+        val listenerEnabled = remember(s.bankAutoTrackEnabled, statusTick) {
             val flat = android.provider.Settings.Secure.getString(
                 context.contentResolver,
                 "enabled_notification_listeners"
             ).orEmpty()
             flat.contains(context.packageName)
+        }
+        val serviceConnected = remember(statusTick, s.bankAutoTrackEnabled) {
+            ru.familybudget.app.logic.BankNotificationListener.isConnected
+        }
+        val ignoringBattery = remember(statusTick) {
+            val pm = context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+            pm?.isIgnoringBatteryOptimizations(context.packageName) == true
         }
         Section("🏦 Авто-учёт оплат из банков (Push)") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -901,7 +917,7 @@ private fun NotificationsPage(vm: BudgetViewModel) {
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "Сбер, Т-Банк, Альфа, ВТБ, Ozon, Яндекс Пэй. Учитываются покупки, оплаты и оплаты по СБП (QR) — переводы игнорируются.",
+                        "Сбер, Т-Банк, Альфа, ВТБ, Ozon, Яндекс Пэй и др. Учитываются покупки и оплаты по СБП (QR) — переводы и реклама игнорируются.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -912,10 +928,13 @@ private fun NotificationsPage(vm: BudgetViewModel) {
                 )
             }
             Text(
-                if (listenerEnabled) "✅ Доступ к уведомлениям Android выдан"
-                else "⚠️ Чтобы читать Push от банков, выдайте доступ к уведомлениям Android",
+                when {
+                    listenerEnabled && serviceConnected -> "✅ Сервис активен в фоне · доступ к уведомлениям выдан"
+                    listenerEnabled -> "⏳ Доступ выдан, но сервис остановлен системой — снимите ограничения батареи или переподключите доступ"
+                    else -> "⚠️ Чтобы читать Push от банков, выдайте доступ к уведомлениям Android"
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (listenerEnabled) AppColors.income() else AppColors.warning()
+                color = if (listenerEnabled && serviceConnected) AppColors.income() else AppColors.warning()
             )
             OutlinedButton(
                 onClick = {
@@ -926,6 +945,33 @@ private fun NotificationsPage(vm: BudgetViewModel) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Открыть доступ к уведомлениям Android") }
+
+            Text(
+                if (ignoringBattery) "🔋 Батарея: без ограничений (система не усыпит сервис)"
+                else "⚠️ Батарея: есть ограничения — Xiaomi / HyperOS / Samsung могут усыплять сервис в фоне",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ignoringBattery) AppColors.income() else AppColors.warning()
+            )
+            if (!ignoringBattery) {
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    android.net.Uri.parse("package:${context.packageName}")
+                                ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Разрешить работу без ограничений батареи") }
+            }
         }
 
         NotifCard(

@@ -42,6 +42,10 @@ class BankNotificationListener : NotificationListenerService() {
     }
 
     companion object {
+        @Volatile
+        var isConnected: Boolean = false
+            private set
+
         private val recentKeys = ConcurrentHashMap<String, Long>()
         private const val DEDUP_WINDOW_MS = 30_000L
         private const val MAX_CACHE_SIZE = 32
@@ -58,7 +62,18 @@ class BankNotificationListener : NotificationListenerService() {
         sp.registerOnSharedPreferenceChangeListener(prefListener)
     }
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        isConnected = true
+    }
+
+    override fun onListenerDisconnected() {
+        isConnected = false
+        super.onListenerDisconnected()
+    }
+
     override fun onDestroy() {
+        isConnected = false
         prefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
         prefs = null
         settingsStore = null
