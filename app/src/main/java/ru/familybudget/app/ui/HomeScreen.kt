@@ -1186,7 +1186,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     )
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = trophiesExpanded) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val hasUnlockedPlatinum = remember(game.badges) {
                         game.badges.any { it.unlocked && it.tier == TrophyTier.PLATINUM }
                     }
@@ -1216,7 +1216,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         platScale = 1.0f
                         platGlowAlpha = 0f
                     }
-                    game.badges.forEach { b ->
+                    game.badges.chunked(3).forEach { rowBadges ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rowBadges.forEach { b ->
                         val cardTone = when {
                             !b.unlocked -> Sheet.glass()
                             b.tier == TrophyTier.PLATINUM -> AppColors.accentBlue()
@@ -1231,7 +1233,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             TrophyTier.PLATINUM -> Color(0xFF4FC3F7).copy(alpha = platGlowAlpha)
                         }
                         Surface(
-                            modifier = Modifier.width(100.dp).height(132.dp).clickable { selectedBadge = b },
+                            modifier = Modifier.weight(1f).height(132.dp).clickable { selectedBadge = b },
                             shape = RoundedCornerShape(16.dp),
                             color = cardTone,
                             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1334,6 +1336,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     fontSize = 9.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                            }
+                        }
+                            }
+                            repeat(3 - rowBadges.size) {
+                                Spacer(Modifier.weight(1f))
                             }
                         }
                     }
