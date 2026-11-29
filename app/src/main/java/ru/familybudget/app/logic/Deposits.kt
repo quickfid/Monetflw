@@ -25,9 +25,10 @@ object Deposits {
      * Уже существующие (в том числе исправленные вручную) не трогаются, но учитываются в расчёте следующих.
      */
     fun missing(d: Deposit, existing: List<InterestEntry>, now: YearMonth): List<InterestEntry> {
+        val baseline = runCatching { YearMonth.parse(d.baselineYm) }.getOrNull() ?: return emptyList()
         val byYm = existing.associateBy { it.ym }
         val out = ArrayList<InterestEntry>()
-        var month = YearMonth.parse(d.baselineYm).plusMonths(1)
+        var month = baseline.plusMonths(1)
         var sum = 0L
         while (month.isBefore(now)) {
             val found = byYm[month.toString()]
