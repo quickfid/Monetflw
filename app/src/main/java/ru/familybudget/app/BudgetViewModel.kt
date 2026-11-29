@@ -1189,8 +1189,9 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     private suspend fun buildReportJson(ym: YearMonth, st: AppSettings): String {
         val today = LocalDate.now()
+        val allOps = dao.operationsOnce()
         val md = Plans.monthData(
-            dao.operationsOnce(), dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today
+            allOps, dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today
         )
         fun rub(c: Long): Double = c / 100.0
         val root = JSONObject()
@@ -1227,7 +1228,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         val daily = Stats.dailyExpenses(md.ops, ym)
         root.put("daily", JSONArray(daily.map { rub(it) }))
 
-        val yearOps = Stats.opsInYear(operations.value, ym.year)
+        val yearOps = Stats.opsInYear(allOps, ym.year)
         val exp = Stats.monthlyTotals(yearOps, OpType.EXPENSE)
         val inc = Stats.monthlyTotals(yearOps, OpType.INCOME)
         val months = JSONArray()
