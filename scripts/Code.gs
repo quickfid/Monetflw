@@ -791,13 +791,21 @@ function shoppingClear_() {
 function shoppingSend_(ctx) {
   const list = getShoppingList_();
   if (!list.length) return 'Список пуст — сначала выберите продукты кнопками или напишите «купить ...».';
-  const targetTg = PEOPLE.anton && PEOPLE.anton.tg;
-  if (!targetTg) return 'Не указан Telegram ID Антона в настройках PEOPLE.anton.tg.';
   saveBoughtIndices_([]);
-  PropertiesService.getScriptProperties().setProperty('SHOPPING_SENDER_KEY', ctx.who.key);
-  const out = buildAntonChecklistOut_(list, [], ctx.who.nick);
-  sendTg_(targetTg, out.text, { tgInline: out.tgInline });
-  return '📨 Готово! Интерактивный чек-лист по отделам (' + list.length + ' поз.) отправлен Антону в Telegram.';
+  const props = PropertiesService.getScriptProperties();
+  props.setProperty('SHOPPING_SENDER_KEY', ctx.who.key);
+  const out = buildAntonChecklistOut_(list, [], ctx.who.nick, 0);
+  const antonVk = (PEOPLE.anton && PEOPLE.anton.vk) || props.getProperty('LAST_VK_PEER_anton');
+  if (antonVk && isConfigured_(VK_TOKEN)) {
+    sendVk_(antonVk, out.text, { vkInline: out.vkInline });
+    return '📨 Готово! Интерактивный чек-лист по отделам (' + list.length + ' поз.) отправлен Антону в VK.';
+  }
+  const antonTg = PEOPLE.anton && PEOPLE.anton.tg;
+  if (antonTg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
+    sendTg_(antonTg, out.text, { tgInline: out.tgInline });
+    return '📨 Список отправлен Антону в Telegram (чтобы приходило в VK — Антону достаточно 1 раз написать боту в VK).';
+  }
+  return 'Не удалось отправить: Антону нужно 1 раз написать боту в VK (или указать PEOPLE.anton.vk).';
 }
 
 function getBoughtIndices_() {
@@ -812,7 +820,7 @@ function saveBoughtIndices_(arr) {
   PropertiesService.getScriptProperties().setProperty('SHOPPING_BOUGHT', JSON.stringify(arr));
 }
 
-function buildAntonChecklistOut_(list, bought, fromNick) {
+function buildAntonChecklistOut_(list, bought, fromNick, page) {
   const header = '🛒 Список покупок' + (fromNick ? ' (от ' + fromNick + ')' : '') + ' — отмечай купленное:';
   const lines = [header];
   const groups = {};
@@ -835,12 +843,33 @@ function buildAntonChecklistOut_(list, bought, fromNick) {
     const row = [];
     for (let j = i; j < Math.min(list.length, i + 2); j++) {
       const done = bought.indexOf(j) >= 0;
-      row.push(tgBtn_((done ? '✅ ' : '☐ ') + list[j], 'buy:' + j));
+      row.push(tgBtn_((done ? '✅ ' : '☐ ') + list[j], 'buy:' + j + ':0'));
     }
     tgRows.push(row);
   }
   tgRows.push([tgBtn_('✅ Всё купил (' + bought.length + '/' + list.length + ')', 'done')]);
-  return { text: lines.join('\n'), tgInline: tgRows };
+
+  // Для VK inline: максимум 10 кнопок (6 товаров на страницу + навигация + «Всё купил»)
+  const perPage = 6;
+  const maxPage = Math.max(0, Math.ceil(list.length / perPage) - 1);
+  const p = Math.min(Math.max(0, page || 0), maxPage);
+  const start = p * perPage;
+  const end = Math.min(list.length, start + perPage);
+  const vkRows = [];
+  for (let i = start; i < end; i += 2) {
+    const row = [];
+    for (let j = i; j < Math.min(end, i + 2); j++) {
+      const done = bought.indexOf(j) >= 0;
+      row.push(vkBtn_((done ? '✅ ' : '☐ ') + list[j], done ? 'positive' : 'secondary', 'buy:' + j + ':' + p));
+    }
+    vkRows.push(row);
+  }
+  const footer = [vkBtn_('✅ Всё купил (' + bought.length + '/' + list.length + ')', 'positive', 'done')];
+  if (p < maxPage) footer.push(vkBtn_('Ещё ➡️', 'primary', 'bpage:' + (p + 1)));
+  else if (p > 0) footer.push(vkBtn_('⬅️ Назад', 'primary', 'bpage:' + (p - 1)));
+  vkRows.push(footer);
+
+  return { text: lines.join('\n'), tgInline: tgRows, vkInline: vkRows };
 }
 
 function checkReceiptReply_(ctx, rawText) {
@@ -1037,14 +1066,19 @@ function handleShopAction_(who, act) {
     out.toast = 'Базовый набор добавлен';
     return out;
   }
+  if (act.indexOf('bpage:') === 0) {
+    const page = Number(act.split(':')[1]) || 0;
+    return buildAntonChecklistOut_(getShoppingList_(), getBoughtIndices_(), '', page);
+  }
   if (act.indexOf('buy:') === 0) {
-    const idx = Number(act.split(':')[1]);
+    const parts = act.split(':');
+    const idx = Number(parts[1]), page = Number(parts[2]) || 0;
     const list = getShoppingList_();
     const bought = getBoughtIndices_();
     const pos = bought.indexOf(idx);
     if (pos >= 0) bought.splice(pos, 1); else bought.push(idx);
     saveBoughtIndices_(bought);
-    const out = buildAntonChecklistOut_(list, bought, '');
+    const out = buildAntonChecklistOut_(list, bought, '', page);
     out.toast = (pos >= 0 ? 'Снято: ' : 'Куплено: ') + (list[idx] || '');
     return out;
   }
