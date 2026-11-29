@@ -819,7 +819,6 @@ function shopCategoryOut_(catNum, page) {
   const maxPage = Math.max(0, Math.ceil(c.items.length / perPage) - 1);
   const p = Math.min(Math.max(0, page || 0), maxPage);
   const list = getShoppingList_();
-  const lower = list.map(function (x) { return x.toLowerCase(); });
   const vkRows = [];
   const tgRows = [];
   const start = p * perPage;
@@ -828,7 +827,7 @@ function shopCategoryOut_(catNum, page) {
     const vRow = [], tRow = [];
     for (let j = i; j < Math.min(end, i + 2); j++) {
       const name = c.items[j];
-      const on = lower.indexOf(name.toLowerCase()) >= 0;
+      const on = findItemInList_(list, name) >= 0;
       const lbl = (on ? '✅ ' : '☐ ') + name;
       const act = 'tog:' + catNum + ':' + j + ':' + p;
       vRow.push(vkBtn_(lbl, on ? 'positive' : 'secondary', act));
@@ -853,11 +852,71 @@ function shopCategoryOut_(catNum, page) {
   return { text: c.icon + ' ' + c.name + ' — нажимайте на нужные продукты (в списке: ' + list.length + '):', vkInline: vkRows, tgInline: tgRows };
 }
 
+function findItemInList_(list, baseName) {
+  const low = String(baseName || '').toLowerCase();
+  for (let i = 0; i < list.length; i++) {
+    const entry = String(list[i] || '').toLowerCase();
+    if (entry === low || entry.indexOf(low + ' — ') === 0) return i;
+  }
+  return -1;
+}
+
+function shopQtyOut_(catNum, idx, page) {
+  const c = PRODUCT_CATALOG[catNum - 1];
+  const item = c && c.items[idx];
+  if (!item) return shopCategoryOut_(catNum, page);
+  const presets = catNum === 4
+    ? ['0.5 кг', '1 кг', '2 кг', '1 шт', '3 шт', '5 шт']
+    : ['1 пачка', '2 пачки', '3 пачки', '1 кг', '1 шт', '2 шт'];
+  const vkRows = [], tgRows = [];
+  for (let i = 0; i < presets.length; i += 2) {
+    const q1 = presets[i], q2 = presets[i + 1];
+    vkRows.push([
+      vkBtn_(q1, 'primary', 'qty:' + catNum + ':' + idx + ':' + page + ':' + q1),
+      vkBtn_(q2, 'primary', 'qty:' + catNum + ':' + idx + ':' + page + ':' + q2)
+    ]);
+    tgRows.push([
+      tgBtn_(q1, 'qty:' + catNum + ':' + idx + ':' + page + ':' + q1),
+      tgBtn_(q2, 'qty:' + catNum + ':' + idx + ':' + page + ':' + q2)
+    ]);
+  }
+  vkRows.push([
+    vkBtn_('Без уточнения', 'positive', 'qty:' + catNum + ':' + idx + ':' + page + ':'),
+    vkBtn_('⬅️ Назад', 'secondary', 'cat:' + catNum + ':' + page)
+  ]);
+  tgRows.push([
+    tgBtn_('Без уточнения', 'qty:' + catNum + ':' + idx + ':' + page + ':'),
+    tgBtn_('⬅️ Назад', 'cat:' + catNum + ':' + page)
+  ]);
+  return {
+    text: '⚖️ Сколько нужно: ' + item + '?\nНажмите кнопку или допишите текстом: «купить ' + item.toLowerCase() + ' 1.5 кг»',
+    vkInline: vkRows, tgInline: tgRows
+  };
+}
+
 function handleShopAction_(who, act) {
   if (act.indexOf('menu:') === 0) return shopMenuOut_(Number(act.split(':')[1]) || 0);
   if (act.indexOf('cat:') === 0) {
     const parts = act.split(':');
     return shopCategoryOut_(Number(parts[1]), Number(parts[2]) || 0);
+  }
+  if (act.indexOf('qty:') === 0) {
+    const parts = act.split(':');
+    const catNum = Number(parts[1]), idx = Number(parts[2]), page = Number(parts[3]) || 0;
+    const qty = parts.slice(4).join(':').trim();
+    const c = PRODUCT_CATALOG[catNum - 1];
+    if (c && c.items[idx]) {
+      const item = c.items[idx];
+      const entry = qty ? (item + ' — ' + qty) : item;
+      const list = getShoppingList_();
+      const pos = findItemInList_(list, item);
+      if (pos >= 0) list[pos] = entry; else list.push(entry);
+      saveShoppingList_(list);
+      const out = shopCategoryOut_(catNum, page);
+      out.toast = 'Добавлено: ' + entry;
+      return out;
+    }
+    return shopMenuOut_(0);
   }
   if (act.indexOf('tog:') === 0) {
     const parts = act.split(':');
@@ -866,11 +925,20 @@ function handleShopAction_(who, act) {
     if (c && c.items[idx]) {
       const item = c.items[idx];
       const list = getShoppingList_();
-      const pos = list.map(function (x) { return x.toLowerCase(); }).indexOf(item.toLowerCase());
-      if (pos >= 0) list.splice(pos, 1); else list.push(item);
+      const pos = findItemInList_(list, item);
+      if (pos >= 0) {
+        list.splice(pos, 1);
+        saveShoppingList_(list);
+        const out = shopCategoryOut_(catNum, page);
+        out.toast = 'Убрано: ' + item;
+        return out;
+      }
+      // Для овощей/фруктов (отдел 4) и бакалеи/круп/макарон (отдел 5) предлагаем выбрать количество
+      if (catNum === 4 || catNum === 5) return shopQtyOut_(catNum, idx, page);
+      list.push(item);
       saveShoppingList_(list);
       const out = shopCategoryOut_(catNum, page);
-      out.toast = (pos >= 0 ? 'Убрано: ' : 'Добавлено: ') + item;
+      out.toast = 'Добавлено: ' + item;
       return out;
     }
     return shopMenuOut_(0);
