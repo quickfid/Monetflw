@@ -99,8 +99,12 @@ class ReminderReceiver : BroadcastReceiver() {
                         val upcoming = mandatory.filter { m ->
                             if (m.id in paidIds) return@filter false
                             val inWindow = isDayInWindow(today.dayOfMonth, m.day, m.endDay)
-                            val diff = m.day - today.dayOfMonth
-                            inWindow || (diff in 0..lead)
+                            val clampedCur = m.day.coerceIn(1, ym.lengthOfMonth())
+                            val nextYm = ym.plusMonths(1)
+                            val clampedNext = m.day.coerceIn(1, nextYm.lengthOfMonth())
+                            val nextDue = if (today.dayOfMonth <= clampedCur) ym.atDay(clampedCur) else nextYm.atDay(clampedNext)
+                            val diff = java.time.temporal.ChronoUnit.DAYS.between(today, nextDue)
+                            inWindow || (diff in 0L..lead.toLong())
                         }
                         if (upcoming.isNotEmpty()) {
                             val lines = upcoming.joinToString("; ") { m ->
@@ -223,7 +227,7 @@ object ReminderScheduler {
             set(Calendar.MINUTE, 0)
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
-            if (timeInMillis <= System.currentTimeMillis()) {
+            if (timeInMillis <= System.currentTimeMillis() + 60_000L) {
                 add(Calendar.DAY_OF_YEAR, 1)
             }
         }
