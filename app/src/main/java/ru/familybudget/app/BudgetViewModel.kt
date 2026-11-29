@@ -940,12 +940,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- резервная копия (JSON)
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
-            val text = buildBackup()
             message = withContext(Dispatchers.IO) {
                 try {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use {
-                        it.write(text.toByteArray(Charsets.UTF_8))
-                    }
+                    val text = buildBackup()
+                    val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: return@withContext "Не удалось открыть файл для записи."
+                    stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                     "Резервная копия сохранена."
                 } catch (e: Exception) {
                     "Не удалось сохранить копию: ${e.localizedMessage ?: "ошибка"}"
@@ -969,38 +969,46 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun buildBackup(): String {
+    private suspend fun buildBackup(): String {
+        val st = settings.value
+        val (accsList, catsList, mandList, plansList, depsList, intsList, opsList) = db.withTransaction {
+            BackupSnapshot(
+                dao.accountsOnce(), dao.categoriesOnce(), dao.mandatoryOnce(),
+                dao.plansOnce(), dao.depositsOnce(), dao.interestOnce(), dao.operationsOnce()
+            )
+        }
         val root = JSONObject()
         root.put("app", "family-budget")
-        root.put("version", 1)
-        root.put("currency", settings.value.currency)
-        root.put("persons", JSONArray(settings.value.persons))
-        root.put("userName", settings.value.userName)
-        root.put("monthlyIncome", settings.value.monthlyIncome)
-        root.put("monthlyBudget", settings.value.monthlyBudget)
+        root.put("version", 2)
+        root.put("currency", st.currency)
+        root.put("persons", JSONArray(st.persons))
+        root.put("userName", st.userName)
+        root.put("monthlyIncome", st.monthlyIncome)
+        root.put("monthlyBudget", st.monthlyBudget)
         val accs = JSONArray()
-        accounts.value.forEach { accs.put(JSONObject().put("name", it.name).put("initial", it.initialCents)) }
+        accsList.forEach { accs.put(JSONObject().put("name", it.name).put("initial", it.initialCents)) }
         root.put("accounts", accs)
         val cats = JSONArray()
-        categories.value.forEach {
+        catsList.forEach {
             cats.put(JSONObject().put("name", it.name).put("income", it.isIncome).put("limit", it.limitCents))
         }
         root.put("categories", cats)
         val mand = JSONArray()
-        mandatory.value.forEach {
+        mandList.forEach {
             mand.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("day", it.day)
+                    .put("endDay", it.endDay)
                     .put("amount", it.amountCents).put("category", it.category)
             )
         }
         root.put("mandatory", mand)
         val planArr = JSONArray()
-        plans.value.forEach {
+        plansList.forEach {
             planArr.put(JSONObject().put("ym", it.ym).put("category", it.category).put("amount", it.amountCents))
         }
         root.put("plans", planArr)
         val depArr = JSONArray()
-        deposits.value.forEach {
+        depsList.forEach {
             depArr.put(
                 JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind)
                     .put("principal", it.principalCents).put("baseline", it.baselineYm)
@@ -1009,7 +1017,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
         root.put("deposits", depArr)
         val intArr = JSONArray()
-        interest.value.forEach {
+        intsList.forEach {
             intArr.put(
                 JSONObject().put("deposit", it.depositId).put("ym", it.ym)
                     .put("amount", it.amountCents).put("manual", it.manual)
@@ -1017,7 +1025,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
         root.put("interest", intArr)
         val opsArr = JSONArray()
-        operations.value.sortedBy { it.date }.forEach { o ->
+        opsList.sortedBy { it.date }.forEach { o ->
             val j = JSONObject()
                 .put("uid", o.uid).put("date", o.date).put("amount", o.amountCents).put("type", o.type)
                 .put("category", o.category).put("comment", o.comment).put("person", o.person)
@@ -1028,6 +1036,16 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         root.put("operations", opsArr)
         return root.toString()
     }
+
+    private data class BackupSnapshot(
+        val accounts: List<Account>,
+        val categories: List<Category>,
+        val mandatory: List<Mandatory>,
+        val plans: List<PlanItem>,
+        val deposits: List<Deposit>,
+        val interest: List<InterestEntry>,
+        val operations: List<Operation>
+    )
 
     private suspend fun restoreBackup(text: String): String {
         val root = JSONObject(text)
@@ -1098,6 +1116,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 val newId = dao.insertMandatory(
                     Mandatory(
                         name = o.getString("name"), day = o.optInt("day", 1),
+                        endDay = o.optInt("endDay", 0),
                         amountCents = o.optLong("amount"), category = o.optString("category")
                     )
                 )
@@ -1158,7 +1177,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         exportState = 1
         exportUrl = ""
         viewModelScope.launch {
-            val payload = withContext(Dispatchers.Default) { buildReportJson(ym, st) }
+            val payload = withContext(Dispatchers.IO) { buildReportJson(ym, st) }
             val result = SheetsSync.exportReport(st, payload)
             exportUrl = result.url
             exportMessage = result.message
@@ -1168,10 +1187,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeExport() { exportState = 0 }
 
-    private fun buildReportJson(ym: YearMonth, st: AppSettings): String {
+    private suspend fun buildReportJson(ym: YearMonth, st: AppSettings): String {
         val today = LocalDate.now()
         val md = Plans.monthData(
-            operations.value, accounts.value, mandatory.value, plans.value, categories.value, st, ym, today
+            dao.operationsOnce(), dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today
         )
         fun rub(c: Long): Double = c / 100.0
         val root = JSONObject()
