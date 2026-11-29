@@ -387,7 +387,21 @@ function handleTelegramUpdate_(update) {
 function handleTgCallback_(cb) {
   const who = personByTg_(cb.from && cb.from.id, cb.from && cb.from.first_name);
   const dataStr = String(cb.data || '');
-  if (!who || dataStr.indexOf('undo:') !== 0) {
+  if (!who) {
+    tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
+    return json_({ ok: true });
+  }
+  if (dataStr.indexOf('shop:') === 0) {
+    const out = withLock_(20, function () { return handleShopAction_(who, dataStr.slice(5)); });
+    tgApi_('answerCallbackQuery', { callback_query_id: cb.id, text: (out && out.toast) || '' });
+    if (cb.message && out && out.text) {
+      const payload = { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: out.text };
+      if (out.tgInline) payload.reply_markup = { inline_keyboard: out.tgInline };
+      tgApi_('editMessageText', payload);
+    }
+    return json_({ ok: true });
+  }
+  if (dataStr.indexOf('undo:') !== 0) {
     tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
     return json_({ ok: true });
   }
@@ -414,11 +428,17 @@ function handleVkUpdate_(data) {
       handleStranger_('VK', fromId, msg.text, function (t) { sendVk_(msg.peer_id, t); });
       return ContentService.createTextOutput('ok');
     }
+    let shopAct = '';
+    try {
+      const pl = msg.payload ? JSON.parse(msg.payload) : null;
+      if (pl && pl.shop) shopAct = String(pl.shop);
+    } catch (e) {}
     const out = withLock_(25, function () {
       if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
+      if (shopAct) return handleShopAction_(who, shopAct);
       return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
     });
-    deliver_(out, function (t) { sendVk_(msg.peer_id, t); });
+    deliver_(out, function (t, o) { sendVk_(msg.peer_id, t, o); });
   } catch (err) {
     console.error(err);
   }
@@ -461,27 +481,41 @@ function tgApi_(method, payload) {
 
 function sendTg_(chatId, text, opts) {
   const payload = { chat_id: chatId, text: text };
-  if (opts && opts.undoId) {
+  if (opts && opts.tgInline) {
+    payload.reply_markup = { inline_keyboard: opts.tgInline };
+  } else if (opts && opts.undoId) {
     payload.reply_markup = { inline_keyboard: [[{ text: '↩️ Отменить', callback_data: 'undo:' + opts.undoId }]] };
   } else if (opts && opts.keyboard) {
     payload.reply_markup = {
-      keyboard: [[{ text: '📊 Сегодня' }, { text: '📅 Месяц' }], [{ text: '↩️ Отмена' }, { text: '❓ Помощь' }]],
+      keyboard: [
+        [{ text: '🛒 Список покупок' }],
+        [{ text: '📊 Сегодня' }, { text: '📅 Месяц' }],
+        [{ text: '↩️ Отмена' }, { text: '❓ Помощь' }]
+      ],
       resize_keyboard: true, is_persistent: true
     };
   }
   tgApi_('sendMessage', payload);
 }
 
-function sendVk_(peerId, text) {
+function sendVk_(peerId, text, opts) {
   if (!isConfigured_(VK_TOKEN)) return;
-  const btn = function (label, color) { return { action: { type: 'text', label: label, payload: '{}' }, color: color }; };
-  const keyboard = JSON.stringify({
-    one_time: false,
-    buttons: [
-      [btn('📊 Сегодня', 'primary'), btn('📅 Месяц', 'primary')],
-      [btn('↩️ Отмена', 'secondary'), btn('❓ Помощь', 'secondary')]
-    ]
-  });
+  const btn = function (label, color, pl) {
+    return { action: { type: 'text', label: label.slice(0, 40), payload: JSON.stringify(pl || {}) }, color: color };
+  };
+  let keyboard;
+  if (opts && opts.vkInline) {
+    keyboard = JSON.stringify({ inline: true, buttons: opts.vkInline });
+  } else {
+    keyboard = JSON.stringify({
+      one_time: false,
+      buttons: [
+        [btn('🛒 Список покупок', 'positive')],
+        [btn('📊 Сегодня', 'primary'), btn('📅 Месяц', 'primary')],
+        [btn('↩️ Отмена', 'secondary'), btn('❓ Помощь', 'secondary')]
+      ]
+    });
+  }
   try {
     UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
       method: 'post',
@@ -525,8 +559,8 @@ function respond_(who, rawText) {
   if (/^(week|неделя|за неделю)$/.test(cmd)) return { text: weekText_(ctx) };
   if (/^(month|месяц|сводка|итоги|за месяц)$/.test(cmd)) return { text: monthText_(ctx) };
   if (/^(undo|отмена|отменить|удалить|удали|откат)$/.test(cmd)) return { text: undoLast_(ctx) };
-  if (/^(список|список продуктов|покупки)$/.test(cmd)) return { text: shoppingShow_() };
-  if (/^(каталог|продукты|отделы|категории продуктов)$/.test(cmd)) return { text: shoppingCatalog_() };
+  if (/^(список|список покупок|создать список|создать список покупок|список продуктов|покупки)$/.test(cmd)) return shopMenuOut_(0);
+  if (/^(каталог|продукты|отделы|категории продуктов)$/.test(cmd)) return shopMenuOut_(0);
   if (/^каталог\s+\d+$/.test(cmd)) return { text: shoppingCategoryByNum_(Number(cmd.split(' ')[1])) };
   if (/^(очистить список|сбросить список)$/.test(cmd)) return { text: shoppingClear_() };
   if (/^(отправить список|отправить антону|отправь список|отправь антону)$/.test(cmd)) return { text: shoppingSend_(ctx) };
@@ -736,12 +770,131 @@ function shoppingClear_() {
 
 function shoppingSend_(ctx) {
   const list = getShoppingList_();
-  if (!list.length) return 'Список пуст — сначала напишите «каталог» или «купить ...».';
+  if (!list.length) return 'Список пуст — сначала выберите продукты кнопками или напишите «купить ...».';
   const targetTg = PEOPLE.anton && PEOPLE.anton.tg;
   if (!targetTg) return 'Не указан Telegram ID Антона в настройках PEOPLE.anton.tg.';
   const msg = formatGroupedList_(list, '🛒 Список покупок (от ' + ctx.who.nick + '):', true);
   sendTg_(targetTg, msg);
   return '📨 Готово! Оформленный список по отделам (' + list.length + ' поз.) отправлен Антону в Telegram.';
+}
+
+// ── Интерактивные кнопки выбора продуктов (VK inline + Telegram inline) ──
+function vkBtn_(label, color, shopAct) {
+  return { action: { type: 'text', label: String(label).slice(0, 40), payload: JSON.stringify({ shop: shopAct }) }, color: color };
+}
+function tgBtn_(label, shopAct) {
+  return { text: String(label).slice(0, 40), callback_data: 'shop:' + shopAct };
+}
+
+function shopMenuOut_(page) {
+  const p = page ? 1 : 0; // 0 = отделы 1..6, 1 = отделы 7..12 (чтобы влезало в лимит 10 кнопок VK inline)
+  const slice = PRODUCT_CATALOG.slice(p * 6, p * 6 + 6);
+  const list = getShoppingList_();
+  const vkRows = [];
+  const tgRows = [];
+  for (let i = 0; i < slice.length; i += 2) {
+    const a = slice[i], b = slice[i + 1];
+    const vRow = [vkBtn_(a.icon + ' ' + a.name.split(',')[0], 'primary', 'cat:' + a.num + ':0')];
+    const tRow = [tgBtn_(a.icon + ' ' + a.name.split(',')[0], 'cat:' + a.num + ':0')];
+    if (b) {
+      vRow.push(vkBtn_(b.icon + ' ' + b.name.split(',')[0], 'primary', 'cat:' + b.num + ':0'));
+      tRow.push(tgBtn_(b.icon + ' ' + b.name.split(',')[0], 'cat:' + b.num + ':0'));
+    }
+    vkRows.push(vRow);
+    tgRows.push(tRow);
+  }
+  const navLabel = p === 0 ? 'Ещё отделы ➡️' : '⬅️ Первые отделы';
+  vkRows.push([vkBtn_(navLabel, 'secondary', 'menu:' + (1 - p)), vkBtn_('📋 Список (' + list.length + ')', 'secondary', 'show')]);
+  tgRows.push([tgBtn_(navLabel, 'menu:' + (1 - p)), tgBtn_('📋 Список (' + list.length + ')', 'show')]);
+  vkRows.push([vkBtn_('📨 Отправить Антону', 'positive', 'send'), vkBtn_('🧹 Очистить', 'negative', 'clear')]);
+  tgRows.push([tgBtn_('📨 Отправить Антону', 'send'), tgBtn_('🧹 Очистить', 'clear')]);
+  const text = '🛒 Выберите отдел (сейчас в списке: ' + list.length + ' поз.)\nИли допишите своё текстом: «купить салфетки, кофе»';
+  return { text: text, vkInline: vkRows, tgInline: tgRows };
+}
+
+function shopCategoryOut_(catNum, page) {
+  const c = PRODUCT_CATALOG[catNum - 1];
+  if (!c) return shopMenuOut_(0);
+  const perPage = 6;
+  const maxPage = Math.max(0, Math.ceil(c.items.length / perPage) - 1);
+  const p = Math.min(Math.max(0, page || 0), maxPage);
+  const list = getShoppingList_();
+  const lower = list.map(function (x) { return x.toLowerCase(); });
+  const vkRows = [];
+  const tgRows = [];
+  const start = p * perPage;
+  const end = Math.min(c.items.length, start + perPage);
+  for (let i = start; i < end; i += 2) {
+    const vRow = [], tRow = [];
+    for (let j = i; j < Math.min(end, i + 2); j++) {
+      const name = c.items[j];
+      const on = lower.indexOf(name.toLowerCase()) >= 0;
+      const lbl = (on ? '✅ ' : '☐ ') + name;
+      const act = 'tog:' + catNum + ':' + j + ':' + p;
+      vRow.push(vkBtn_(lbl, on ? 'positive' : 'secondary', act));
+      tRow.push(tgBtn_(lbl, act));
+    }
+    vkRows.push(vRow);
+    tgRows.push(tRow);
+  }
+  const navV = [vkBtn_('⬅️ Отделы', 'secondary', 'menu:' + (catNum > 6 ? 1 : 0))];
+  const navT = [tgBtn_('⬅️ Отделы', 'menu:' + (catNum > 6 ? 1 : 0))];
+  if (p < maxPage) {
+    navV.push(vkBtn_('Ещё ➡️', 'primary', 'cat:' + catNum + ':' + (p + 1)));
+    navT.push(tgBtn_('Ещё ➡️', 'cat:' + catNum + ':' + (p + 1)));
+  } else if (p > 0) {
+    navV.push(vkBtn_('⬅️ Назад', 'primary', 'cat:' + catNum + ':' + (p - 1)));
+    navT.push(tgBtn_('⬅️ Назад', 'cat:' + catNum + ':' + (p - 1)));
+  }
+  vkRows.push(navV);
+  tgRows.push(navT);
+  vkRows.push([vkBtn_('📋 Список (' + list.length + ')', 'secondary', 'show'), vkBtn_('📨 Антону', 'positive', 'send')]);
+  tgRows.push([tgBtn_('📋 Список (' + list.length + ')', 'show'), tgBtn_('📨 Антону', 'send')]);
+  return { text: c.icon + ' ' + c.name + ' — нажимайте на нужные продукты (в списке: ' + list.length + '):', vkInline: vkRows, tgInline: tgRows };
+}
+
+function handleShopAction_(who, act) {
+  if (act.indexOf('menu:') === 0) return shopMenuOut_(Number(act.split(':')[1]) || 0);
+  if (act.indexOf('cat:') === 0) {
+    const parts = act.split(':');
+    return shopCategoryOut_(Number(parts[1]), Number(parts[2]) || 0);
+  }
+  if (act.indexOf('tog:') === 0) {
+    const parts = act.split(':');
+    const catNum = Number(parts[1]), idx = Number(parts[2]), page = Number(parts[3]) || 0;
+    const c = PRODUCT_CATALOG[catNum - 1];
+    if (c && c.items[idx]) {
+      const item = c.items[idx];
+      const list = getShoppingList_();
+      const pos = list.map(function (x) { return x.toLowerCase(); }).indexOf(item.toLowerCase());
+      if (pos >= 0) list.splice(pos, 1); else list.push(item);
+      saveShoppingList_(list);
+      const out = shopCategoryOut_(catNum, page);
+      out.toast = (pos >= 0 ? 'Убрано: ' : 'Добавлено: ') + item;
+      return out;
+    }
+    return shopMenuOut_(0);
+  }
+  if (act === 'show') {
+    const list = getShoppingList_();
+    return {
+      text: formatGroupedList_(list, '🛒 Текущий список покупок:', false),
+      vkInline: [[vkBtn_('➕ Выбрать ещё', 'primary', 'menu:0'), vkBtn_('📨 Отправить Антону', 'positive', 'send')]],
+      tgInline: [[tgBtn_('➕ Выбрать ещё', 'menu:0'), tgBtn_('📨 Отправить Антону', 'send')]]
+    };
+  }
+  if (act === 'clear') {
+    saveShoppingList_([]);
+    const out = shopMenuOut_(0);
+    out.text = '🧹 Список очищен.\n' + out.text;
+    out.toast = 'Список очищен';
+    return out;
+  }
+  if (act === 'send') {
+    const msg = shoppingSend_({ who: who });
+    return { text: msg, toast: 'Отправлено Антону' };
+  }
+  return shopMenuOut_(0);
 }
 
 function saveAndReply_(ctx, p) {
