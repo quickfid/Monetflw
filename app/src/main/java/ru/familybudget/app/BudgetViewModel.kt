@@ -906,13 +906,14 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- экспорт CSV
     fun exportCsv(uri: Uri) {
         viewModelScope.launch {
-            val text = buildCsv()
             message = withContext(Dispatchers.IO) {
                 try {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use {
-                        it.write(text.toByteArray(Charsets.UTF_8))
-                    }
-                    "Файл сохранён (${operations.value.size} операций)."
+                    val ops = dao.operationsOnce()
+                    val text = buildCsv(ops)
+                    val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                        ?: return@withContext "Не удалось открыть файл для записи."
+                    stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
+                    "Файл сохранён (${ops.size} операций)."
                 } catch (e: Exception) {
                     "Не удалось сохранить файл: ${e.localizedMessage ?: "ошибка"}"
                 }
@@ -920,13 +921,13 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun buildCsv(): String {
+    private fun buildCsv(ops: List<Operation>): String {
         fun q(s: String): String =
             if (s.contains(';') || s.contains('"') || s.contains('\n')) "\"" + s.replace("\"", "\"\"") + "\"" else s
 
         val sb = StringBuilder("\uFEFF")
         sb.append("Дата;Сумма;Тип;Категория;Комментарий;Кто;Счёт;На счёт\n")
-        for (o in operations.value.sortedBy { it.date }) {
+        for (o in ops.sortedBy { it.date }) {
             val cells = listOf(
                 LocalDate.ofEpochDay(o.date).toString(), Fmt.plain(o.amountCents), o.type,
                 o.category, o.comment, o.person, o.account, o.destAccount
