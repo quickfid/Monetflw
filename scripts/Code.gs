@@ -525,12 +525,15 @@ function respond_(who, rawText) {
   if (/^(week|неделя|за неделю)$/.test(cmd)) return { text: weekText_(ctx) };
   if (/^(month|месяц|сводка|итоги|за месяц)$/.test(cmd)) return { text: monthText_(ctx) };
   if (/^(undo|отмена|отменить|удалить|удали|откат)$/.test(cmd)) return { text: undoLast_(ctx) };
-  if (/^(список|продукты|список продуктов|покупки)$/.test(cmd)) return { text: shoppingShow_(ctx, false) };
-  if (/^(обновить список|собери список|составь список)$/.test(cmd)) return { text: shoppingShow_(ctx, true) };
+  if (/^(список|список продуктов|покупки)$/.test(cmd)) return { text: shoppingShow_() };
+  if (/^(каталог|продукты|отделы|категории продуктов)$/.test(cmd)) return { text: shoppingCatalog_() };
+  if (/^каталог\s+\d+$/.test(cmd)) return { text: shoppingCategoryByNum_(Number(cmd.split(' ')[1])) };
   if (/^(очистить список|сбросить список)$/.test(cmd)) return { text: shoppingClear_() };
   if (/^(отправить список|отправить антону|отправь список|отправь антону)$/.test(cmd)) return { text: shoppingSend_(ctx) };
-  if (/^(купить|дописать|\+список)\s+/i.test(rawText.trim())) return { text: shoppingAdd_(ctx, rawText) };
-  if (/^(убрать|-список)\s+/i.test(rawText.trim())) return { text: shoppingRemove_(ctx, rawText) };
+  if (/^(купить|дописать|\+список)\s+/i.test(rawText.trim())) return { text: shoppingAdd_(rawText) };
+  if (/^(убрать|-список)\s+/i.test(rawText.trim())) return { text: shoppingRemove_(rawText) };
+  const catHit = findCatalogCategory_(cmd);
+  if (catHit) return { text: shoppingCategoryByNum_(catHit.num) };
 
   const parsed = parseQuick_(rawText);
   if (parsed) return saveAndReply_(ctx, parsed);
@@ -545,7 +548,58 @@ function normalizeCommand_(text) {
     .replace(/[^a-zа-я0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-// ═════════════════════════ 6.1 СПИСОК ПРОДУКТОВ ═════════════════════════
+// ═════════════════════════ 6.1 СПИСОК ПРОДУКТОВ (ПЕРСОНАЛЬНЫЙ КАТАЛОГ) ═════════════════════════
+const PRODUCT_CATALOG = [
+  { num: 1, icon: '🥛', name: 'Молочные продукты и яйца', keys: ['молочка', 'молочные', 'молоко и яйца'], items: [
+    'Молоко', 'Сливки', 'Творог', 'Творожки', 'Йогурты', 'Кефир', 'Ряженка',
+    'Сыр', 'Сыр творожный', 'Молоко сгущенное', 'Пудинг', 'Яйца куриные'
+  ]},
+  { num: 2, icon: '🥩', name: 'Мясо, птица и колбасы', keys: ['мясо', 'птица', 'колбасы', 'колбаса'], items: [
+    'Куриное филе', 'Говядина', 'Стейк из говядины', 'Свинина', 'Ветчина',
+    'Колбаса вареная', 'Колбаса сырокопченая', 'Колбаски', 'Куриный рулет',
+    'Куриное карпаччо', 'Мясное ассорти'
+  ]},
+  { num: 3, icon: '🐟', name: 'Рыба и морепродукты', keys: ['рыба', 'морепродукты'], items: [
+    'Форель', 'Паштет из лосося', 'Крабовые палочки'
+  ]},
+  { num: 4, icon: '🥬', name: 'Овощи, фрукты, зелень', keys: ['овощи', 'фрукты', 'зелень'], items: [
+    'Картофель', 'Огурцы', 'Томаты', 'Лук репчатый', 'Морковь',
+    'Бананы', 'Яблоки', 'Виноград', 'Авокадо', 'Розмарин свежий'
+  ]},
+  { num: 5, icon: '🌾', name: 'Бакалея, крупы и макароны', keys: ['бакалея', 'крупы', 'макароны'], items: [
+    'Рис', 'Гречка', 'Хлопья овсяные', 'Макароны', 'Мука пшеничная',
+    'Сахар', 'Соль', 'Масло подсолнечное', 'Кукуруза консервированная', 'Сухари панировочные'
+  ]},
+  { num: 6, icon: '🥫', name: 'Соусы, приправы и специи', keys: ['соусы', 'приправы', 'специи'], items: [
+    'Кетчуп', 'Паста томатная', 'Мякоть томатов', 'Соусы (майонез, соевый и др.)',
+    'Приправа для курицы', 'Чеснок сушеный', 'Лук сушеный', 'Сок лимона (концентрат)'
+  ]},
+  { num: 7, icon: '🥖', name: 'Хлеб и выпечка', keys: ['хлеб', 'выпечка'], items: [
+    'Хлеб', 'Хлебцы', 'Батон нарезной', 'Багет', 'Булочка французская',
+    'Тесто дрожжевое', 'Тарталетки', 'Торт бисквитный', 'Баранки', 'Крекер'
+  ]},
+  { num: 8, icon: '🍫', name: 'Снеки и сладости', keys: ['снеки', 'сладости', 'сладкое'], items: [
+    'Чипсы', 'Кукурузные палочки', 'Жевательная резинка', 'Жевательные конфеты',
+    'Шоколад', 'Шоколадные батончики', 'Печенье', 'Пряники',
+    'Кексы / Слойки', 'Семечки', 'Смесь орехов и сухофруктов'
+  ]},
+  { num: 9, icon: '🥤', name: 'Напитки', keys: ['напитки'], items: [
+    'Газированные напитки', 'Сок', 'Чай черный', 'Детские безалкогольные напитки'
+  ]},
+  { num: 10, icon: '🥗', name: 'Готовая еда', keys: ['готовая еда', 'готовое'], items: [
+    'Салат', 'Шоти-пури (лепешка)', 'Супы быстрого приготовления',
+    'Лапша быстрого приготовления', 'Брускетта'
+  ]},
+  { num: 11, icon: '🐱', name: 'Зоотовары', keys: ['зоотовары', 'зоо', 'кошка', 'коту'], items: [
+    'Корм для кошек', 'Лакомство для кошек'
+  ]},
+  { num: 12, icon: '🧻', name: 'Бытовая химия и гигиена', keys: ['бытовое', 'химия', 'гигиена', 'бытовая химия'], items: [
+    'Туалетная бумага', 'Бумажные полотенца', 'Пакеты-майки (фасовочные)',
+    'Средство для чистки сантехники', 'Прокладки женские', 'Детские пеленки',
+    'Вкладыши для груди', 'Вилки одноразовые'
+  ]}
+];
+
 function getShoppingList_() {
   try {
     const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_LIST');
@@ -558,88 +612,121 @@ function saveShoppingList_(list) {
   PropertiesService.getScriptProperties().setProperty('SHOPPING_LIST', JSON.stringify(list));
 }
 
-function suggestRegularProducts_(ss) {
-  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
-  const counts = {};
-  if (sheet && sheet.getLastRow() > 1) {
-    const sinceMs = Date.now() - 90 * 86400000;
-    const vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).getValues();
-    for (let i = 0; i < vals.length; i++) {
-      const dt = vals[i][0] instanceof Date ? vals[i][0].getTime() : Date.parse(String(vals[i][0] || ''));
-      if (dt && dt < sinceMs) continue;
-      const cat = String(vals[i][3] || '').toLowerCase();
-      if (cat.indexOf('продукт') < 0 && cat.indexOf('супермаркет') < 0 && cat.indexOf('еда') < 0) continue;
-      const comment = String(vals[i][4] || '').trim();
-      if (!comment) continue;
-      comment.split(/[,;\n]+/).forEach(function (part) {
-        const clean = part.replace(/^[-•☐✓\s]+/, '').trim();
-        if (clean.length < 2 || clean.length > 40 || /^\d+$/.test(clean)) return;
-        const k = clean.toLowerCase();
-        if (!counts[k]) counts[k] = { label: clean.charAt(0).toUpperCase() + clean.slice(1), n: 0 };
-        counts[k].n++;
-      });
-    }
+function findCatalogCategory_(cmd) {
+  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+    const c = PRODUCT_CATALOG[i];
+    if (c.keys.indexOf(cmd) >= 0) return c;
   }
-  const top = Object.keys(counts).map(function (k) { return counts[k]; })
-    .sort(function (a, b) { return b.n - a.n; })
-    .slice(0, 8)
-    .map(function (x) { return x.label; });
-  return top.length ? top : ['Молоко', 'Хлеб', 'Яйца', 'Сыр', 'Курица', 'Овощи'];
+  return null;
 }
 
-function formatShoppingList_(list, header) {
-  if (!list.length) return '🛒 Список покупок пуст.\nНапишите «список» чтобы собрать обычный набор или «купить молоко, хлеб».';
-  const lines = [header || '🛒 Список покупок:'];
-  for (let i = 0; i < list.length; i++) lines.push((i + 1) + '. ☐ ' + list[i]);
+function detectItemCategory_(itemName) {
+  const low = String(itemName || '').toLowerCase();
+  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+    const c = PRODUCT_CATALOG[i];
+    for (let j = 0; j < c.items.length; j++) {
+      const ci = c.items[j].toLowerCase();
+      if (ci === low || ci.indexOf(low) >= 0 || low.indexOf(ci) >= 0) return c.icon + ' ' + c.name;
+    }
+  }
+  return '📝 Дополнительно';
+}
+
+function resolveCatalogCode_(token) {
+  const m = String(token || '').trim().match(/^(\d{1,2})\.(\d{1,2})$/);
+  if (!m) return null;
+  const cat = PRODUCT_CATALOG[Number(m[1]) - 1];
+  if (!cat) return null;
+  const item = cat.items[Number(m[2]) - 1];
+  return item || null;
+}
+
+function shoppingCatalog_() {
+  const lines = ['🗂 Ваши обычные покупки по отделам:', ''];
+  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+    const c = PRODUCT_CATALOG[i];
+    lines.push(c.num + '. ' + c.icon + ' ' + c.name + ' (' + c.items.length + ')');
+  }
   lines.push('');
-  lines.push('➕ Дописать: «купить яблоки, салфетки»');
-  lines.push('➖ Убрать: «убрать 2» (или название)');
-  lines.push('📨 Отправить: «отправить антону»');
+  lines.push('Откройте отдел: «каталог 1» или просто «молочка», «мясо», «овощи»');
+  lines.push('Добавить в список: «купить 1.1, 1.8, 4.6, салфетки»');
   return lines.join('\n');
 }
 
-function shoppingShow_(ctx, rebuild) {
-  let list = rebuild ? [] : getShoppingList_();
-  if (!list.length) {
-    list = suggestRegularProducts_(ctx.ss);
-    saveShoppingList_(list);
-    return formatShoppingList_(list, '🛒 Собрал список из ваших обычных покупок:');
+function shoppingCategoryByNum_(num) {
+  const c = PRODUCT_CATALOG[num - 1];
+  if (!c) return 'Отдела №' + num + ' нет. Напишите «каталог» чтобы увидеть все 12 отделов.';
+  const lines = [c.icon + ' ' + c.name + ':', ''];
+  for (let i = 0; i < c.items.length; i++) {
+    lines.push(c.num + '.' + (i + 1) + ' — ' + c.items[i]);
   }
-  return formatShoppingList_(list, '🛒 Текущий список покупок:');
+  lines.push('');
+  lines.push('➕ Добавить: «купить ' + c.num + '.1, ' + c.num + '.2» или словами');
+  return lines.join('\n');
 }
 
-function shoppingAdd_(ctx, rawText) {
+function formatGroupedList_(list, header, forSend) {
+  if (!list.length) {
+    return '🛒 Список покупок пока пуст.\nНапишите «каталог» чтобы выбрать из обычных покупок, или сразу «купить молоко, хлеб».';
+  }
+  const groups = {};
+  const order = [];
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    const cat = detectItemCategory_(item);
+    if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+    groups[cat].push(item);
+  }
+  const lines = [header || '🛒 Список покупок:'];
+  for (let g = 0; g < order.length; g++) {
+    const cat = order[g];
+    lines.push('');
+    lines.push(cat + ':');
+    for (let j = 0; j < groups[cat].length; j++) {
+      lines.push('☐ ' + groups[cat][j]);
+    }
+  }
+  if (!forSend) {
+    lines.push('');
+    lines.push('➕ Дописать: «купить яблоки, 1.1» · ➖ «убрать молоко»');
+    lines.push('📨 Отправить: «отправить антону» · 🗂 «каталог»');
+  }
+  return lines.join('\n');
+}
+
+function shoppingShow_() {
+  return formatGroupedList_(getShoppingList_(), '🛒 Текущий список покупок:', false);
+}
+
+function shoppingAdd_(rawText) {
   const body = rawText.trim().replace(/^(купить|дописать|\+список)\s+/i, '');
   const parts = body.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
-  if (!parts.length) return 'Напишите, что добавить, например: «купить яблоки, кофе»';
+  if (!parts.length) return 'Напишите, что добавить, например: «купить 1.1, 4.6, кофе»';
   const list = getShoppingList_();
   const lower = list.map(function (x) { return x.toLowerCase(); });
   for (let i = 0; i < parts.length; i++) {
-    const item = parts[i].charAt(0).toUpperCase() + parts[i].slice(1);
+    const resolved = resolveCatalogCode_(parts[i]);
+    const item = resolved || (parts[i].charAt(0).toUpperCase() + parts[i].slice(1));
     if (lower.indexOf(item.toLowerCase()) < 0) {
       list.push(item);
       lower.push(item.toLowerCase());
     }
   }
   saveShoppingList_(list);
-  return formatShoppingList_(list, '✅ Добавил в список:');
+  return formatGroupedList_(list, '✅ Добавил в список:', false);
 }
 
-function shoppingRemove_(ctx, rawText) {
+function shoppingRemove_(rawText) {
   const arg = rawText.trim().replace(/^(убрать|-список)\s+/i, '').trim();
   const list = getShoppingList_();
   if (!list.length) return 'Список и так пуст.';
-  const idx = Number(arg);
-  if (Number.isInteger(idx) && idx >= 1 && idx <= list.length) {
-    list.splice(idx - 1, 1);
-  } else {
-    const q = arg.toLowerCase();
-    for (let i = list.length - 1; i >= 0; i--) {
-      if (list[i].toLowerCase().indexOf(q) >= 0) list.splice(i, 1);
-    }
+  const resolved = resolveCatalogCode_(arg);
+  const q = (resolved || arg).toLowerCase();
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].toLowerCase().indexOf(q) >= 0) list.splice(i, 1);
   }
   saveShoppingList_(list);
-  return formatShoppingList_(list, '🗑 Обновил список:');
+  return formatGroupedList_(list, '🗑 Обновил список:', false);
 }
 
 function shoppingClear_() {
@@ -649,13 +736,12 @@ function shoppingClear_() {
 
 function shoppingSend_(ctx) {
   const list = getShoppingList_();
-  if (!list.length) return 'Список пуст — сначала напишите «список» или «купить ...».';
+  if (!list.length) return 'Список пуст — сначала напишите «каталог» или «купить ...».';
   const targetTg = PEOPLE.anton && PEOPLE.anton.tg;
   if (!targetTg) return 'Не указан Telegram ID Антона в настройках PEOPLE.anton.tg.';
-  const lines = ['🛒 Список покупок (от ' + ctx.who.nick + '):', ''];
-  for (let i = 0; i < list.length; i++) lines.push('☐ ' + list[i]);
-  sendTg_(targetTg, lines.join('\n'));
-  return '📨 Готово! Оформленный список (' + list.length + ' поз.) отправлен Антону в Telegram.';
+  const msg = formatGroupedList_(list, '🛒 Список покупок (от ' + ctx.who.nick + '):', true);
+  sendTg_(targetTg, msg);
+  return '📨 Готово! Оформленный список по отделам (' + list.length + ' поз.) отправлен Антону в Telegram.';
 }
 
 function saveAndReply_(ctx, p) {
