@@ -1,98 +1,1041 @@
-/** Family Budget API. Google Apps Script bound to the family spreadsheet. */
-// Оставьте пустым, если скрипт создан из самой таблицы (Расширения → Apps Script).
-// Если скрипт отдельный — вставьте ID таблицы из её адреса.
-const SPREADSHEET_ID = '';
+/**
+ * Family Budget API — Google Apps Script
+ * Android-приложение + отчёт в таблицу + Telegram и VK боты «с характером».
+ *
+ * КАК ПОДКЛЮЧИТЬ БОТОВ
+ * 1. Вставьте токены TELEGRAM_BOT_TOKEN и VK_TOKEN.
+ * 2. Напишите боту любое сообщение: он ответит вашим ID (Telegram или VK).
+ *    Впишите ID в PEOPLE ниже (поля tg и vk). Незнакомым ботом не пользоваться.
+ * 3. Развернуть → Управление развёртываниями → Изменить → Новая версия.
+ * 4. Один раз запустите из редактора: setTelegramWebhook() и setTelegramCommands().
+ * 5. VK: Управление сообществом → Callback API → адрес /exec, событие «Входящее сообщение»,
+ *    при желании задайте секретный ключ и впишите его в VK_SECRET.
+ *
+ * Имена в sheetName должны совпадать с «Людьми» в приложении (Ещё → Люди).
+ */
+
+// ═════════════════════════ 1. НАСТРОЙКИ ═════════════════════════
+const SPREADSHEET_ID = '1OWiAB52zn03KBZC8WQa6kyl3yx5E6oWUIDIqYVrrkSk';
 const OPERATIONS_SHEET = 'Операции';
 const REQUESTS_SHEET = '_API_Requests';
-const API_TOKEN = 'REPLACE_WITH_A_LONG_RANDOM_SECRET_AT_LEAST_32_CHARS';
+const API_TOKEN = 'mf9kX2pQ7vL4nR8wZ3cB6yH1jT5dN0sA4eG8';
 
-// ─── Настройки Telegram и VK ботов для ввода с iPhone ────────────────────────
-// Вставьте сюда токены (НИКОГДА не публикуйте реальные токены в открытый Git).
-const TELEGRAM_BOT_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_ОТ_BOTFATHER';
-const VK_TOKEN = 'ВСТАВЬТЕ_СЮДА_КЛЮЧ_VK';
-const HUSBAND_TG_ID = '';
-const TELEGRAM_DEFAULT_PERSON = 'Антон';
-const TELEGRAM_DEFAULT_ACCOUNT = 'Карта';
-const BIG_EXPENSE_WARN = 5000;
-const HUGE_EXPENSE_WARN = 15000;
+const TELEGRAM_BOT_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_TELEGRAM_БОТА';
+const VK_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_VK_СООБЩЕСТВА';
+const VK_CONFIRMATION = '';  // строка подтверждения Callback API
+const VK_SECRET = '';        // секретный ключ Callback API (необязательно)
 
+const DEFAULT_ACCOUNT = 'Карта';
+const CASH_ACCOUNT = 'Наличные';
+const CURRENCY = '₽';
+const BIG_EXPENSE = 5000;
+const HUGE_EXPENSE = 15000;
+// Сообщать второму человеку о крупной трате от этой суммы (0 = выключено).
+const NOTIFY_PARTNER_FROM = 0;
+
+const PEOPLE = {
+  anton: { key: 'anton', sheetName: 'Антон', aliases: [], nick: 'Антон', wrote: 'записал', tg: '1042855366', vk: '' },
+  dasha: { key: 'dasha', sheetName: 'Дарья', aliases: ['Даша', 'Жена'], nick: 'Даша', wrote: 'записала', tg: '', vk: '' }
+};
+
+// ═════════════════════════ 2. ВХОДНАЯ ТОЧКА ═════════════════════════
 function doPost(e) {
-  const lock = LockService.getScriptLock();
   try {
     const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    // Если пришёл webhook от Telegram-бота (iPhone)
-    if (data && (data.message || data.callback_query)) {
-      return handleTelegramUpdate_(data);
-    }
-    if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok:false, error:'unauthorized' });
-    if (data.action === 'exportReport') return exportReport_(data);
-    if (data.action === 'getOperations') return getOperations_(data);
-    if (data.action === 'deleteOperation') return deleteOperation_(data);
-    if (data.action === 'addOperations') return addOperations_(data);
-    if (data.action !== 'addOperation') return json_({ ok:false, error:'unknown_action' });
+    if (data.type === 'confirmation') return ContentService.createTextOutput(VK_CONFIRMATION);
+    if (data.type === 'message_new') return handleVkUpdate_(data);
+    if (data.callback_query || data.message) return handleTelegramUpdate_(data);
 
-    const requestId = String(data.requestId || '').trim();
-    if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return json_({ ok:false, error:'invalid_request_id' });
-    const amount = Number(String(data.amount).replace(',', '.'));
-    const type = String(data.type || '');
-    if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000 || !['Доход','Расход','Перевод'].includes(type)) {
-      return json_({ ok:false, error:'invalid_operation' });
-    }
-    const category = clean_(data.category, 100);
-    const comment = clean_(data.comment, 500);
-    const person = clean_(data.person, 100);
-    const source = clean_(data.sourceAccount, 100);
-    const destination = clean_(data.destinationAccount, 100);
-    if (!category || !person) return json_({ ok:false, error:'category_and_person_required' });
-    if (type === 'Перевод' && (!source || !destination || source === destination)) {
-      return json_({ ok:false, error:'transfer_accounts_invalid' });
-    }
-    if (type !== 'Перевод' && (source || destination)) return json_({ ok:false, error:'accounts_only_for_transfer' });
-
-    lock.waitLock(20000);
-    try {
-      const ss = openSpreadsheet_();
-      const operations = ss.getSheetByName(OPERATIONS_SHEET);
-      if (!operations) throw new Error('Не найден лист «Операции»');
-      const requests = getRequestsSheet_(ss);
-      const existing = findRequest_(requests, requestId);
-      const when = /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || ''))
-        ? new Date(String(data.date) + 'T12:00:00') : new Date();
-      const rowValues = [[
-        when, amount, type, category, comment, clean_(data.paymentMethod, 100), person,
-        type === 'Перевод' ? source : '', type === 'Перевод' ? destination : ''
-      ]];
-      const nowMs = Date.now();
-      if (existing) {
-        operations.getRange(existing, 1, 1, 9).setValues(rowValues);
-        markRequestUpdated_(requests, requestId, existing, false, nowMs);
-        return json_({ ok:true, duplicate:true, updated:true, row:existing, updatedAt:nowMs, message:'operation_updated' });
-      }
-      const row = operations.getLastRow() + 1;
-      // A:I: date, amount, type, category, comment, payment method, person, source account, destination account.
-      operations.getRange(row, 1, 1, 9).setValues(rowValues);
-      formatOperationRow_(operations, row);
-      requests.appendRow([requestId, row, new Date(nowMs), false, nowMs]);
-      return json_({ ok:true, duplicate:false, row:row, updatedAt:nowMs, message:'operation_added' });
-    } finally {
-      lock.releaseLock();
+    if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
+    switch (data.action) {
+      case 'exportReport': return exportReport_(data);
+      case 'getOperations': return getOperations_(data);
+      case 'deleteOperation': return deleteOperation_(data);
+      case 'addOperations': return addOperations_(data);
+      case 'addOperation': return addOperation_(data);
+      default: return json_({ ok: false, error: 'unknown_action' });
     }
   } catch (err) {
-    return json_({ ok:false, error:'server_error', message:String(err && err.message || err) });
+    return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
   }
 }
 
 function doGet(e) {
   const token = String((e && e.parameter && e.parameter.token) || '');
-  if (!constantTimeEqual_(token, API_TOKEN)) return json_({ ok:false, error:'unauthorized' });
+  if (!constantTimeEqual_(token, API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
   try {
-    const ss = openSpreadsheet_();
-    const sheet = ss.getSheetByName(OPERATIONS_SHEET);
-    if (!sheet) throw new Error('Не найден лист «Операции»');
-    return json_({ ok:true, service:'family-budget-api', version:'0.5.0', operationsSheet:true });
+    const sheet = openSpreadsheet_().getSheetByName(OPERATIONS_SHEET);
+    return json_({ ok: true, sheet: OPERATIONS_SHEET, rows: sheet ? Math.max(0, sheet.getLastRow() - 1) : 0 });
   } catch (err) {
-    return json_({ ok:false, error:'spreadsheet_access_error', message:String(err.message || err) });
+    return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
   }
+}
+
+// ═════════════════════════ 3. API ДЛЯ ANDROID ═════════════════════════
+function addOperation_(data) {
+  const op = validateOp_(data);
+  if (op.error) return json_({ ok: false, error: op.error });
+  const res = withLock_(20, function () { return upsertOps_([op]); });
+  const x = res.results[0];
+  return json_({ ok: true, duplicate: x.updated, updated: x.updated, row: x.row, updatedAt: res.updatedAt });
+}
+
+function addOperations_(data) {
+  const items = Array.isArray(data.operations) ? data.operations : [];
+  if (!items.length || items.length > 100) return json_({ ok: false, error: 'invalid_batch_size' });
+  const byId = {};
+  for (let i = 0; i < items.length; i++) {
+    const op = validateOp_(items[i]);
+    if (op.error) return json_({ ok: false, error: op.error, index: i });
+    byId[op.requestId] = op; // повтор в пакете: побеждает последний
+  }
+  const parsed = Object.keys(byId).map(function (k) { return byId[k]; });
+  const res = withLock_(25, function () { return upsertOps_(parsed); });
+  return json_({ ok: true, count: res.results.length, updatedAt: res.updatedAt, results: res.results });
+}
+
+function deleteOperation_(data) {
+  const requestId = String(data.requestId || '').trim();
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return json_({ ok: false, error: 'invalid_request_id' });
+  const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), requestId); });
+  return json_({ ok: true, deleted: res.deleted, notFound: !!res.notFound, updatedAt: res.updatedAt });
+}
+
+function getOperations_(data) {
+  const ss = openSpreadsheet_();
+  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+  if (!sheet) return json_({ ok: true, operations: [], serverTime: Date.now() });
+  const tz = ss.getSpreadsheetTimeZone();
+  const since = Number(data && data.since) || 0;
+  const reqs = getRequestsSheet_(ss);
+  const rowToMeta = {};
+  const tombstones = [];
+  if (reqs.getLastRow() > 1) {
+    const rv = reqs.getRange(2, 1, reqs.getLastRow() - 1, 5).getValues();
+    for (let i = 0; i < rv.length; i++) {
+      const id = String(rv[i][0] || '').trim();
+      const rowNum = Number(rv[i][1]) || 0;
+      const isDel = rv[i][3] === true || String(rv[i][3]).toLowerCase() === 'true';
+      const upd = Number(rv[i][4]) || (rv[i][2] instanceof Date ? rv[i][2].getTime() : 0);
+      if (!id) continue;
+      if (isDel) {
+        if (!since || upd >= since) tombstones.push({ id: id, uid: id, deleted: true, updatedAt: upd });
+      } else if (rowNum > 1) {
+        rowToMeta[rowNum] = { id: id, updatedAt: upd };
+      }
+    }
+  }
+  const ops = [];
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    const vals = sheet.getRange(2, 1, lastRow - 1, 9).getValues();
+    for (let i = 0; i < vals.length; i++) {
+      const r = vals[i];
+      const amount = Number(r[1]);
+      if (!r[0] || !isFinite(amount) || amount <= 0) continue;
+      const rowNum = i + 2;
+      const meta = rowToMeta[rowNum];
+      if (since > 0 && meta && meta.updatedAt > 0 && meta.updatedAt < since) continue;
+      const uid = meta ? meta.id : ('row-' + rowNum);
+      ops.push({
+        id: uid,
+        uid: uid, // текущая версия приложения читает uid
+        date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10),
+        amount: amount,
+        type: String(r[2] || 'Расход'),
+        category: String(r[3] || ''),
+        comment: String(r[4] || ''),
+        paymentMethod: String(r[5] || ''),
+        person: String(r[6] || ''),
+        sourceAccount: String(r[7] || ''),
+        destinationAccount: String(r[8] || ''),
+        deleted: false,
+        updatedAt: meta ? meta.updatedAt : 0
+      });
+    }
+  }
+  for (let i = 0; i < tombstones.length; i++) ops.push(tombstones[i]);
+  return json_({ ok: true, operations: ops, serverTime: Date.now() });
+}
+
+function validateOp_(data) {
+  const requestId = String((data && data.requestId) || '').trim();
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return { error: 'invalid_request_id' };
+  const amount = Number(String(data.amount).replace(',', '.'));
+  const type = String(data.type || '');
+  if (!isFinite(amount) || amount <= 0 || amount > 1e9 || ['Доход', 'Расход', 'Перевод'].indexOf(type) < 0) return { error: 'invalid_operation' };
+  const category = clean_(data.category, 100);
+  const person = clean_(data.person, 100);
+  const source = clean_(data.sourceAccount, 100);
+  const dest = clean_(data.destinationAccount, 100);
+  if (!category || !person) return { error: 'category_and_person_required' };
+  if (type === 'Перевод' && (!source || !dest || source === dest)) return { error: 'transfer_accounts_invalid' };
+  const when = /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || '')) ? new Date(String(data.date) + 'T12:00:00') : new Date();
+  return {
+    requestId: requestId,
+    rowValues: [when, amount, type, category, clean_(data.comment, 500), clean_(data.paymentMethod, 100), person,
+      type === 'Перевод' ? source : '', type === 'Перевод' ? dest : '']
+  };
+}
+
+/** Единая запись операций: и для приложения, и для ботов. Вызывать под блокировкой. */
+function upsertOps_(ops) {
+  const ss = openSpreadsheet_();
+  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+  if (!sheet) throw new Error('Не найден лист «Операции»');
+  const reqs = getRequestsSheet_(ss);
+  const map = buildRequestMap_(reqs);
+  const nowMs = Date.now();
+  const results = [];
+  const newRows = [];
+  const newReqs = [];
+  const startRow = Math.max(2, sheet.getLastRow() + 1); // строка 1 — заголовки
+  let nextRow = startRow;
+
+  ops.forEach(function (op) {
+    const ex = map[op.requestId];
+    if (ex && !ex.deleted && ex.sheetRow > 1) {
+      sheet.getRange(ex.sheetRow, 1, 1, 9).setValues([op.rowValues]);
+      reqs.getRange(ex.reqRow, 3, 1, 3).setValues([[new Date(nowMs), false, nowMs]]);
+      results.push({ requestId: op.requestId, row: ex.sheetRow, updated: true });
+      return;
+    }
+    const row = nextRow++;
+    newRows.push(op.rowValues);
+    if (ex) { // ранее удалённый requestId: оживляем запись реестра на новой строке
+      reqs.getRange(ex.reqRow, 2, 1, 4).setValues([[row, new Date(nowMs), false, nowMs]]);
+    } else {
+      newReqs.push([op.requestId, row, new Date(nowMs), false, nowMs]);
+    }
+    results.push({ requestId: op.requestId, row: row, updated: false });
+  });
+
+  if (newRows.length) {
+    sheet.getRange(startRow, 1, newRows.length, 9).setValues(newRows);
+    sheet.getRange(startRow, 1, newRows.length, 1).setNumberFormat('yyyy-mm-dd');
+    sheet.getRange(startRow, 2, newRows.length, 1).setNumberFormat('#,##0.00');
+  }
+  if (newReqs.length) {
+    reqs.getRange(reqs.getLastRow() + 1, 1, newReqs.length, 5).setValues(newReqs);
+  }
+  return { results: results, updatedAt: nowMs };
+}
+
+function deleteByRequestId_(ss, requestId) {
+  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+  const reqs = getRequestsSheet_(ss);
+  const entry = buildRequestMap_(reqs)[requestId];
+  const nowMs = Date.now();
+  if (!entry) return { deleted: false, notFound: true, updatedAt: nowMs };
+  if (entry.deleted) return { deleted: false, already: true, updatedAt: nowMs };
+  if (sheet && entry.sheetRow > 1 && entry.sheetRow <= sheet.getLastRow()) {
+    sheet.getRange(entry.sheetRow, 1, 1, 9).clearContent();
+  }
+  reqs.getRange(entry.reqRow, 3, 1, 3).setValues([[new Date(nowMs), true, nowMs]]);
+  return { deleted: true, updatedAt: nowMs };
+}
+
+// ═════════════════════════ 4. ОТЧЁТ В ТАБЛИЦУ ═════════════════════════
+function exportReport_(data) {
+  const ss = openSpreadsheet_();
+  const meta = data.meta || {};
+  const ym = String(meta.ym || Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM'));
+  const title = '📊 ' + ym;
+  let sh = ss.getSheetByName(title);
+  if (sh) {
+    sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+    sh.clear();
+  } else {
+    sh = ss.insertSheet(title);
+  }
+  const num = function (v) { return Number(v) || 0; };
+
+  sh.getRange(1, 1).setValue((meta.title || ym) + (meta.name ? ' · ' + meta.name : '')).setFontSize(16).setFontWeight('bold');
+  let r = 3;
+
+  r = putTable_(sh, r, ['Доходы', 'Расходы', 'Остаток на конец', 'План расходов', 'Прогноз расходов'],
+    [[num(meta.income), num(meta.expense), num(meta.closing), num(meta.budget), num(meta.projected)]], [1, 2, 3, 4, 5]);
+
+  const plan = Array.isArray(data.plan) ? data.plan : [];
+  const planStart = r;
+  if (plan.length) {
+    const rows = plan.map(function (p) {
+      const pl = num(p.plan), fa = num(p.fact);
+      return [String(p.label || p.category || ''), pl, fa, pl - fa, pl > 0 ? fa / pl : ''];
+    });
+    r = putTable_(sh, r, ['Категория', 'План', 'Факт', 'Остаток', '% плана'], rows, [2, 3, 4]);
+    sh.getRange(planStart + 1, 5, rows.length, 1).setNumberFormat('0%');
+    rows.forEach(function (row, i) { if (row[3] < 0) sh.getRange(planStart + 1 + i, 3).setFontColor('#C0392B'); });
+    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.BAR)
+      .addRange(sh.getRange(planStart, 1, rows.length + 1, 3))
+      .setPosition(3, 9, 0, 0).setOption('title', 'План и факт по категориям')
+      .setOption('width', 640).setOption('height', 380).build());
+  }
+
+  const daily = Array.isArray(data.daily) ? data.daily : [];
+  if (daily.length) {
+    const dStart = r;
+    let run = 0;
+    const rows = daily.map(function (v, i) { run += num(v); return [i + 1, run, num(v)]; });
+    r = putTable_(sh, r, ['День', 'Нарастающим', 'За день'], rows, [2, 3]);
+    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.LINE)
+      .addRange(sh.getRange(dStart, 1, rows.length + 1, 2))
+      .setPosition(23, 9, 0, 0).setOption('title', 'Расходы нарастающим итогом')
+      .setOption('width', 640).setOption('height', 340).build());
+  }
+
+  const year = data.year || {};
+  if (Array.isArray(year.months) && year.months.length) {
+    const yStart = r;
+    const rows = year.months.map(function (m) { return [String(m.name || ''), num(m.income), num(m.expense)]; });
+    r = putTable_(sh, r, ['Месяц ' + (year.year || ''), 'Доходы', 'Расходы'], rows, [2, 3]);
+    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.COLUMN)
+      .addRange(sh.getRange(yStart, 1, rows.length + 1, 3))
+      .setPosition(41, 9, 0, 0).setOption('title', 'Год по месяцам')
+      .setOption('width', 640).setOption('height', 340).build());
+  }
+  if (Array.isArray(year.top) && year.top.length) {
+    r = putTable_(sh, r, ['Топ категорий года', 'Сумма'],
+      year.top.map(function (t) { return [String(t.label || ''), num(t.amount)]; }), [2]);
+  }
+  if (Array.isArray(data.deposits) && data.deposits.length) {
+    r = putTable_(sh, r, ['Вклад', 'Тип', 'Остаток', 'Ставка', 'Ожидается в месяц', 'Получено'],
+      data.deposits.map(function (d) {
+        return [String(d.label || ''), String(d.kind || ''), num(d.balance), String(d.rate || ''), num(d.monthly), num(d.received)];
+      }), [3, 5, 6]);
+  }
+  if (Array.isArray(data.operations) && data.operations.length) {
+    putTable_(sh, r, ['Дата', 'Тип', 'Категория', 'Комментарий', 'Кто', 'Счёт', 'Сумма'],
+      data.operations.map(function (o) {
+        return [String(o.date || ''), String(o.type || ''), String(o.category || ''), String(o.comment || ''),
+          String(o.person || ''), String(o.account || ''), num(o.amount)];
+      }), [7]);
+  }
+  sh.autoResizeColumns(1, 7);
+  return json_({ ok: true, url: ss.getUrl() + '#gid=' + sh.getSheetId() });
+}
+
+function putTable_(sh, r, header, rows, moneyCols) {
+  const w = header.length;
+  sh.getRange(r, 1, 1, w).setValues([header]).setFontWeight('bold').setBackground('#1B7F79').setFontColor('#FFFFFF');
+  if (rows.length) {
+    sh.getRange(r + 1, 1, rows.length, w).setValues(rows);
+    (moneyCols || []).forEach(function (c) { sh.getRange(r + 1, c, rows.length, 1).setNumberFormat('#,##0.00'); });
+  }
+  return r + 1 + rows.length + 1;
+}
+
+// ═════════════════════════ 5. БОТЫ: КАНАЛЫ ═════════════════════════
+function personByName_(firstName) {
+  const n = String(firstName || '').trim().toLowerCase();
+  if (/даш|дарь|dasha|daria|darya/.test(n)) return PEOPLE.dasha;
+  if (/антон|anton/.test(n)) return PEOPLE.anton;
+  return null;
+}
+function personByTg_(id, firstName) {
+  for (const k in PEOPLE) if (PEOPLE[k].tg && PEOPLE[k].tg === String(id)) return PEOPLE[k];
+  return personByName_(firstName) || PEOPLE.anton;
+}
+function personByVk_(id) {
+  for (const k in PEOPLE) if (PEOPLE[k].vk && PEOPLE[k].vk === String(id)) return PEOPLE[k];
+  const cache = CacheService.getScriptCache();
+  const key = 'vk_name_' + id;
+  let firstName = cache.get(key);
+  if (!firstName && VK_TOKEN && VK_TOKEN.indexOf('ВСТАВЬТЕ') !== 0) {
+    try {
+      const resp = UrlFetchApp.fetch(
+        'https://api.vk.com/method/users.get?user_ids=' + encodeURIComponent(String(id)) +
+        '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
+        { muteHttpExceptions: true }
+      );
+      const j = JSON.parse(resp.getContentText() || '{}');
+      firstName = (j.response && j.response[0] && j.response[0].first_name) || '';
+      if (firstName) cache.put(key, firstName, 21600);
+    } catch (e) {}
+  }
+  return personByName_(firstName) || PEOPLE.dasha;
+}
+function partnerOf_(p) { return p.key === 'anton' ? PEOPLE.dasha : PEOPLE.anton; }
+function isPerson_(p, name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return false;
+  return [p.sheetName].concat(p.aliases || []).some(function (a) { return a.toLowerCase() === n; });
+}
+
+function handleTelegramUpdate_(update) {
+  try {
+    if (update.callback_query) return handleTgCallback_(update.callback_query);
+    const msg = update.message;
+    if (!msg || !msg.chat || msg.chat.type !== 'private') return json_({ ok: true });
+    const chatId = String(msg.chat.id);
+    const who = personByTg_(chatId, (msg.from && msg.from.first_name) || (msg.chat && msg.chat.first_name));
+    if (!who) {
+      handleStranger_('Telegram', chatId, msg.text, function (t) { sendTg_(chatId, t); });
+      return json_({ ok: true });
+    }
+    const out = withLock_(25, function () {
+      if (update.update_id && seenBefore_('tg_' + update.update_id)) return null;
+      return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
+    });
+    deliver_(out, function (t, o) { sendTg_(chatId, t, o); });
+  } catch (err) {
+    console.error(err);
+  }
+  return json_({ ok: true });
+}
+
+function handleTgCallback_(cb) {
+  const who = personByTg_(cb.from && cb.from.id, cb.from && cb.from.first_name);
+  const dataStr = String(cb.data || '');
+  if (!who || dataStr.indexOf('undo:') !== 0) {
+    tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
+    return json_({ ok: true });
+  }
+  const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), dataStr.slice(5)); });
+  const first = cb.message ? String(cb.message.text || '').split('\n')[0] : '';
+  tgApi_('answerCallbackQuery', { callback_query_id: cb.id, text: res.deleted ? 'Отменено' : 'Уже отменено' });
+  if (cb.message) {
+    tgApi_('editMessageText', {
+      chat_id: cb.message.chat.id, message_id: cb.message.message_id,
+      text: res.deleted ? '↩️ Отменено: ' + first : 'Эта запись уже удалена'
+    });
+  }
+  return json_({ ok: true });
+}
+
+function handleVkUpdate_(data) {
+  try {
+    if (VK_SECRET && data.secret !== VK_SECRET) return ContentService.createTextOutput('ok');
+    const msg = data.object && data.object.message;
+    if (!msg) return ContentService.createTextOutput('ok');
+    const fromId = String(msg.from_id || msg.peer_id);
+    const who = personByVk_(fromId);
+    if (!who) {
+      handleStranger_('VK', fromId, msg.text, function (t) { sendVk_(msg.peer_id, t); });
+      return ContentService.createTextOutput('ok');
+    }
+    const out = withLock_(25, function () {
+      if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
+      return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
+    });
+    deliver_(out, function (t) { sendVk_(msg.peer_id, t); });
+  } catch (err) {
+    console.error(err);
+  }
+  return ContentService.createTextOutput('ok');
+}
+
+function deliver_(out, send) {
+  if (!out) return;
+  send(out.text, out);
+  if (out.notify) notifyPerson_(out.notify.to, out.notify.text);
+}
+
+function handleStranger_(channel, id, text, reply) {
+  reply('Привет! Я бот семейного бюджета, но тебя пока не знаю 🙈\nТвой ID: ' + id +
+    '\nПередай его владельцу, и он добавит тебя в список.');
+  const cache = CacheService.getScriptCache();
+  if (!cache.get('stranger_' + id)) {
+    cache.put('stranger_' + id, '1', 3600);
+    notifyPerson_(PEOPLE.anton, '🔔 Незнакомый пользователь пишет боту (' + channel + ', ID ' + id + '): «' + String(text || '').slice(0, 80) + '»');
+  }
+}
+
+function notifyPerson_(p, text) {
+  try {
+    if (p.tg && isConfigured_(TELEGRAM_BOT_TOKEN)) sendTg_(p.tg, text);
+    else if (p.vk && isConfigured_(VK_TOKEN)) sendVk_(p.vk, text);
+  } catch (err) { console.error(err); }
+}
+
+function isConfigured_(t) { return !!t && String(t).indexOf('ВСТАВЬТЕ') !== 0; }
+
+function tgApi_(method, payload) {
+  if (!isConfigured_(TELEGRAM_BOT_TOKEN)) return;
+  try {
+    UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/' + method, {
+      method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
+    });
+  } catch (err) { console.error(err); }
+}
+
+function sendTg_(chatId, text, opts) {
+  const payload = { chat_id: chatId, text: text };
+  if (opts && opts.undoId) {
+    payload.reply_markup = { inline_keyboard: [[{ text: '↩️ Отменить', callback_data: 'undo:' + opts.undoId }]] };
+  } else if (opts && opts.keyboard) {
+    payload.reply_markup = {
+      keyboard: [[{ text: '📊 Сегодня' }, { text: '📅 Месяц' }], [{ text: '↩️ Отмена' }, { text: '❓ Помощь' }]],
+      resize_keyboard: true, is_persistent: true
+    };
+  }
+  tgApi_('sendMessage', payload);
+}
+
+function sendVk_(peerId, text) {
+  if (!isConfigured_(VK_TOKEN)) return;
+  const btn = function (label, color) { return { action: { type: 'text', label: label, payload: '{}' }, color: color }; };
+  const keyboard = JSON.stringify({
+    one_time: false,
+    buttons: [
+      [btn('📊 Сегодня', 'primary'), btn('📅 Месяц', 'primary')],
+      [btn('↩️ Отмена', 'secondary'), btn('❓ Помощь', 'secondary')]
+    ]
+  });
+  try {
+    UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
+      method: 'post',
+      payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: text, keyboard: keyboard, access_token: VK_TOKEN, v: '5.199' },
+      muteHttpExceptions: true
+    });
+  } catch (err) { console.error(err); }
+}
+
+/** Запустить один раз из редактора. */
+function setTelegramWebhook() {
+  const url = ScriptApp.getService().getUrl();
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(url) +
+    '&allowed_updates=' + encodeURIComponent('["message","callback_query"]'));
+  Logger.log(res.getContentText());
+}
+
+/** Запустить один раз: меню команд в Telegram. */
+function setTelegramCommands() {
+  tgApi_('setMyCommands', {
+    commands: [
+      { command: 'today', description: 'Траты за сегодня' },
+      { command: 'week', description: 'Итоги за 7 дней' },
+      { command: 'month', description: 'Сводка за месяц' },
+      { command: 'undo', description: 'Отменить последнюю запись' },
+      { command: 'help', description: 'Подсказка' }
+    ]
+  });
+}
+
+// ═════════════════════════ 6. БОТЫ: ОБРАБОТКА СООБЩЕНИЙ ═════════════════════════
+function respond_(who, rawText) {
+  const ss = openSpreadsheet_();
+  const tz = ss.getSpreadsheetTimeZone();
+  const now = new Date();
+  const ctx = { who: who, ss: ss, tz: tz, today: Utilities.formatDate(now, tz, 'yyyy-MM-dd'), hour: Number(Utilities.formatDate(now, tz, 'H')) };
+  const cmd = normalizeCommand_(rawText);
+
+  if (/^(start|help|помощь|справка|что умеешь|команды)$/.test(cmd)) return { text: helpText_(ctx), keyboard: true };
+  if (/^(today|сегодня|за сегодня)$/.test(cmd)) return { text: todayText_(ctx) };
+  if (/^(week|неделя|за неделю)$/.test(cmd)) return { text: weekText_(ctx) };
+  if (/^(month|месяц|сводка|итоги|за месяц)$/.test(cmd)) return { text: monthText_(ctx) };
+  if (/^(undo|отмена|отменить|удалить|удали|откат)$/.test(cmd)) return { text: undoLast_(ctx) };
+
+  const parsed = parseQuick_(rawText);
+  if (parsed) return saveAndReply_(ctx, parsed);
+
+  const talk = smallTalk_(ctx, cmd);
+  if (talk) return { text: talk };
+  return { text: say_(who, 'unknown', VOICE[who.key].unknown, { nick: who.nick }) };
+}
+
+function normalizeCommand_(text) {
+  return String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/@\w+/g, ' ')
+    .replace(/[^a-zа-я0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function saveAndReply_(ctx, p) {
+  const who = ctx.who;
+  const date = p.dayOffset ? shiftDate_(ctx.today, p.dayOffset) : ctx.today;
+  const requestId = Utilities.getUuid();
+  upsertOps_([{
+    requestId: requestId,
+    rowValues: [new Date(date + 'T12:00:00'), p.amount, p.type, p.category, p.comment, p.account, who.sheetName, '', '']
+  }]);
+  CacheService.getScriptCache().put('last_' + who.key, requestId, 21600);
+
+  const st = computeStats_(readOps_(ctx.ss, ctx.tz), who, date);
+  const out = { text: composeReply_(ctx, p, date, st), undoId: requestId };
+
+  if (NOTIFY_PARTNER_FROM > 0 && p.type === 'Расход' && p.amount >= NOTIFY_PARTNER_FROM) {
+    out.notify = { to: partnerOf_(who), text: '👀 ' + who.nick + ' ' + who.wrote + ': −' + fmt_(p.amount) + ' · ' + p.category };
+  }
+  return out;
+}
+
+function undoLast_(ctx) {
+  const who = ctx.who;
+  const cache = CacheService.getScriptCache();
+  const id = cache.get('last_' + who.key);
+  if (!id) return say_(who, 'undoNone', VOICE[who.key].undoNone, { nick: who.nick });
+  const res = deleteByRequestId_(ctx.ss, id);
+  cache.remove('last_' + who.key);
+  return res.deleted ? say_(who, 'undoOk', VOICE[who.key].undoOk, { nick: who.nick })
+    : say_(who, 'undoNone', VOICE[who.key].undoNone, { nick: who.nick });
+}
+
+// ───────── разбор сообщения ─────────
+const NUM_RE = '(\\d{1,3}(?:[ \\u00A0]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?';
+const SUF_RE = '(?:\\s*(к|k|тысяч|тыс\\.?)(?![a-zа-яё]))?(?:\\s*(?:₽|руб(?:лей|ля|ль)?\\.?|р\\.?)(?![a-zа-яё]))?';
+const RE_START = new RegExp('^([+\\-−–])?\\s*' + NUM_RE + SUF_RE + '(?:\\s+(.*))?$', 'i');
+const RE_END = new RegExp('^(.*?)\\s+([+\\-−–])?\\s*' + NUM_RE + SUF_RE + '$', 'i');
+const RE_ANY = new RegExp('(^|\\s)([+\\-−–])?\\s*' + NUM_RE + SUF_RE + '(?=$|[\\s,.;:!?])', 'i');
+
+function amountFrom_(intPart, dec, suf) {
+  let a = Number(String(intPart).replace(/[ \u00A0]/g, '') + (dec ? '.' + dec : ''));
+  if (suf) a *= 1000;
+  return a;
+}
+
+/** Понимает: «кофе 350», «350 кофе», «1 450 продукты», «+50000 зарплата», «вчера такси 400», «нал 200 хлеб», «2к подарок». */
+function parseQuick_(text) {
+  let t = String(text || '').trim();
+  if (!t) return null;
+
+  let dayOffset = 0;
+  t = t.replace(/(^|\s)(позавчера|вчера|сегодня)(?=\s|$|[,.!])/i, function (m, pre, w) {
+    w = w.toLowerCase();
+    dayOffset = w === 'вчера' ? -1 : (w === 'позавчера' ? -2 : 0);
+    return pre;
+  }).trim();
+
+  let sign = '', amount = 0, rest = '';
+  const ms = t.match(RE_START);
+  const me = t.match(RE_END);
+  const candS = ms ? { sign: ms[1] || '', amount: amountFrom_(ms[2], ms[3], ms[4]), rest: ms[5] || '' } : null;
+  const candE = me ? { sign: me[2] || '', amount: amountFrom_(me[3], me[4], me[5]), rest: me[1] || '' } : null;
+  let pick = null;
+  if (candS && candE) pick = candE.amount > candS.amount ? candE : candS;
+  else pick = candS || candE;
+  if (!pick) {
+    const ma = t.match(RE_ANY);
+    if (ma) {
+      pick = {
+        sign: ma[2] || '', amount: amountFrom_(ma[3], ma[4], ma[5]),
+        rest: (t.slice(0, ma.index) + ' ' + t.slice(ma.index + ma[0].length)).trim()
+      };
+    }
+  }
+  if (!pick || !isFinite(pick.amount) || pick.amount <= 0 || pick.amount > 1e9) return null;
+  sign = pick.sign; amount = pick.amount; rest = pick.rest;
+
+  let account = DEFAULT_ACCOUNT;
+  const cashRe = /(^|[^а-яё])(налом|наличкой|наличными|наличные|наличка|нал)(?=$|[^а-яё])/i;
+  if (cashRe.test(rest)) {
+    account = CASH_ACCOUNT;
+    rest = rest.replace(cashRe, ' ');
+  }
+  rest = rest.replace(/\s+/g, ' ').replace(/^[\s,.;:\-–—]+|[\s,.;:\-–—]+$/g, '');
+
+  const isIncome = sign === '+' || /доход|зарплат|аванс|преми|подработ|фриланс/i.test(rest);
+  if (isIncome) {
+    const inc = detectIncome_(rest);
+    return { amount: amount, type: 'Доход', category: inc.name, group: inc.group, comment: rest, account: account, dayOffset: dayOffset };
+  }
+  const exp = detectExpense_(rest);
+  return { amount: amount, type: 'Расход', category: exp.name, group: exp.group, comment: rest, account: account, dayOffset: dayOffset };
+}
+
+function norm_(s) { return String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim(); }
+
+function kwRegex_(kws) {
+  return new RegExp(kws.map(function (k) {
+    const exact = k.slice(-1) === '$';
+    const w = (exact ? k.slice(0, -1) : k).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return '(?:^|[^a-zа-я0-9])' + w + (exact ? '(?![a-zа-я0-9])' : '');
+  }).join('|'));
+}
+
+// Порядок важен: первое совпадение побеждает. «$» на конце = слово целиком.
+const CATEGORY_RULES = [
+  { name: 'Сплит и рассрочки', group: 'split', kw: ['сплит', 'рассроч', 'долями', 'долям', 'подели', 'плати частями'] },
+  { name: 'Маркетплейсы', group: 'market', kw: ['озон', 'ozon', 'wildberries', 'вайлдб', 'wb$', 'яндекс маркет', 'мегамаркет', 'aliexpress', 'алиэкспресс', 'lamoda', 'ламода', 'маркетплейс'] },
+  { name: 'Кредит', group: 'credit', kw: ['кредит', 'ипотек', 'займ'] },
+  { name: 'Аренда квартиры', group: 'rent', kw: ['аренд', 'за квартиру'] },
+  { name: 'Коммунальные платежи', group: 'utilities', kw: ['жкх', 'коммунал', 'квартплат', 'электричеств', 'водоканал', 'отоплен', 'капремонт', 'домофон', 'газ$', 'свет$', 'вода$'] },
+  { name: 'Связь и интернет', group: 'connect', kw: ['связь', 'интернет', 'мобильн', 'мтс', 'билайн', 'мегафон', 'теле2', 'tele2', 'yota', 'йота', 'ростелеком', 'тариф', 'сим$'] },
+  { name: 'Подписки', group: 'subs', kw: ['подписк', 'кинопоиск', 'иви$', 'ivi$', 'okko', 'spotify', 'яндекс плюс', 'netflix', 'youtube', 'впн$', 'vpn$', 'chatgpt', 'icloud'] },
+  { name: 'Здоровье', group: 'health', kw: ['аптек', 'лекарств', 'врач', 'клиник', 'стоматолог', 'зуб', 'анализ', 'медицин', 'больниц', 'таблетк', 'витамин', 'здоровь'] },
+  { name: 'Стрижка, маникюр', group: 'beauty', kw: ['маникюр', 'педикюр', 'стрижк', 'парикмахер', 'барбер', 'салон', 'косметик', 'косметолог', 'бров', 'ресниц', 'массаж', 'спа$', 'лэтуаль', 'золотое яблоко', 'рив гош', 'духи', 'шампун'] },
+  { name: 'Одежда и обувь', group: 'clothes', kw: ['одежд', 'обув', 'куртк', 'кроссовк', 'джинс', 'платье', 'футболк', 'свитер', 'пальто', 'ботинк', 'сапог', 'zara', 'шапк', 'сумк'] },
+  { name: 'Спорт', group: 'sport', kw: ['спорт', 'зал$', 'фитнес', 'тренер', 'бассейн', 'йога', 'абонемент', 'секци'] },
+  { name: 'Подарки', group: 'gifts', kw: ['подарок', 'подарк', 'цветы', 'цветов', 'букет', 'день рождения', 'др$'] },
+  { name: 'Развлечения', group: 'fun', kw: ['кино', 'театр', 'концерт', 'игра$', 'игры', 'steam', 'ps$', 'psn', 'боулинг', 'клуб', 'развлечен', 'билет', 'квест', 'выставк', 'аттракцион', 'бар$', 'караоке'] },
+  { name: 'Кафе и рестораны', group: 'cafe', kw: ['кофе', 'капучино', 'латте', 'кафе', 'ресторан', 'пицц', 'суши', 'бургер', 'макдон', 'kfc', 'вкусно и точка', 'додо', 'шаурм', 'обед', 'ужин', 'завтрак', 'яндекс еда', 'delivery', 'кофейн', 'десерт', 'мороженое'] },
+  { name: 'Продукты', group: 'food', kw: ['продукт', 'пятероч', 'магнит', 'вкусвилл', 'лента$', 'ашан', 'перекресток', 'самокат', 'лавка', 'дикси', 'супермаркет', 'овощ', 'фрукт', 'молок', 'хлеб', 'мясо', 'рынок', 'еда$', 'магазин'] },
+  { name: 'Транспорт', group: 'transport', kw: ['бензин', 'азс', 'заправк', 'такси', 'uber', 'убер', 'яндекс go', 'метро', 'автобус', 'маршрутк', 'парковк', 'каршеринг', 'ржд', 'электричк', 'проезд', 'транспорт', 'мойка', 'шиномонтаж'] },
+  { name: 'Прочие расходы', group: 'pets', kw: ['корм', 'кошк', 'собак', 'ветеринар', 'ветклиник', 'зоомагазин', 'наполнитель'] },
+  { name: 'Дом и быт', group: 'home', kw: ['дом$', 'быт', 'хозтовар', 'ремонт', 'мебель', 'икеа', 'ikea', 'посуда', 'леруа', 'хозяйств', 'уборк', 'порошок', 'лампа', 'фикс прайс'] }
+];
+CATEGORY_RULES.forEach(function (r) { r.re = kwRegex_(r.kw); });
+
+const INCOME_RULES = [
+  { name: 'Зарплата', group: 'salary', re: kwRegex_(['зарплат', 'зп$']) },
+  { name: 'Аванс', group: 'advance', re: kwRegex_(['аванс']) },
+  { name: 'Премия', group: 'bonus', re: kwRegex_(['преми', 'бонус']) },
+  { name: 'Подработка', group: 'side', re: kwRegex_(['подработ', 'фриланс', 'халтур']) }
+];
+
+function detectExpense_(text) {
+  const t = norm_(text);
+  for (let i = 0; i < CATEGORY_RULES.length; i++) {
+    if (CATEGORY_RULES[i].re.test(t)) return { name: CATEGORY_RULES[i].name, group: CATEGORY_RULES[i].group };
+  }
+  return { name: 'Прочие расходы', group: 'other' };
+}
+function detectIncome_(text) {
+  const t = norm_(text);
+  for (let i = 0; i < INCOME_RULES.length; i++) {
+    if (INCOME_RULES[i].re.test(t)) return { name: INCOME_RULES[i].name, group: INCOME_RULES[i].group };
+  }
+  return { name: 'Прочие доходы', group: 'base' };
+}
+
+// ───────── статистика ─────────
+function readOps_(ss, tz) {
+  const sh = ss.getSheetByName(OPERATIONS_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues();
+  const out = [];
+  for (let i = 0; i < vals.length; i++) {
+    const r = vals[i];
+    const amount = Number(r[1]);
+    if (!r[0] || !isFinite(amount) || amount <= 0) continue;
+    out.push({
+      row: i + 2,
+      ds: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10),
+      amount: amount, type: String(r[2] || ''), category: String(r[3] || ''),
+      comment: String(r[4] || ''), account: String(r[5] || ''), person: String(r[6] || '')
+    });
+  }
+  return out;
+}
+
+function computeStats_(ops, who, ds) {
+  const ym = ds.slice(0, 7);
+  const prevYm = shiftMonth_(ym, -1);
+  const prevLimit = prevYm + '-' + pad2_(Math.min(Number(ds.slice(8, 10)), daysIn_(prevYm)));
+  const st = { dayCount: 0, daySum: 0, dayFam: 0, monthMe: 0, monthFam: 0, monthIncome: 0, prevToDate: 0, cats: {} };
+  for (let i = 0; i < ops.length; i++) {
+    const o = ops[i];
+    const sameMonth = o.ds.slice(0, 7) === ym;
+    if (o.type === 'Расход') {
+      const mine = isPerson_(who, o.person);
+      if (o.ds === ds) {
+        st.dayFam += o.amount;
+        if (mine) { st.dayCount++; st.daySum += o.amount; }
+      }
+      if (sameMonth) {
+        st.monthFam += o.amount;
+        if (mine) st.monthMe += o.amount;
+        st.cats[o.category] = (st.cats[o.category] || 0) + o.amount;
+      } else if (o.ds >= prevYm + '-01' && o.ds <= prevLimit) {
+        st.prevToDate += o.amount;
+      }
+    } else if (o.type === 'Доход' && sameMonth) {
+      st.monthIncome += o.amount;
+    }
+  }
+  return st;
+}
+
+// ───────── ответы: подтверждение записи ─────────
+const FIXED_GROUPS = ['rent', 'utilities', 'credit', 'connect', 'split'];
+
+function tierOf_(n) { return n <= 1 ? 'first' : (n <= 3 ? 'few' : (n <= 5 ? 'many' : 'lots')); }
+
+function composeReply_(ctx, p, date, st) {
+  const who = ctx.who, V = VOICE[who.key];
+  const isInc = p.type === 'Доход';
+  const label = dayLabel_(ctx, date);
+  let head = (isInc ? '💰 +' : '✅ −') + fmt_(p.amount) + ' · ' + p.category;
+  if (date !== ctx.today) head += ' (' + label.toLowerCase() + ')';
+
+  const vars = { nick: who.nick, n: st.dayCount, sum: fmt_(st.daySum), amt: fmt_(p.amount), cat: p.category };
+  let line;
+  if (isInc) {
+    line = say_(who, 'inc_' + p.group, V.income[p.group] || V.income.base, vars);
+  } else {
+    line = expenseLine_(who, V, p, st, vars);
+  }
+
+  let stat;
+  const monthWord = MONTHS_PREP[Number(date.slice(5, 7)) - 1];
+  if (isInc) {
+    stat = 'Доходы за ' + MONTHS_ACC[Number(date.slice(5, 7)) - 1] + ': ' + fmt_(st.monthIncome);
+  } else if (who.key === 'dasha') {
+    stat = label + ': ' + st.dayCount + ' ' + plural_(st.dayCount, TRATA) + ' · ' + fmt_(st.daySum);
+  } else {
+    stat = label + ': ' + fmt_(st.daySum) + ' (' + st.dayCount + ' ' + plural_(st.dayCount, TRATA) + ')\n' +
+      'Семья в ' + monthWord + ': ' + fmt_(st.monthFam);
+    if (st.prevToDate > 0) {
+      const d = Math.round((st.monthFam - st.prevToDate) / st.prevToDate * 100);
+      stat += ' · ' + (d === 0 ? 'как и в прошлом месяце к этому дню' : (d > 0 ? '+' : '') + d + '% к этому дню прошлого месяца');
+    }
+  }
+  return head + '\n' + line + '\n' + stat;
+}
+
+function expenseLine_(who, V, p, st, vars) {
+  if (FIXED_GROUPS.indexOf(p.group) >= 0) return say_(who, 'fixed', V.group.fixed, vars);
+  if (p.amount >= HUGE_EXPENSE) return say_(who, 'huge', V.expense.huge, vars);
+  if (p.amount >= BIG_EXPENSE) return say_(who, 'big', V.expense.big, vars);
+  if (st.dayCount >= 6) return say_(who, 'lots', V.expense.lots, vars);
+  const g = V.group[p.group];
+  const chance = who.key === 'dasha' ? 0.7 : 0.5;
+  if (g && Math.random() < chance) return say_(who, 'g_' + p.group, g, vars);
+  const tier = tierOf_(st.dayCount);
+  return say_(who, 'tier_' + tier, V.expense[tier], vars);
+}
+
+// ───────── ответы: команды ─────────
+function helpText_(ctx) {
+  const who = ctx.who;
+  if (who.key === 'dasha') {
+    return 'Привет, ' + who.nick + '! Я записываю траты в семейную таблицу 💛\n\n' +
+      'Пиши как удобно:\n• кофе 350\n• 1 450 продукты\n• вчера такси 400\n• +50000 зарплата\n• нал 200 хлеб (со счёта «Наличные»)\n\n' +
+      'Команды: сегодня · неделя · месяц · отмена';
+  }
+  return who.nick + ', формат: «что сумма» или «сумма что».\n' +
+    '• кофе 350 · 1 450 продукты · вчера бензин 2000\n• +50000 зарплата · 2к подарок · нал 200 хлеб\n\n' +
+    'Команды: сегодня · неделя · месяц · отмена';
+}
+
+function todayText_(ctx) {
+  const who = ctx.who;
+  const ops = readOps_(ctx.ss, ctx.tz).filter(function (o) { return o.ds === ctx.today && o.type === 'Расход'; });
+  const mine = ops.filter(function (o) { return isPerson_(who, o.person); });
+  const other = ops.filter(function (o) { return !isPerson_(who, o.person); });
+  const sum = function (a) { return a.reduce(function (s, o) { return s + o.amount; }, 0); };
+  const partner = partnerOf_(who);
+  if (!ops.length) return say_(who, 'todayEmpty', VOICE[who.key].todayEmpty, { nick: who.nick });
+  let lines = [who.key === 'dasha' ? '📅 Сегодня у тебя:' : '📅 Сегодня:'];
+  if (!mine.length) lines.push('пока ничего');
+  mine.slice(0, 10).forEach(function (o) {
+    lines.push('• ' + fmt_(o.amount) + ' — ' + o.category + (o.comment && norm_(o.comment) !== norm_(o.category) ? ' (' + o.comment + ')' : ''));
+  });
+  if (mine.length > 10) lines.push('…и ещё ' + (mine.length - 10));
+  if (mine.length) lines.push('Итого: ' + fmt_(sum(mine)) + ' · ' + mine.length + ' ' + plural_(mine.length, TRATA));
+  if (other.length) lines.push(partner.nick + ': ' + fmt_(sum(other)));
+  return lines.join('\n');
+}
+
+function weekText_(ctx) {
+  const who = ctx.who;
+  const from = shiftDate_(ctx.today, -6);
+  const ops = readOps_(ctx.ss, ctx.tz).filter(function (o) { return o.type === 'Расход' && o.ds >= from && o.ds <= ctx.today; });
+  if (!ops.length) return 'За последние 7 дней трат нет. ' + (who.key === 'dasha' ? 'Вот это экономия 🌿' : 'Отличный результат.');
+  let me = 0, other = 0, meCount = 0;
+  const cats = {};
+  ops.forEach(function (o) {
+    if (isPerson_(who, o.person)) { me += o.amount; meCount++; } else other += o.amount;
+    cats[o.category] = (cats[o.category] || 0) + o.amount;
+  });
+  const total = me + other;
+  const top = Object.keys(cats).sort(function (a, b) { return cats[b] - cats[a]; }).slice(0, 3);
+  const lines = ['📆 За 7 дней'];
+  lines.push((who.key === 'dasha' ? 'Ты' : who.nick) + ': ' + fmt_(me) + ' (' + meCount + ' ' + plural_(meCount, TRATA) + ')');
+  lines.push(partnerOf_(who).nick + ': ' + fmt_(other));
+  lines.push('Всего: ' + fmt_(total) + ' · в среднем ' + fmt_(total / 7) + ' в день');
+  lines.push('Больше всего: ' + top.map(function (c) { return c + ' ' + fmt_(cats[c]); }).join(', '));
+  return lines.join('\n');
+}
+
+function monthText_(ctx) {
+  const who = ctx.who;
+  const st = computeStats_(readOps_(ctx.ss, ctx.tz), who, ctx.today);
+  const mi = Number(ctx.today.slice(5, 7)) - 1;
+  const lines = ['📅 ' + MONTHS_NOM[mi] + ' ' + ctx.today.slice(0, 4)];
+  lines.push('Доходы: ' + fmt_(st.monthIncome));
+  lines.push('Расходы: ' + fmt_(st.monthFam));
+  lines.push('Баланс месяца: ' + fmt_(st.monthIncome - st.monthFam));
+  lines.push((who.key === 'dasha' ? 'Твои расходы' : who.nick) + ': ' + fmt_(st.monthMe) + ' · ' + partnerOf_(who).nick + ': ' + fmt_(st.monthFam - st.monthMe));
+  const cats = Object.keys(st.cats).sort(function (a, b) { return st.cats[b] - st.cats[a]; }).slice(0, 5);
+  if (cats.length) {
+    lines.push('');
+    cats.forEach(function (c) {
+      const share = st.monthFam > 0 ? st.cats[c] / st.monthFam : 0;
+      lines.push(bar_(share) + ' ' + c + ' ' + fmt_(st.cats[c]) + ' (' + Math.round(share * 100) + '%)');
+    });
+  }
+  lines.push('');
+  lines.push(say_(who, 'monthEnd' + (st.monthIncome - st.monthFam >= 0 ? 'Plus' : 'Minus'),
+    VOICE[who.key]['monthEnd' + (st.monthIncome - st.monthFam >= 0 ? 'Plus' : 'Minus')], { nick: who.nick }));
+  return lines.join('\n');
+}
+
+function smallTalk_(ctx, cmd) {
+  const who = ctx.who, V = VOICE[who.key];
+  if (/^(привет|здравствуй|здравствуйте|добрый день|доброе утро|добрый вечер|хай|hi|hello|ку|здарова|салют)/.test(cmd)) {
+    const st = computeStats_(readOps_(ctx.ss, ctx.tz), who, ctx.today);
+    const status = st.dayFam > 0 ? 'Сегодня уже потрачено ' + fmt_(st.dayFam) + '.' : 'Сегодня трат пока нет.';
+    return say_(who, 'hi', V.hi, { nick: who.nick, greet: greet_(ctx.hour) }) + '\n' + status;
+  }
+  if (/(спасибо|благодар|спс|thx|thanks)/.test(cmd)) return say_(who, 'thanks', V.thanks, { nick: who.nick });
+  if (/(как дела|как ты|как жизнь|как настроение)/.test(cmd)) return say_(who, 'howare', V.howare, { nick: who.nick });
+  if (/(кто ты|ты кто|что ты)/.test(cmd)) return say_(who, 'whoami', V.whoami, { nick: who.nick });
+  return null;
+}
+
+// ───────── «голос» ботов ─────────
+const VOICE = {
+  anton: {
+    expense: {
+      first: ['Записал.', 'Принято.', 'Есть. Учёл.', 'Готово.'],
+      few: ['Записал. Уже {n}-я за день.', 'Учтено, {n}-я операция за сегодня.', 'Окей, {n}-я трата за день.'],
+      many: ['{n} трат за день — {sum}. Активно.', 'Записал. Сегодня уже {n} операций.'],
+      lots: ['{n} трат за день. Бюджет смотрит с подозрением 🧐', 'Рекорд дня: {n} операций на {sum}.'],
+      big: ['Серьёзная сумма — {amt}. Записал.', 'Крупная трата. Надеюсь, по плану.'],
+      huge: ['Вот это размах: {amt}. Записал и затаил дыхание.', 'Крупнейшая трата дня — {amt}. Учтено.']
+    },
+    group: {
+      food: ['Холодильник пополнен 🛒', 'Продукты — дело святое.'],
+      cafe: ['Кофе — топливо для решений ☕', 'Приятного аппетита 🍽️'],
+      transport: ['Дорога — расходный материал 🚗', 'Бензин снова дорожает? Записал.'],
+      market: ['Посылки на подходе 📦', 'Маркетплейс снова победил.'],
+      fun: ['Отдых тоже в бюджете 🎮', 'Развлечения — часть плана.'],
+      subs: ['Подписки: пора ревизии? 🔁'],
+      health: ['Здоровье — вложение без сомнений 💊'],
+      gifts: ['Подарок — хорошее вложение 🎁'],
+      sport: ['Вложения в форму 💪'],
+      home: ['Дом и быт 🏠 Записал.'],
+      clothes: ['Гардероб обновляется 👕'],
+      beauty: ['Записал. Красота — дело семейное 💅'],
+      pets: ['Питомцу — самое лучшее 🐾'],
+      fixed: ['Обязательный платёж. Учтено.', 'Постоянные расходы — скучно, но надо.']
+    },
+    income: {
+      base: ['Приход зафиксирован: {amt} 💰', 'Деньги пришли. Приятно.'],
+      salary: ['Зарплата {amt}! Бюджет выдохнул 😌'],
+      advance: ['Аванс {amt} — держим курс.'],
+      bonus: ['Премия {amt} — заслуженно 👏'],
+      side: ['Подработка {amt} — плюс к бюджету.']
+    },
+    unknown: ['Не вижу суммы. Формат: «кофе 350» или «+50000 зарплата».', 'Не понял. Пример: «продукты 1 450» или «вчера бензин 2000».'],
+    media: ['Читаю только текст.', 'Картинки не разбираю. Нужен текст: «что сумма».'],
+    undoOk: ['Отменил.', 'Удалил последнюю запись.'],
+    undoNone: ['Отменять нечего.', 'Нет свежей записи для отмены.'],
+    todayEmpty: ['Сегодня трат нет.', 'Пока чисто.'],
+    monthEndPlus: ['Месяц в плюсе. Так держать.', 'Баланс положительный.'],
+    monthEndMinus: ['Месяц пока в минусе. Стоит присмотреться.', 'Расходы обгоняют доходы.'],
+    hi: ['{greet}, {nick}.', 'Привет, {nick}.'],
+    thanks: ['Обращайся.', 'Всегда на связи.'],
+    howare: ['Работаю. Считаю. Жаловаться не на что.', 'Стабильно. Как курс бюджета.'],
+    whoami: ['Бот семейного бюджета. Пишу траты в вашу таблицу.']
+  },
+  dasha: {
+    expense: {
+      first: ['Записала, {nick} ✨', 'Готово 💛', 'Всё записала 📝', 'Есть! Записано 🙂'],
+      few: ['Записала! Это уже {n}-я трата за день, но кто считает 😉', '{n}-я на сегодня. Продолжаем в том же духе 🙂', 'Записано 💛 День идёт бодро'],
+      many: ['Уже {n} трат сегодня — {sum}! День явно насыщенный 😄', 'Я всё записываю, ты просто живи 💛 ({n}-я за день)'],
+      lots: ['Ух, {n} трат за день! Может, на сегодня хватит? 😅', 'Кошелёк тихонько просит передышки 🥺 Записано, но давай на сегодня сделаем паузу?'],
+      big: ['Ого, крупная покупка — {amt}! Надеюсь, она радует 💎', 'Записала {amt}. Серьёзно, красиво, но немного страшно 😄'],
+      huge: ['Вот это масштаб — {amt}! 😮 Записала. Дыши, всё под контролем 💛', '{amt}… Записано. Надеюсь, это что-то очень-очень важное 🥹']
+    },
+    group: {
+      food: ['Холодильник скажет спасибо 🛒', 'Продукты — это всегда нужно 🥦'],
+      cafe: ['Кофе или десерт? Заслужила ☕', 'Вкусный перерыв — это важно 🍰'],
+      beauty: ['Красота требует вложений 💅 Будешь сиять', 'Забота о себе — это правильно ✨'],
+      clothes: ['Обновка! Потом покажешь? 👗', 'Новая вещь — новое настроение 🛍️'],
+      market: ['Скоро позвонит курьер 📦', 'Ждём посылку! Только не говори, сколько их едет 😄'],
+      gifts: ['Дарить приятнее, чем получать 🎁', 'Кому-то очень повезло 💝'],
+      health: ['Здоровье — в приоритете 💊 Береги себя', 'Правильно, о себе надо заботиться 🌿'],
+      fun: ['Отдыхать тоже нужно 🎬', 'Хорошего вечера! 🎉'],
+      subs: ['Подписки — проверь, что всеми пользуешься 🔁'],
+      home: ['Уют в дом 🏠'],
+      pets: ['Питомцы — тоже члены семьи 🐾'],
+      sport: ['Спорт — это круто 💪'],
+      transport: ['Хорошей дороги 🚕'],
+      fixed: ['Обязательные платежи — тоже важно, записала 🙂', 'Это нужно оплатить, так что всё правильно 💛']
+    },
+    income: {
+      base: ['Ура, деньги пришли! +{amt} 🎉', 'Приятное пополнение: {amt} 💰'],
+      salary: ['Зарплата! {amt} 🥳 Праздник к нам приходит'],
+      advance: ['Аванс {amt} — как раз вовремя ✨'],
+      bonus: ['Премия {amt}!! Ты умница 🏆'],
+      side: ['Подработка {amt} — красота 👏']
+    },
+    unknown: ['Хм, суммы не нашла 🤔 Напиши, например: «кофе 350» или «вчера продукты 1 200»', 'Не поняла 🙈 Формат простой: «что» и «сколько», например «такси 450»'],
+    media: ['Красивое! Но я читаю только текст 😅', 'Картинку вижу, но считать по ней не умею 🙈 Напиши: «что» и «сколько»'],
+    undoOk: ['Отменила ↩️ Как будто ничего и не было', 'Убрала последнюю запись 🙂'],
+    undoNone: ['Нечего отменять 🙂', 'Свежих записей нет, всё чисто ✨'],
+    todayEmpty: ['Сегодня пока без трат — красота 🌿', 'Ничего не потрачено. Приятный день 😊'],
+    monthEndPlus: ['Месяц в плюсе, вы молодцы 💛', 'Баланс приятный 🌿'],
+    monthEndMinus: ['Месяц пока в минусе, но всё поправимо 🙂', 'Чуть больше расходов, чем доходов. Присмотримся вместе 💛'],
+    hi: ['{greet}, {nick}! ☀️', 'Привет, {nick}! 💛'],
+    thanks: ['Всегда пожалуйста 💛', 'Обращайся, {nick} 🙂'],
+    howare: ['Отлично! Считаю цифры и радуюсь, когда они сходятся 😊', 'Прекрасно, а у тебя как день?'],
+    whoami: ['Я бот семейного бюджета 🤖 Записываю ваши траты в таблицу и иногда комментирую 😉']
+  }
+};
+
+// ═════════════════════════ 7. УТИЛИТЫ ═════════════════════════
+const TRATA = ['трата', 'траты', 'трат'];
+const MONTHS_NOM = ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'];
+const MONTHS_PREP = ['январе', 'феврале', 'марте', 'апреле', 'мае', 'июне', 'июле', 'августе', 'сентябре', 'октябре', 'ноябре', 'декабре'];
+const MONTHS_ACC = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+
+/** Берёт фразу из пула, не повторяя предыдущую, и подставляет {переменные}. */
+function say_(who, key, arr, vars) {
+  let i = Math.floor(Math.random() * arr.length);
+  if (arr.length > 1) {
+    const cache = CacheService.getScriptCache();
+    const k = 'pick_' + who.key + '_' + key;
+    if (i === Number(cache.get(k))) i = (i + 1) % arr.length;
+    cache.put(k, String(i), 21600);
+  }
+  return arr[i].replace(/\{(\w+)\}/g, function (m, name) { return vars && vars[name] !== undefined ? vars[name] : m; });
+}
+
+function greet_(h) { return h >= 5 && h < 12 ? 'Доброе утро' : (h >= 12 && h < 18 ? 'Добрый день' : (h >= 18 && h < 23 ? 'Добрый вечер' : 'Доброй ночи')); }
+
+function fmt_(n) {
+  const neg = n < 0;
+  n = Math.abs(n);
+  const hasDec = Math.round(n * 100) % 100 !== 0;
+  const parts = n.toFixed(hasDec ? 2 : 0).split('.');
+  return (neg ? '−' : '') + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0') + (parts[1] ? ',' + parts[1] : '') + '\u00A0' + CURRENCY;
+}
+
+function plural_(n, f) {
+  n = Math.abs(n) % 100;
+  const n1 = n % 10;
+  if (n > 10 && n < 20) return f[2];
+  if (n1 > 1 && n1 < 5) return f[1];
+  if (n1 === 1) return f[0];
+  return f[2];
+}
+
+function bar_(share) {
+  const k = Math.max(0, Math.min(10, Math.round(share * 10)));
+  return '▓'.repeat(k) + '░'.repeat(10 - k);
+}
+
+function pad2_(n) { return (n < 10 ? '0' : '') + n; }
+function shiftDate_(ds, delta) {
+  const d = new Date(ds + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + delta);
+  return d.toISOString().slice(0, 10);
+}
+function shiftMonth_(ym, delta) {
+  const y = Number(ym.slice(0, 4)), m = Number(ym.slice(5, 7)) - 1 + delta;
+  const d = new Date(Date.UTC(y, m, 1));
+  return d.getUTCFullYear() + '-' + pad2_(d.getUTCMonth() + 1);
+}
+function daysIn_(ym) { return new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate(); }
+
+function dayLabel_(ctx, ds) {
+  if (ds === ctx.today) return 'Сегодня';
+  if (ds === shiftDate_(ctx.today, -1)) return 'Вчера';
+  return ds.slice(8, 10) + '.' + ds.slice(5, 7);
+}
+
+function seenBefore_(key) {
+  const c = CacheService.getScriptCache();
+  if (c.get(key)) return true;
+  c.put(key, '1', 21600);
+  return false;
+}
+
+function withLock_(seconds, fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(seconds * 1000);
+  try { return fn(); } finally { lock.releaseLock(); }
 }
 
 function openSpreadsheet_() {
@@ -100,693 +1043,41 @@ function openSpreadsheet_() {
 }
 
 function getRequestsSheet_(ss) {
-  let sheet = ss.getSheetByName(REQUESTS_SHEET);
-  if (!sheet) {
-    sheet = ss.insertSheet(REQUESTS_SHEET);
-    sheet.getRange(1, 1, 1, 3).setValues([['request_id','operation_row','created_at']]);
-    sheet.hideSheet();
+  let sh = ss.getSheetByName(REQUESTS_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(REQUESTS_SHEET);
+    sh.hideSheet();
+    sh.appendRow(['requestId', 'row', 'createdAt', 'deleted', 'updatedAt']);
   }
-  return sheet;
-}
-function findRequest_(sheet, requestId) {
-  if (sheet.getLastRow() < 2) return 0;
-  const cell = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1)
-    .createTextFinder(requestId).matchEntireCell(true).findNext();
-  return cell ? Number(sheet.getRange(cell.getRow(), 2).getValue()) : 0;
-}
-function clean_(value, max) { return String(value == null ? '' : value).trim().slice(0, max); }
-function constantTimeEqual_(a, b) {
-  if (!b || b.startsWith('REPLACE_') || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-function json_(obj) {
-  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+  return sh;
 }
 
-/** Возвращает все операции с листа «Операции» для обратной синхронизации в приложение. */
-function markRequestUpdated_(requests, requestId, rowNum, isDeleted, updatedAtMs) {
-  const last = requests.getLastRow();
-  if (last < 2) {
-    requests.appendRow([requestId, rowNum, new Date(updatedAtMs), Boolean(isDeleted), updatedAtMs]);
-    return;
-  }
-  const vals = requests.getRange(2, 1, last - 1, 1).getValues();
+/** requestId → {reqRow, sheetRow, deleted} */
+function buildRequestMap_(reqs) {
+  const map = {};
+  if (reqs.getLastRow() <= 1) return map;
+  const vals = reqs.getRange(2, 1, reqs.getLastRow() - 1, 4).getValues();
   for (let i = 0; i < vals.length; i++) {
-    if (String(vals[i][0] || '').trim() === requestId) {
-      requests.getRange(i + 2, 2, 1, 4).setValues([[rowNum, new Date(updatedAtMs), Boolean(isDeleted), updatedAtMs]]);
-      return;
-    }
-  }
-  requests.appendRow([requestId, rowNum, new Date(updatedAtMs), Boolean(isDeleted), updatedAtMs]);
-}
-
-function addOperations_(data) {
-  const items = Array.isArray(data && data.operations) ? data.operations : null;
-  if (!items || items.length === 0 || items.length > 100) {
-    return json_({ ok:false, error:'invalid_batch_size' });
-  }
-  const lock = LockService.getScriptLock();
-  lock.waitLock(25000);
-  try {
-    const ss = openSpreadsheet_();
-    const operations = ss.getSheetByName(OPERATIONS_SHEET);
-    if (!operations) throw new Error('Не найден лист «Операции»');
-    const requests = getRequestsSheet_(ss);
-    const results = [];
-    const nowMs = Date.now();
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i] || {};
-      const requestId = String(it.requestId || it.uid || '').trim();
-      const amount = Number(String(it.amount).replace(',', '.'));
-      const type = String(it.type || '');
-      const category = clean_(it.category, 100);
-      const comment = clean_(it.comment, 500);
-      const person = clean_(it.person, 100);
-      const source = clean_(it.sourceAccount, 100);
-      const destination = clean_(it.destinationAccount, 100);
-      if (!/^[A-Za-z0-9-]{8,64}$/.test(requestId) || !Number.isFinite(amount) || amount <= 0 ||
-          amount > 1000000000 || !['Доход','Расход','Перевод'].includes(type) || !category || !person) {
-        results.push({ requestId:requestId, ok:false, error:'invalid_operation' });
-        continue;
-      }
-      if (type === 'Перевод' && (!source || !destination || source === destination)) {
-        results.push({ requestId:requestId, ok:false, error:'transfer_accounts_invalid' });
-        continue;
-      }
-      const when = /^\d{4}-\d{2}-\d{2}$/.test(String(it.date || ''))
-        ? new Date(String(it.date) + 'T12:00:00') : new Date();
-      const rowValues = [[
-        when, amount, type, category, comment, clean_(it.paymentMethod, 100), person,
-        type === 'Перевод' ? source : '', type === 'Перевод' ? destination : ''
-      ]];
-      const existing = findRequest_(requests, requestId);
-      if (existing && existing > 0) {
-        operations.getRange(existing, 1, 1, 9).setValues(rowValues);
-        markRequestUpdated_(requests, requestId, existing, false, nowMs);
-        results.push({ requestId:requestId, ok:true, updated:true, row:existing, updatedAt:nowMs });
-      } else {
-        const row = operations.getLastRow() + 1;
-        operations.getRange(row, 1, 1, 9).setValues(rowValues);
-        formatOperationRow_(operations, row);
-        requests.appendRow([requestId, row, new Date(nowMs), false, nowMs]);
-        results.push({ requestId:requestId, ok:true, updated:false, row:row, updatedAt:nowMs });
-      }
-    }
-    return json_({ ok:true, count:results.length, updatedAt:nowMs, results:results });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function deleteOperation_(data) {
-  const requestId = String((data && (data.uid || data.requestId)) || '').trim();
-  if (!requestId) return json_({ ok:false, error:'invalid_request_id' });
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const ss = openSpreadsheet_();
-    const operations = ss.getSheetByName(OPERATIONS_SHEET);
-    if (!operations) throw new Error('Не найден лист «Операции»');
-    const requests = getRequestsSheet_(ss);
-    const existing = findRequest_(requests, requestId);
-    const nowMs = Date.now();
-    if (existing && existing > 0 && existing <= operations.getLastRow()) {
-      // Очищаем содержимое строки без сдвига индексов остальных строк в _API_Requests
-      operations.getRange(existing, 1, 1, 9).clearContent();
-    }
-    markRequestUpdated_(requests, requestId, existing || 0, true, nowMs);
-    return json_({ ok:true, uid:requestId, deleted:true, updatedAt:nowMs });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function getOperations_(data) {
-  const since = Number(data && data.since) || 0;
-  const ss = openSpreadsheet_();
-  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
-  if (!sheet) return json_({ ok:false, error:'spreadsheet_access_error', message:'Не найден лист «Операции»' });
-  const lastRow = sheet.getLastRow();
-
-  const rowToMeta = {};
-  const tombstones = [];
-  const reqSheet = ss.getSheetByName(REQUESTS_SHEET);
-  if (reqSheet && reqSheet.getLastRow() >= 2) {
-    const cols = Math.min(5, Math.max(3, reqSheet.getLastColumn()));
-    const reqVals = reqSheet.getRange(2, 1, reqSheet.getLastRow() - 1, cols).getValues();
-    for (let i = 0; i < reqVals.length; i++) {
-      const uid = String(reqVals[i][0] || '').trim();
-      const rowNum = Number(reqVals[i][1]) || 0;
-      const tsDate = reqVals[i][2];
-      const isDel = cols >= 4 ? (reqVals[i][3] === true || String(reqVals[i][3]).toLowerCase() === 'true') : false;
-      const updMs = cols >= 5 && Number(reqVals[i][4]) > 0
-        ? Number(reqVals[i][4])
-        : (tsDate instanceof Date && !isNaN(tsDate.getTime()) ? tsDate.getTime() : 0);
-      if (!uid) continue;
-      if (isDel) {
-        if (since <= 0 || updMs > since) {
-          tombstones.push({ uid: uid, deleted: true, updatedAt: updMs });
-        }
-      } else if (rowNum > 0) {
-        rowToMeta[rowNum] = { uid: uid, updatedAt: updMs };
-      }
-    }
-  }
-
-  const out = [];
-  if (lastRow >= 1) {
-    const tz = ss.getSpreadsheetTimeZone() || 'UTC';
-    const values = sheet.getRange(1, 1, lastRow, 9).getValues();
-    for (let i = 0; i < values.length; i++) {
-      const r = values[i];
-      const rowNum = i + 1;
-      const rawAmount = Number(String(r[1]).replace(',', '.'));
-      const type = String(r[2] || '').trim();
-      if (!Number.isFinite(rawAmount) || rawAmount <= 0 || !['Доход','Расход','Перевод'].includes(type)) continue;
-      let dateStr = '';
-      if (r[0] instanceof Date && !isNaN(r[0].getTime())) {
-        dateStr = Utilities.formatDate(r[0], tz, 'yyyy-MM-dd');
-      } else if (/^\d{4}-\d{2}-\d{2}/.test(String(r[0] || ''))) {
-        dateStr = String(r[0]).slice(0, 10);
-      } else {
-        continue;
-      }
-      const meta = rowToMeta[rowNum];
-      const uid = (meta && meta.uid) || ('sheet-row-' + rowNum);
-      const updatedAt = (meta && meta.updatedAt) || 0;
-      if (since > 0 && updatedAt > 0 && updatedAt <= since) continue;
-      out.push({
-        uid: uid,
-        date: dateStr,
-        amount: rawAmount,
-        type: type,
-        category: clean_(r[3], 100),
-        comment: clean_(r[4], 500),
-        paymentMethod: clean_(r[5], 100),
-        person: clean_(r[6], 100),
-        sourceAccount: clean_(r[7], 100),
-        destinationAccount: clean_(r[8], 100),
-        updatedAt: updatedAt,
-        deleted: false
-      });
-    }
-  }
-  for (let i = 0; i < tombstones.length; i++) out.push(tombstones[i]);
-  return json_({ ok:true, serverTime:Date.now(), operations:out });
-}
-
-// =====================================================================
-//  КРАСИВЫЙ ОТЧЁТ: листы «📊 ГГГГ-ММ», «🧾 ГГГГ-ММ», «📅 ГГГГ» с таблицами и графиками
-// =====================================================================
-const C = {
-  teal: '#1B7F79', tealLight: '#E3F2EF', beige: '#F3EBDD', border: '#C9B98A',
-  green: '#E4EBDC', red: '#EFA69C', yellow: '#FDE9C5', paper: '#FBF9F5',
-  ink: '#1F2933', gray: '#6B7280', white: '#FFFFFF'
-};
-
-function exportReport_(data) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(30000);
-  try {
-    const ss = openSpreadsheet_();
-    const meta = data.meta || {};
-    const ym = clean_(meta.ym, 7);
-    const cur = clean_(meta.currency, 6).replace(/"/g, '') || '₽';
-    const fmt = '#,##0 "' + cur + '"';
-
-    const monthSheet = rebuildSheet_(ss, '📊 ' + ym);
-    buildMonthReport_(monthSheet, data, fmt);
-    const opsSheet = rebuildSheet_(ss, '🧾 ' + ym);
-    buildOperations_(opsSheet, data, fmt);
-    const year = data.year || {};
-    const yearSheet = rebuildSheet_(ss, '📅 ' + String(year.year || ym.slice(0, 4)));
-    buildYear_(yearSheet, data, fmt);
-
-    SpreadsheetApp.flush();
-    monthSheet.activate();
-    return json_({ ok: true, url: ss.getUrl() + '#gid=' + monthSheet.getSheetId(), message: 'report_ready' });
-  } catch (err) {
-    return json_({ ok: false, error: 'server_error', message: String(err && err.message || err) });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-function rebuildSheet_(ss, name) {
-  const old = ss.getSheetByName(name);
-  if (old) ss.deleteSheet(old);
-  const sheet = ss.insertSheet(name);
-  sheet.setHiddenGridlines(true);
-  return sheet;
-}
-
-function box_(range) {
-  range.setBorder(true, true, true, true, true, true, C.border, SpreadsheetApp.BorderStyle.SOLID);
-  return range;
-}
-
-function titleRow_(sheet, lastCol, text, sub) {
-  const t = sheet.getRange(1, 1, 1, lastCol).merge();
-  t.setValue(text).setFontSize(20).setFontWeight('bold').setFontColor(C.white)
-    .setBackground(C.teal).setVerticalAlignment('middle').setHorizontalAlignment('left');
-  sheet.setRowHeight(1, 50);
-  const s = sheet.getRange(2, 1, 1, lastCol).merge();
-  s.setValue(sub).setFontColor(C.gray).setFontStyle('italic').setBackground(C.paper);
-}
-
-function sectionHeader_(sheet, row, lastCol, text) {
-  const r = sheet.getRange(row, 1, 1, lastCol).merge();
-  r.setValue(text).setFontSize(13).setFontWeight('bold').setFontColor(C.teal)
-    .setBorder(false, false, true, false, false, false, C.teal, SpreadsheetApp.BorderStyle.SOLID_MEDIUM);
-  sheet.setRowHeight(row, 28);
-}
-
-function headerCells_(range) {
-  range.setBackground(C.teal).setFontColor(C.white).setFontWeight('bold')
-    .setHorizontalAlignment('center').setVerticalAlignment('middle');
-  return range;
-}
-
-function statusFor_(plan, fact) {
-  if (!(plan > 0)) return fact > 0 ? { t: '➕ Вне плана', bg: C.yellow, c: '#B26A00' } : { t: '—', bg: C.white, c: C.gray };
-  const ratio = fact / plan;
-  if (ratio > 1) return { t: '🔥 Перерасход', bg: C.red, c: '#7A1F17' };
-  if (ratio >= 0.85) return { t: '⚠️ Почти лимит', bg: C.yellow, c: '#B26A00' };
-  return { t: '✅ В плане', bg: C.green, c: '#1E5B2C' };
-}
-
-function buildMonthReport_(sh, data, fmt) {
-  const meta = data.meta || {};
-  const plan = data.plan || [];
-  const daily = data.daily || [];
-  const widths = [230, 115, 115, 115, 170, 135, 24];
-  widths.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
-
-  titleRow_(sh, 6, '💰 Семейный бюджет — ' + clean_(meta.title, 40),
-    'Подготовил(а): ' + (clean_(meta.name, 60) || '—') + '  ·  Сформировано: ' + clean_(meta.generated, 10));
-
-  // --- плитки показателей
-  const income = Number(meta.income) || 0, expense = Number(meta.expense) || 0;
-  const closing = Number(meta.closing) || 0, budget = Number(meta.budget) || 0;
-  const projected = Number(meta.projected) || 0;
-  const saved = income - expense;
-  const labels = [['Доходы', 'Расходы', 'Остаток на конец', 'Накоплено', 'Прогноз расходов', 'План на месяц']];
-  const values = [[income, expense, closing, saved, projected, budget]];
-  sh.getRange(4, 1, 1, 6).setValues(labels).setBackground(C.beige).setFontWeight('bold')
-    .setFontSize(10).setHorizontalAlignment('center');
-  const vr = sh.getRange(5, 1, 1, 6);
-  vr.setValues(values).setNumberFormat(fmt).setFontWeight('bold').setFontSize(14)
-    .setHorizontalAlignment('center').setVerticalAlignment('middle').setBackground(C.white);
-  sh.getRange(5, 1).setBackground(C.green);
-  sh.getRange(5, 2).setBackground(C.red);
-  sh.getRange(5, 5).setBackground(C.yellow);
-  sh.getRange(5, 4).setBackground(saved >= 0 ? C.green : C.red);
-  sh.setRowHeight(5, 44);
-  box_(sh.getRange(4, 1, 2, 6));
-
-  // --- таблица «план и факт»
-  sectionHeader_(sh, 7, 6, '🎯 План и факт по категориям');
-  const head = sh.getRange(8, 1, 1, 6);
-  head.setValues([['Категория', 'План', 'Факт', 'Осталось', 'Выполнение', 'Статус']]);
-  headerCells_(head);
-  sh.setRowHeight(8, 30);
-
-  const n = plan.length;
-  const firstRow = 9;
-  if (n > 0) {
-    const rows = [], bgs = [], statusCells = [];
-    for (let i = 0; i < n; i++) {
-      const p = plan[i] || {};
-      const pl = Number(p.plan) || 0, fa = Number(p.fact) || 0;
-      const r = firstRow + i;
-      rows.push([clean_(p.label, 80), pl, fa, '=B' + r + '-C' + r, '', '']);
-      const bg = i % 2 === 0 ? C.white : C.paper;
-      bgs.push([bg, bg, bg, bg, bg, bg]);
-      statusCells.push(statusFor_(pl, fa));
-    }
-    const body = sh.getRange(firstRow, 1, n, 6);
-    body.setValues(rows).setBackgrounds(bgs).setVerticalAlignment('middle');
-    sh.getRange(firstRow, 2, n, 3).setNumberFormat(fmt);
-    for (let i = 0; i < n; i++) {
-      const p = plan[i] || {};
-      const pl = Number(p.plan) || 0, fa = Number(p.fact) || 0;
-      const r = firstRow + i;
-      const ratio = pl > 0 ? Math.min(fa / pl, 1.5) : (fa > 0 ? 1 : 0);
-      const color = !(pl > 0) ? '#B26A00' : (fa > pl ? '#C62828' : (fa / pl >= 0.85 ? '#E0A100' : C.teal));
-      sh.getRange(r, 5).setFormula('=SPARKLINE(' + ratio + ',{"charttype","bar";"max",1.5;"color1","' + color + '"})');
-      const st = statusCells[i];
-      sh.getRange(r, 6).setValue(st.t).setBackground(st.bg).setFontColor(st.c).setFontWeight('bold').setHorizontalAlignment('center');
-      sh.setRowHeight(r, 26);
-    }
-    const last = firstRow + n - 1;
-    const totalRow = last + 1;
-    sh.getRange(totalRow, 1, 1, 6).setValues([[
-      'ИТОГО', '=SUM(B' + firstRow + ':B' + last + ')', '=SUM(C' + firstRow + ':C' + last + ')',
-      '=B' + totalRow + '-C' + totalRow, '', ''
-    ]]).setFontWeight('bold').setBackground(C.beige);
-    sh.getRange(totalRow, 2, 1, 3).setNumberFormat(fmt);
-    box_(sh.getRange(8, 1, n + 2, 6));
-  } else {
-    sh.getRange(firstRow, 1, 1, 6).merge().setValue('В этом месяце пока нет данных').setFontColor(C.gray);
-  }
-
-  // --- вклады и накопления
-  const deps = data.deposits || [];
-  const depCount = deps.length;
-  const depTop = firstRow + Math.max(n, 1) + 4;
-  let dayStart = depTop;
-  if (depCount > 0) {
-    sectionHeader_(sh, depTop - 1, 6, '🐷 Вклады и накопления');
-    const dhead = sh.getRange(depTop, 1, 1, 6);
-    dhead.setValues([['Название', 'Сумма', 'Ставка', 'Проценты в месяц', 'Пришло всего', 'Тип']]);
-    headerCells_(dhead);
-    const deprows = deps.map(function (x) {
-      return [clean_(x.label, 80), Number(x.balance) || 0, clean_(x.rate, 30),
-        Number(x.monthly) || 0, Number(x.received) || 0, clean_(x.kind, 30)];
-    });
-    sh.getRange(depTop + 1, 1, depCount, 6).setValues(deprows).setVerticalAlignment('middle');
-    sh.getRange(depTop + 1, 2, depCount, 1).setNumberFormat(fmt);
-    sh.getRange(depTop + 1, 4, depCount, 2).setNumberFormat(fmt);
-    sh.getRange(depTop + 1, 3, depCount, 1).setHorizontalAlignment('center');
-    sh.getRange(depTop + 1, 4, depCount, 2).setFontColor('#1E5B2C').setFontWeight('bold');
-    box_(sh.getRange(depTop, 1, depCount + 1, 6));
-    dayStart = depTop + depCount + 4;
-  }
-
-  // --- данные по дням
-  sectionHeader_(sh, dayStart - 1, 6, '📅 Расходы по дням');
-  const dh = sh.getRange(dayStart, 1, 1, 4);
-  dh.setValues([['День', 'Накопительно', 'План на месяц', 'Расход за день']]);
-  headerCells_(dh);
-  const elapsed = Math.min(Number(meta.elapsed) || 0, daily.length);
-  const drows = [];
-  let run = 0;
-  for (let d = 0; d < daily.length; d++) {
-    run += Number(daily[d]) || 0;
-    drows.push([d + 1, d < elapsed ? run : '', budget > 0 ? budget : '', Number(daily[d]) || 0]);
-  }
-  if (drows.length > 0) {
-    sh.getRange(dayStart + 1, 1, drows.length, 4).setValues(drows).setHorizontalAlignment('center');
-    sh.getRange(dayStart + 1, 2, drows.length, 3).setNumberFormat(fmt);
-    box_(sh.getRange(dayStart, 1, drows.length + 1, 4));
-  }
-
-  // --- графики справа
-  if (n > 0) {
-    const last2 = firstRow + n - 1;
-    const pie = sh.newChart().setChartType(Charts.ChartType.PIE)
-      .addRange(sh.getRange(8, 1, n + 1, 1)).addRange(sh.getRange(8, 3, n + 1, 1))
-      .setNumHeaders(1).setPosition(4, 8, 0, 0)
-      .setOption('title', 'Куда уходят деньги').setOption('pieHole', 0.45)
-      .setOption('width', 560).setOption('height', 320).build();
-    sh.insertChart(pie);
-    const cols = sh.newChart().setChartType(Charts.ChartType.COLUMN)
-      .addRange(sh.getRange(8, 1, n + 1, 3)).setNumHeaders(1).setPosition(22, 8, 0, 0)
-      .setOption('title', 'План и факт по категориям').setOption('colors', ['#9CC9C4', '#1B7F79'])
-      .setOption('width', 560).setOption('height', 320).build();
-    sh.insertChart(cols);
-  }
-  if (drows.length > 0) {
-    const line = sh.newChart().setChartType(Charts.ChartType.LINE)
-      .addRange(sh.getRange(dayStart, 1, drows.length + 1, 3)).setNumHeaders(1).setPosition(40, 8, 0, 0)
-      .setOption('title', 'Траты за месяц нарастающим итогом и план').setOption('colors', ['#1B7F79', '#C62828'])
-      .setOption('width', 560).setOption('height', 320).build();
-    sh.insertChart(line);
-    const dcol = sh.newChart().setChartType(Charts.ChartType.COLUMN)
-      .addRange(sh.getRange(dayStart, 1, drows.length + 1, 1)).addRange(sh.getRange(dayStart, 4, drows.length + 1, 1))
-      .setNumHeaders(1).setPosition(58, 8, 0, 0)
-      .setOption('title', 'Расходы по дням').setOption('colors', ['#E0A100']).setOption('legend', { position: 'none' })
-      .setOption('width', 560).setOption('height', 300).build();
-    sh.insertChart(dcol);
-  }
-  sh.setFrozenRows(2);
-}
-
-function buildOperations_(sh, data, fmt) {
-  const ops = data.operations || [];
-  sh.setColumnWidths(1, 1, 100);
-  sh.setColumnWidth(2, 90);
-  sh.setColumnWidth(3, 210);
-  sh.setColumnWidth(4, 260);
-  sh.setColumnWidth(5, 110);
-  sh.setColumnWidth(6, 150);
-  sh.setColumnWidth(7, 120);
-  const head = sh.getRange(1, 1, 1, 7);
-  head.setValues([['Дата', 'Тип', 'Категория', 'Комментарий', 'Кто', 'Счёт', 'Сумма']]);
-  headerCells_(head);
-  sh.setRowHeight(1, 30);
-  sh.setFrozenRows(1);
-  const n = ops.length;
-  if (n === 0) return;
-  const rows = [], bgs = [], fonts = [];
-  for (let i = 0; i < n; i++) {
-    const o = ops[i] || {};
-    const d = /^\d{4}-\d{2}-\d{2}$/.test(String(o.date)) ? new Date(String(o.date) + 'T12:00:00') : '';
-    rows.push([d, clean_(o.type, 20), clean_(o.category, 80), clean_(o.comment, 200),
-      clean_(o.person, 60), clean_(o.account, 80), Number(o.amount) || 0]);
-    const bg = i % 2 === 0 ? C.white : C.paper;
-    bgs.push([bg, bg, bg, bg, bg, bg, bg]);
-    const col = o.type === 'Доход' ? '#1E5B2C' : (o.type === 'Расход' ? '#C62828' : C.ink);
-    fonts.push([C.ink, C.ink, C.ink, C.ink, C.ink, C.ink, col]);
-  }
-  const body = sh.getRange(2, 1, n, 7);
-  body.setValues(rows).setBackgrounds(bgs).setFontColors(fonts).setVerticalAlignment('middle');
-  sh.getRange(2, 1, n, 1).setNumberFormat('dd.MM.yyyy').setHorizontalAlignment('center');
-  sh.getRange(2, 7, n, 1).setNumberFormat(fmt).setFontWeight('bold');
-  box_(sh.getRange(1, 1, n + 1, 7));
-  sh.getRange(1, 1, n + 1, 7).createFilter();
-}
-
-function buildYear_(sh, data, fmt) {
-  const meta = data.meta || {};
-  const year = data.year || {};
-  const months = year.months || [];
-  const top = year.top || [];
-  [130, 120, 120, 120, 150, 24].forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
-  titleRow_(sh, 5, '📅 Итоги года — ' + String(year.year || ''),
-    'Подготовил(а): ' + (clean_(meta.name, 60) || '—') + '  ·  Сформировано: ' + clean_(meta.generated, 10));
-
-  sectionHeader_(sh, 4, 5, '📈 По месяцам');
-  const head = sh.getRange(5, 1, 1, 5);
-  head.setValues([['Месяц', 'Доходы', 'Расходы', 'Разница', 'Накопления']]);
-  headerCells_(head);
-  const rows = [], bgs = [];
-  for (let i = 0; i < 12; i++) {
-    const m = months[i] || {};
-    const r = 6 + i;
-    rows.push([clean_(m.name, 10) || String(i + 1), Number(m.income) || 0, Number(m.expense) || 0,
-      '=B' + r + '-C' + r, '=SUM(D$6:D' + r + ')']);
-    const bg = i % 2 === 0 ? C.white : C.paper;
-    bgs.push([bg, bg, bg, bg, bg]);
-  }
-  sh.getRange(6, 1, 12, 5).setValues(rows).setBackgrounds(bgs);
-  sh.getRange(6, 2, 12, 4).setNumberFormat(fmt);
-  sh.getRange(18, 1, 1, 5).setValues([['ИТОГО', '=SUM(B6:B17)', '=SUM(C6:C17)', '=SUM(D6:D17)', '']])
-    .setFontWeight('bold').setBackground(C.beige);
-  sh.getRange(18, 2, 1, 3).setNumberFormat(fmt);
-  box_(sh.getRange(5, 1, 14, 5));
-
-  sectionHeader_(sh, 21, 5, '🏆 ТОП категорий расходов за год');
-  const th = sh.getRange(22, 1, 1, 2);
-  th.setValues([['Категория', 'Сумма']]);
-  headerCells_(th);
-  const t = top.length;
-  if (t > 0) {
-    const trows = top.map(function (x) { return [clean_(x.label, 80), Number(x.amount) || 0]; });
-    sh.getRange(23, 1, t, 2).setValues(trows);
-    sh.getRange(23, 2, t, 1).setNumberFormat(fmt);
-    box_(sh.getRange(22, 1, t + 1, 2));
-  }
-  sh.setColumnWidth(1, 230);
-
-  const bars = sh.newChart().setChartType(Charts.ChartType.COLUMN)
-    .addRange(sh.getRange(5, 1, 13, 3)).setNumHeaders(1).setPosition(4, 7, 0, 0)
-    .setOption('title', 'Доходы и расходы по месяцам').setOption('colors', ['#2E9E5B', '#C62828'])
-    .setOption('width', 600).setOption('height', 320).build();
-  sh.insertChart(bars);
-  const saving = sh.newChart().setChartType(Charts.ChartType.LINE)
-    .addRange(sh.getRange(5, 1, 13, 1)).addRange(sh.getRange(5, 5, 13, 1)).setNumHeaders(1).setPosition(22, 7, 0, 0)
-    .setOption('title', 'Накопления в течение года').setOption('colors', ['#1B7F79'])
-    .setOption('width', 600).setOption('height', 300).build();
-  sh.insertChart(saving);
-  if (t > 0) {
-    const topChart = sh.newChart().setChartType(Charts.ChartType.BAR)
-      .addRange(sh.getRange(22, 1, t + 1, 2)).setNumHeaders(1).setPosition(39, 7, 0, 0)
-      .setOption('title', 'ТОП категорий года').setOption('colors', ['#E0A100']).setOption('legend', { position: 'none' })
-      .setOption('width', 600).setOption('height', 380).build();
-    sh.insertChart(topChart);
-  }
-}
-
-// ─── Telegram-бот для быстрого ввода и сводки с iPhone ───────────────────────
-
-/**
- * Запустите эту функцию ОДИН РАЗ после развёртывания Веб-приложения (Развернуть → Новое развёртывание),
- * чтобы привязать Telegram-бота к вашей Google Таблице.
- */
-function setupTelegramWebhook() {
-  const webAppUrl = ScriptApp.getService().getUrl();
-  if (!webAppUrl || !TELEGRAM_BOT_TOKEN || TELEGRAM_BOT_TOKEN.indexOf('ВСТАВЬТЕ') === 0) {
-    throw new Error('Сначала вставьте TELEGRAM_BOT_TOKEN и сделайте Развернуть → Веб-приложение.');
-  }
-  const resp = UrlFetchApp.fetch(
-    'https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(webAppUrl)
-  );
-  Logger.log(resp.getContentText());
-}
-
-/** Форматирует строку операции и при необходимости оформляет шапку листа «Операции». */
-function formatOperationRow_(sh, row) {
-  try {
-    sh.getRange(row, 1).setNumberFormat('dd.MM.yyyy');
-    sh.getRange(row, 2).setNumberFormat('#,##0.00" ₽"');
-    if (sh.getFrozenRows() < 1 && sh.getLastRow() >= 1) {
-      sh.setFrozenRows(1);
-      sh.getRange(1, 1, 1, 9)
-        .setBackground('#1B7F79')
-        .setFontColor('#FFFFFF')
-        .setFontWeight('bold')
-        .setHorizontalAlignment('center');
-      const widths = [110, 120, 95, 175, 220, 120, 100, 130, 130];
-      for (let c = 0; c < widths.length; c++) sh.setColumnWidth(c + 1, widths[c]);
-    }
-  } catch (e) {}
-}
-
-function handleTelegramUpdate_(update) {
-  const updId = update.update_id ? String(update.update_id) : '';
-  if (updId) {
-    const cache = CacheService.getScriptCache();
-    if (cache.get('tg_' + updId)) return json_({ ok: true });
-    cache.put('tg_' + updId, '1', 21600);
-  }
-  const msg = update.message;
-  if (!msg || !msg.chat || !msg.text) return json_({ ok: true });
-  const chatId = String(msg.chat.id);
-  const text = String(msg.text).trim();
-  const isWife = HUSBAND_TG_ID ? (chatId !== String(HUSBAND_TG_ID)) : false;
-  const senderName = isWife ? 'Даша' : TELEGRAM_DEFAULT_PERSON;
-
-  if (text === '/start' || text === '/help') {
-    tgSend_(
-      chatId,
-      '👋 Привет! Я синхронизирую траты с Android-приложением через Google Таблицу.\n\n' +
-      'Пишите в свободной форме:\n' +
-      '• Капучино 350 или 350 кофе\n' +
-      '• Продукты 1500 рублей 50 копеек\n' +
-      '• +15000 премия',
-      true
-    );
-    return json_({ ok: true });
-  }
-
-  if (text === '📊 Сводка' || text.toLowerCase() === 'сводка') {
-    tgSend_(chatId, tgBuildSummary_(), true);
-    return json_({ ok: true });
-  }
-
-  const m = text.match(/([+-])?\s*(\d{1,3}(?:\s\d{3})+|\d+)(?:[.,](\d{1,2}))?/);
-  if (!m) {
-    tgSend_(chatId, 'Не понял сумму. Пример: Капучино 350 или +10000 премия.', true);
-    return json_({ ok: true });
-  }
-  const isIncome = m[1] === '+' || /доход|зарплат|преми|аванс/i.test(text);
-  const amount = Number(m[2].replace(/\s+/g, '') + (m[3] ? ('.' + m[3]) : ''));
-  const rest = text.replace(m[0], ' ').replace(/\b(руб(лей|ля|ль)?|р\.?|₽)\b/gi, '').replace(/\s+/g, ' ').trim();
-  if (!Number.isFinite(amount) || amount <= 0) {
-    tgSend_(chatId, 'Сумма должна быть больше 0.', true);
-    return json_({ ok: true });
-  }
-
-  const type = isIncome ? 'Доход' : 'Расход';
-  const category = isIncome ? (rest || 'Доход') : tgDetectCategory_(rest);
-  const comment = rest ? rest : 'Telegram';
-  const requestId = 'tg-' + chatId + '-' + (msg.message_id || Date.now());
-
-  const lock = LockService.getScriptLock();
-  lock.waitLock(15000);
-  try {
-    const ss = openSpreadsheet_();
-    const operations = ss.getSheetByName(OPERATIONS_SHEET);
-    if (!operations) {
-      tgSend_(chatId, '❌ В таблице не найден лист «Операции».');
-      return json_({ ok: true });
-    }
-    const requests = getRequestsSheet_(ss);
-    if (findRequest_(requests, requestId)) return json_({ ok: true });
-    const nowMs = Date.now();
-    const when = new Date(nowMs);
-    const nextRow = operations.getLastRow() + 1;
-    operations.getRange(nextRow, 1, 1, 9).setValues([[
-      when, amount, type, category, comment, TELEGRAM_DEFAULT_ACCOUNT, senderName, '', ''
-    ]]);
-    formatOperationRow_(operations, nextRow);
-    requests.appendRow([requestId, nextRow, when, false, nowMs]);
-  } finally {
-    lock.releaseLock();
-  }
-
-  const sign = isIncome ? '+' : '−';
-  tgSend_(chatId, '✅ Записано: ' + sign + amount.toLocaleString('ru-RU') + ' ₽ · ' + category, true);
-  return json_({ ok: true });
-}
-
-function tgDetectCategory_(text) {
-  const s = String(text || '').toLowerCase();
-  if (/продукт|еда|пятёр|пятер|магнит|вкусвилл|лента|ашан|перекр|самокат|лавк/.test(s)) return 'Продукты';
-  if (/озон|ozon|wb|wildberries|маркет|вайлдбер/.test(s)) return 'Маркетплейсы';
-  if (/сплит|рассроч|долям|подел/.test(s)) return 'Сплит и рассрочки';
-  if (/такси|бенз|метро|трансп|авто|азс|парков/.test(s)) return 'Транспорт';
-  if (/кафе|кофе|рестор|достав|бургер|пицц/.test(s)) return 'Кафе и рестораны';
-  if (/связ|интерн|мтс|билайн|мегафон|теле2/.test(s)) return 'Связь и интернет';
-  if (/аптек|врач|здоров|клиник/.test(s)) return 'Здоровье';
-  if (/коммун|жкх|свет|вод/.test(s)) return 'Коммунальные платежи';
-  if (/аренд|кварт|жил/.test(s)) return 'Аренда квартиры';
-  if (/кино|игр|развлеч|досуг/.test(s)) return 'Развлечения';
-  return 'Прочие расходы';
-}
-
-function tgBuildSummary_() {
-  const ss = openSpreadsheet_();
-  const sh = ss.getSheetByName(OPERATIONS_SHEET);
-  if (!sh || sh.getLastRow() < 2) return '📊 Операций пока нет.';
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = now.getMonth();
-  const vals = sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues();
-  let inc = 0, exp = 0;
-  for (let i = 0; i < vals.length; i++) {
-    const d = vals[i][0];
-    if (!(d instanceof Date) || d.getFullYear() !== y || d.getMonth() !== m) continue;
-    const a = Number(vals[i][1]) || 0;
-    const t = String(vals[i][2] || '');
-    if (t === 'Доход') inc += a;
-    else if (t === 'Расход') exp += a;
-  }
-  const bal = inc - exp;
-  return '📊 Сводка за текущий месяц:\n' +
-    '• Доходы: +' + inc.toLocaleString('ru-RU') + ' ₽\n' +
-    '• Расходы: −' + exp.toLocaleString('ru-RU') + ' ₽\n' +
-    '• Баланс месяца: ' + (bal >= 0 ? '+' : '−') + Math.abs(bal).toLocaleString('ru-RU') + ' ₽';
-}
-
-function tgSend_(chatId, text, withKeyboard) {
-  const payload = {
-    chat_id: chatId,
-    text: text
-  };
-  if (withKeyboard) {
-    payload.reply_markup = {
-      keyboard: [[{ text: '📊 Сводка' }]],
-      resize_keyboard: true
+    const id = String(vals[i][0] || '').trim();
+    if (!id) continue;
+    map[id] = {
+      reqRow: i + 2,
+      sheetRow: Number(vals[i][1]) || 0,
+      deleted: vals[i][3] === true || String(vals[i][3]).toLowerCase() === 'true'
     };
   }
-  UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/sendMessage', {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
-  });
+  return map;
+}
+
+function clean_(v, max) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, max); }
+
+function constantTimeEqual_(a, b) {
+  if (!b || a.length !== b.length) return false;
+  let r = 0;
+  for (let i = 0; i < a.length; i++) r |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return r === 0;
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
