@@ -31,7 +31,12 @@ const CURRENCY = '₽';
 const BIG_EXPENSE = 5000;
 const HUGE_EXPENSE = 15000;
 // Сообщать второму человеку о крупной трате от этой суммы (0 = выключено).
-const NOTIFY_PARTNER_FROM = 0;
+const NOTIFY_PARTNER_FROM = 3000;
+
+const BASIC_WEEKLY_PACK = [
+  'Молоко — 1 л', 'Хлеб — 1 шт', 'Яйца куриные — 1 уп', 'Сыр — 1 шт',
+  'Куриное филе — 1 кг', 'Бананы — 1 кг', 'Огурцы — 0.5 кг', 'Томаты — 0.5 кг'
+];
 
 const PEOPLE = {
   anton: { key: 'anton', sheetName: 'Антон', aliases: [], nick: 'Антон', wrote: 'записал', tg: '1042855366', vk: '' },
@@ -428,6 +433,7 @@ function handleVkUpdate_(data) {
       handleStranger_('VK', fromId, msg.text, function (t) { sendVk_(msg.peer_id, t); });
       return ContentService.createTextOutput('ok');
     }
+    try { PropertiesService.getScriptProperties().setProperty('LAST_VK_PEER_' + who.key, String(msg.peer_id)); } catch (e) {}
     let shopAct = '';
     try {
       const pl = msg.payload ? JSON.parse(msg.payload) : null;
@@ -463,8 +469,12 @@ function handleStranger_(channel, id, text, reply) {
 
 function notifyPerson_(p, text) {
   try {
-    if (p.tg && isConfigured_(TELEGRAM_BOT_TOKEN)) sendTg_(p.tg, text);
-    else if (p.vk && isConfigured_(VK_TOKEN)) sendVk_(p.vk, text);
+    if (p.tg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
+      sendTg_(p.tg, text);
+    } else if (isConfigured_(VK_TOKEN)) {
+      const vkPeer = p.vk || PropertiesService.getScriptProperties().getProperty('LAST_VK_PEER_' + p.key);
+      if (vkPeer) sendVk_(vkPeer, text);
+    }
   } catch (err) { console.error(err); }
 }
 
@@ -571,6 +581,10 @@ function respond_(who, rawText) {
 
   const parsed = parseQuick_(rawText);
   if (parsed) return saveAndReply_(ctx, parsed);
+
+  // #5: Если после «Всё купил» Антон прислал просто сумму чека (например, 3450)
+  const receiptSum = checkReceiptReply_(ctx, rawText);
+  if (receiptSum) return receiptSum;
 
   const talk = smallTalk_(ctx, cmd);
   if (talk) return { text: talk };
@@ -779,9 +793,76 @@ function shoppingSend_(ctx) {
   if (!list.length) return 'Список пуст — сначала выберите продукты кнопками или напишите «купить ...».';
   const targetTg = PEOPLE.anton && PEOPLE.anton.tg;
   if (!targetTg) return 'Не указан Telegram ID Антона в настройках PEOPLE.anton.tg.';
-  const msg = formatGroupedList_(list, '🛒 Список покупок (от ' + ctx.who.nick + '):', true);
-  sendTg_(targetTg, msg);
-  return '📨 Готово! Оформленный список по отделам (' + list.length + ' поз.) отправлен Антону в Telegram.';
+  saveBoughtIndices_([]);
+  PropertiesService.getScriptProperties().setProperty('SHOPPING_SENDER_KEY', ctx.who.key);
+  const out = buildAntonChecklistOut_(list, [], ctx.who.nick);
+  sendTg_(targetTg, out.text, { tgInline: out.tgInline });
+  return '📨 Готово! Интерактивный чек-лист по отделам (' + list.length + ' поз.) отправлен Антону в Telegram.';
+}
+
+function getBoughtIndices_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_BOUGHT');
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+
+function saveBoughtIndices_(arr) {
+  PropertiesService.getScriptProperties().setProperty('SHOPPING_BOUGHT', JSON.stringify(arr));
+}
+
+function buildAntonChecklistOut_(list, bought, fromNick) {
+  const header = '🛒 Список покупок' + (fromNick ? ' (от ' + fromNick + ')' : '') + ' — отмечай купленное:';
+  const lines = [header];
+  const groups = {};
+  const order = [];
+  for (let i = 0; i < list.length; i++) {
+    const cat = detectItemCategory_(list[i]);
+    if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+    groups[cat].push({ idx: i, text: list[i], done: bought.indexOf(i) >= 0 });
+  }
+  for (let g = 0; g < order.length; g++) {
+    lines.push('');
+    lines.push(order[g] + ':');
+    const arr = groups[order[g]];
+    for (let j = 0; j < arr.length; j++) {
+      lines.push((arr[j].done ? '✅ ' : '☐ ') + arr[j].text);
+    }
+  }
+  const tgRows = [];
+  for (let i = 0; i < list.length; i += 2) {
+    const row = [];
+    for (let j = i; j < Math.min(list.length, i + 2); j++) {
+      const done = bought.indexOf(j) >= 0;
+      row.push(tgBtn_((done ? '✅ ' : '☐ ') + list[j], 'buy:' + j));
+    }
+    tgRows.push(row);
+  }
+  tgRows.push([tgBtn_('✅ Всё купил (' + bought.length + '/' + list.length + ')', 'done')]);
+  return { text: lines.join('\n'), tgInline: tgRows };
+}
+
+function checkReceiptReply_(ctx, rawText) {
+  const m = String(rawText || '').trim().match(/^(\d+(?:[.,]\d{1,2})?)\s*(?:₽|р|руб\.?)?$/i);
+  if (!m) return null;
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty('AWAIT_RECEIPT_' + ctx.who.key);
+  if (!raw) return null;
+  try {
+    const info = JSON.parse(raw);
+    if (!info || Date.now() - (info.ts || 0) > 30 * 60000) {
+      props.deleteProperty('AWAIT_RECEIPT_' + ctx.who.key);
+      return null;
+    }
+    const amount = Number(m[1].replace(',', '.'));
+    if (!Number.isFinite(amount) || amount <= 0) return null;
+    props.deleteProperty('AWAIT_RECEIPT_' + ctx.who.key);
+    return saveAndReply_(ctx, {
+      type: 'Расход', amount: amount, category: 'Продукты',
+      comment: info.comment || 'Покупки по списку', account: DEFAULT_ACCOUNT, dayOffset: 0
+    });
+  } catch (e) { return null; }
 }
 
 // ── Интерактивные кнопки выбора продуктов (VK inline + Telegram inline) ──
@@ -810,10 +891,10 @@ function shopMenuOut_(page) {
     tgRows.push(tRow);
   }
   const navLabel = p === 0 ? 'Ещё отделы ➡️' : '⬅️ Первые отделы';
-  vkRows.push([vkBtn_(navLabel, 'secondary', 'menu:' + (1 - p)), vkBtn_('📋 Список (' + list.length + ')', 'secondary', 'show')]);
-  tgRows.push([tgBtn_(navLabel, 'menu:' + (1 - p)), tgBtn_('📋 Список (' + list.length + ')', 'show')]);
-  vkRows.push([vkBtn_('📨 Отправить Антону', 'positive', 'send'), vkBtn_('🧹 Очистить', 'negative', 'clear')]);
-  tgRows.push([tgBtn_('📨 Отправить Антону', 'send'), tgBtn_('🧹 Очистить', 'clear')]);
+  vkRows.push([vkBtn_(navLabel, 'secondary', 'menu:' + (1 - p)), vkBtn_('⭐ Базовый набор', 'primary', 'basic')]);
+  tgRows.push([tgBtn_(navLabel, 'menu:' + (1 - p)), tgBtn_('⭐ Базовый набор', 'basic')]);
+  vkRows.push([vkBtn_('📋 Список (' + list.length + ')', 'secondary', 'show'), vkBtn_('📨 Антону', 'positive', 'send')]);
+  tgRows.push([tgBtn_('📋 Список (' + list.length + ')', 'show'), tgBtn_('📨 Антону', 'send')]);
   const text = '🛒 Выберите отдел (сейчас в списке: ' + list.length + ' поз.)\nИли допишите своё текстом: «купить салфетки, кофе»';
   return { text: text, vkInline: vkRows, tgInline: tgRows };
 }
@@ -944,12 +1025,57 @@ function handleShopAction_(who, act) {
     }
     return shopMenuOut_(0);
   }
+  if (act === 'basic') {
+    const list = getShoppingList_();
+    for (let i = 0; i < BASIC_WEEKLY_PACK.length; i++) {
+      const base = BASIC_WEEKLY_PACK[i].split(' — ')[0];
+      if (findItemInList_(list, base) < 0) list.push(BASIC_WEEKLY_PACK[i]);
+    }
+    saveShoppingList_(list);
+    const out = shopMenuOut_(0);
+    out.text = '⭐ Добавлен базовый набор на неделю!\n' + out.text;
+    out.toast = 'Базовый набор добавлен';
+    return out;
+  }
+  if (act.indexOf('buy:') === 0) {
+    const idx = Number(act.split(':')[1]);
+    const list = getShoppingList_();
+    const bought = getBoughtIndices_();
+    const pos = bought.indexOf(idx);
+    if (pos >= 0) bought.splice(pos, 1); else bought.push(idx);
+    saveBoughtIndices_(bought);
+    const out = buildAntonChecklistOut_(list, bought, '');
+    out.toast = (pos >= 0 ? 'Снято: ' : 'Куплено: ') + (list[idx] || '');
+    return out;
+  }
+  if (act === 'done') {
+    const list = getShoppingList_();
+    const props = PropertiesService.getScriptProperties();
+    const senderKey = props.getProperty('SHOPPING_SENDER_KEY') || 'dasha';
+    const summary = list.slice(0, 6).map(function (x) { return x.split(' — ')[0]; }).join(', ');
+    props.setProperty('AWAIT_RECEIPT_' + who.key, JSON.stringify({ ts: Date.now(), comment: summary || 'Покупки по списку' }));
+    saveShoppingList_([]);
+    saveBoughtIndices_([]);
+    if (PEOPLE[senderKey] && senderKey !== who.key) {
+      notifyPerson_(PEOPLE[senderKey], '🛍 ' + who.nick + ' всё купил! (' + list.length + ' поз.)');
+    }
+    return {
+      text: '✅ Отлично, список закрыт (' + list.length + ' поз.)!\n💳 Напиши сумму чека (например: 3450), и я сразу запишу трату в «Продукты».',
+      toast: 'Всё куплено!'
+    };
+  }
   if (act === 'show') {
     const list = getShoppingList_();
     return {
       text: formatGroupedList_(list, '🛒 Текущий список покупок:', false),
-      vkInline: [[vkBtn_('➕ Выбрать ещё', 'primary', 'menu:0'), vkBtn_('📨 Отправить Антону', 'positive', 'send')]],
-      tgInline: [[tgBtn_('➕ Выбрать ещё', 'menu:0'), tgBtn_('📨 Отправить Антону', 'send')]]
+      vkInline: [
+        [vkBtn_('➕ Выбрать ещё', 'primary', 'menu:0'), vkBtn_('📨 Отправить Антону', 'positive', 'send')],
+        [vkBtn_('🧹 Очистить список', 'negative', 'clear')]
+      ],
+      tgInline: [
+        [tgBtn_('➕ Выбрать ещё', 'menu:0'), tgBtn_('📨 Отправить Антону', 'send')],
+        [tgBtn_('🧹 Очистить список', 'clear')]
+      ]
     };
   }
   if (act === 'clear') {
