@@ -525,6 +525,12 @@ function respond_(who, rawText) {
   if (/^(week|неделя|за неделю)$/.test(cmd)) return { text: weekText_(ctx) };
   if (/^(month|месяц|сводка|итоги|за месяц)$/.test(cmd)) return { text: monthText_(ctx) };
   if (/^(undo|отмена|отменить|удалить|удали|откат)$/.test(cmd)) return { text: undoLast_(ctx) };
+  if (/^(список|продукты|список продуктов|покупки)$/.test(cmd)) return { text: shoppingShow_(ctx, false) };
+  if (/^(обновить список|собери список|составь список)$/.test(cmd)) return { text: shoppingShow_(ctx, true) };
+  if (/^(очистить список|сбросить список)$/.test(cmd)) return { text: shoppingClear_() };
+  if (/^(отправить список|отправить антону|отправь список|отправь антону)$/.test(cmd)) return { text: shoppingSend_(ctx) };
+  if (/^(купить|дописать|\+список)\s+/i.test(rawText.trim())) return { text: shoppingAdd_(ctx, rawText) };
+  if (/^(убрать|-список)\s+/i.test(rawText.trim())) return { text: shoppingRemove_(ctx, rawText) };
 
   const parsed = parseQuick_(rawText);
   if (parsed) return saveAndReply_(ctx, parsed);
@@ -537,6 +543,119 @@ function respond_(who, rawText) {
 function normalizeCommand_(text) {
   return String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/@\w+/g, ' ')
     .replace(/[^a-zа-я0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// ═════════════════════════ 6.1 СПИСОК ПРОДУКТОВ ═════════════════════════
+function getShoppingList_() {
+  try {
+    const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_LIST');
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+
+function saveShoppingList_(list) {
+  PropertiesService.getScriptProperties().setProperty('SHOPPING_LIST', JSON.stringify(list));
+}
+
+function suggestRegularProducts_(ss) {
+  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+  const counts = {};
+  if (sheet && sheet.getLastRow() > 1) {
+    const sinceMs = Date.now() - 90 * 86400000;
+    const vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 5).getValues();
+    for (let i = 0; i < vals.length; i++) {
+      const dt = vals[i][0] instanceof Date ? vals[i][0].getTime() : Date.parse(String(vals[i][0] || ''));
+      if (dt && dt < sinceMs) continue;
+      const cat = String(vals[i][3] || '').toLowerCase();
+      if (cat.indexOf('продукт') < 0 && cat.indexOf('супермаркет') < 0 && cat.indexOf('еда') < 0) continue;
+      const comment = String(vals[i][4] || '').trim();
+      if (!comment) continue;
+      comment.split(/[,;\n]+/).forEach(function (part) {
+        const clean = part.replace(/^[-•☐✓\s]+/, '').trim();
+        if (clean.length < 2 || clean.length > 40 || /^\d+$/.test(clean)) return;
+        const k = clean.toLowerCase();
+        if (!counts[k]) counts[k] = { label: clean.charAt(0).toUpperCase() + clean.slice(1), n: 0 };
+        counts[k].n++;
+      });
+    }
+  }
+  const top = Object.keys(counts).map(function (k) { return counts[k]; })
+    .sort(function (a, b) { return b.n - a.n; })
+    .slice(0, 8)
+    .map(function (x) { return x.label; });
+  return top.length ? top : ['Молоко', 'Хлеб', 'Яйца', 'Сыр', 'Курица', 'Овощи'];
+}
+
+function formatShoppingList_(list, header) {
+  if (!list.length) return '🛒 Список покупок пуст.\nНапишите «список» чтобы собрать обычный набор или «купить молоко, хлеб».';
+  const lines = [header || '🛒 Список покупок:'];
+  for (let i = 0; i < list.length; i++) lines.push((i + 1) + '. ☐ ' + list[i]);
+  lines.push('');
+  lines.push('➕ Дописать: «купить яблоки, салфетки»');
+  lines.push('➖ Убрать: «убрать 2» (или название)');
+  lines.push('📨 Отправить: «отправить антону»');
+  return lines.join('\n');
+}
+
+function shoppingShow_(ctx, rebuild) {
+  let list = rebuild ? [] : getShoppingList_();
+  if (!list.length) {
+    list = suggestRegularProducts_(ctx.ss);
+    saveShoppingList_(list);
+    return formatShoppingList_(list, '🛒 Собрал список из ваших обычных покупок:');
+  }
+  return formatShoppingList_(list, '🛒 Текущий список покупок:');
+}
+
+function shoppingAdd_(ctx, rawText) {
+  const body = rawText.trim().replace(/^(купить|дописать|\+список)\s+/i, '');
+  const parts = body.split(/[,;\n]+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  if (!parts.length) return 'Напишите, что добавить, например: «купить яблоки, кофе»';
+  const list = getShoppingList_();
+  const lower = list.map(function (x) { return x.toLowerCase(); });
+  for (let i = 0; i < parts.length; i++) {
+    const item = parts[i].charAt(0).toUpperCase() + parts[i].slice(1);
+    if (lower.indexOf(item.toLowerCase()) < 0) {
+      list.push(item);
+      lower.push(item.toLowerCase());
+    }
+  }
+  saveShoppingList_(list);
+  return formatShoppingList_(list, '✅ Добавил в список:');
+}
+
+function shoppingRemove_(ctx, rawText) {
+  const arg = rawText.trim().replace(/^(убрать|-список)\s+/i, '').trim();
+  const list = getShoppingList_();
+  if (!list.length) return 'Список и так пуст.';
+  const idx = Number(arg);
+  if (Number.isInteger(idx) && idx >= 1 && idx <= list.length) {
+    list.splice(idx - 1, 1);
+  } else {
+    const q = arg.toLowerCase();
+    for (let i = list.length - 1; i >= 0; i--) {
+      if (list[i].toLowerCase().indexOf(q) >= 0) list.splice(i, 1);
+    }
+  }
+  saveShoppingList_(list);
+  return formatShoppingList_(list, '🗑 Обновил список:');
+}
+
+function shoppingClear_() {
+  saveShoppingList_([]);
+  return '🧹 Список покупок очищен.';
+}
+
+function shoppingSend_(ctx) {
+  const list = getShoppingList_();
+  if (!list.length) return 'Список пуст — сначала напишите «список» или «купить ...».';
+  const targetTg = PEOPLE.anton && PEOPLE.anton.tg;
+  if (!targetTg) return 'Не указан Telegram ID Антона в настройках PEOPLE.anton.tg.';
+  const lines = ['🛒 Список покупок (от ' + ctx.who.nick + '):', ''];
+  for (let i = 0; i < list.length; i++) lines.push('☐ ' + list[i]);
+  sendTg_(targetTg, lines.join('\n'));
+  return '📨 Готово! Оформленный список (' + list.length + ' поз.) отправлен Антону в Telegram.';
 }
 
 function saveAndReply_(ctx, p) {
