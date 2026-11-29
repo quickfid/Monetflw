@@ -655,12 +655,18 @@ function findCatalogCategory_(cmd) {
 }
 
 function detectItemCategory_(itemName) {
-  const low = String(itemName || '').toLowerCase();
+  const base = String(itemName || '').split(' — ')[0].trim().toLowerCase();
+  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+    const c = PRODUCT_CATALOG[i];
+    for (let j = 0; j < c.items.length; j++) {
+      if (c.items[j].toLowerCase() === base) return c.icon + ' ' + c.name;
+    }
+  }
   for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
     const c = PRODUCT_CATALOG[i];
     for (let j = 0; j < c.items.length; j++) {
       const ci = c.items[j].toLowerCase();
-      if (ci === low || ci.indexOf(low) >= 0 || low.indexOf(ci) >= 0) return c.icon + ' ' + c.name;
+      if (ci.indexOf(base) >= 0 || base.indexOf(ci) >= 0) return c.icon + ' ' + c.name;
     }
   }
   return '📝 Дополнительно';
@@ -933,13 +939,8 @@ function handleShopAction_(who, act) {
         out.toast = 'Убрано: ' + item;
         return out;
       }
-      // Для овощей/фруктов (отдел 4) и бакалеи/круп/макарон (отдел 5) предлагаем выбрать количество
-      if (catNum === 4 || catNum === 5) return shopQtyOut_(catNum, idx, page);
-      list.push(item);
-      saveShoppingList_(list);
-      const out = shopCategoryOut_(catNum, page);
-      out.toast = 'Добавлено: ' + item;
-      return out;
+      // Для всех позиций каталога предлагаем выбрать количество (или «Без уточнения»)
+      return shopQtyOut_(catNum, idx, page);
     }
     return shopMenuOut_(0);
   }
