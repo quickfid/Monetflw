@@ -63,6 +63,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     val currency = settings.currency.ifBlank { "₽" }
     var income by rememberSaveable { mutableStateOf("") }
     var allowance by rememberSaveable { mutableStateOf("") }
+    var totalBudgetText by rememberSaveable { mutableStateOf("") }
 
     val todayDate = remember { LocalDate.now() }
     val isMonthEnd = todayDate.dayOfMonth >= 28
@@ -91,8 +92,14 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     val incomeCents = Fmt.parseCents(income) ?: 0L
     val allowanceCents = Fmt.parseCents(allowance) ?: 0L
     val totalIncomeCents = incomeCents + allowanceCents
-    val totalPlan = coreGoals.sumOf { Fmt.parseCents(values[it].orEmpty()) ?: 0L }
-    val free = totalIncomeCents - totalPlan
+    val manualBudgetCents = Fmt.parseCents(totalBudgetText) ?: 0L
+    val categoriesSum = coreGoals.sumOf { Fmt.parseCents(values[it].orEmpty()) ?: 0L }
+    val effectiveBudget = if (manualBudgetCents > 0L) manualBudgetCents else categoriesSum
+    val free = totalIncomeCents - effectiveBudget
+    val targetYm = if (forNextMonth) YearMonth.now().plusMonths(1) else YearMonth.now()
+    val daysInTarget = targetYm.lengthOfMonth().coerceAtLeast(1)
+    val previewDaily = effectiveBudget / daysInTarget
+    val previewWeekly = previewDaily * 7L
 
     fun addDelta(current: String, deltaRub: Long): String {
         val curRub = (Fmt.parseCents(current) ?: 0L) / 100L
@@ -253,7 +260,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "Заполните основные статьи расходов или выберите готовый шаблон:",
+                            "Укажите общую сумму, которую готовы потратить за месяц — приложение само посчитает лимит на день и неделю.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -284,31 +291,55 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                             }
                         }
 
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = false, onClick = { applyPreset("eco") }, label = { Text("🌱 Эконом", fontSize = 15.sp) })
-                            FilterChip(selected = false, onClick = { applyPreset("balanced") }, label = { Text("⚖️ Баланс", fontSize = 15.sp) })
-                            FilterChip(selected = false, onClick = { applyPreset("comfort") }, label = { Text("✨ Комфорт", fontSize = 15.sp) })
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = Sheet.glass(),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                MoneyField(totalBudgetText, { totalBudgetText = it }, "Общий план трат на месяц ($currency)")
+                                QuickChips(listOf(20_000L, 50_000L, 80_000L, 100_000L)) { d ->
+                                    totalBudgetText = addDelta(totalBudgetText, d)
+                                }
+                            }
                         }
 
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = Sheet.tone(if (free >= 0) Tone.INCOME else Tone.EXPENSE),
-                            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "План трат: ${Fmt.money(totalPlan, currency, false)}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (totalIncomeCents > 0L) {
+                        if (effectiveBudget > 0L) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Sheet.tone(if (free >= 0) Tone.INCOME else Tone.EXPENSE),
+                                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                            ) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     Text(
-                                        if (free >= 0) "Остаётся свободно: ${Fmt.money(free, currency, false)}"
-                                        else "Превышение на: ${Fmt.money(-free, currency, false)}",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (free >= 0) AppColors.income() else AppColors.expense()
+                                        "Можно тратить: ${Fmt.money(effectiveBudget, currency, false)}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold
                                     )
+                                    Text(
+                                        "В день: ~${Fmt.money(previewDaily, currency, false)} · В неделю: ~${Fmt.money(previewWeekly, currency, false)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (totalIncomeCents > 0L) {
+                                        Text(
+                                            if (free >= 0) "В накопления: ${Fmt.money(free, currency, false)}"
+                                            else "План выше дохода на: ${Fmt.money(-free, currency, false)}",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (free >= 0) AppColors.income() else AppColors.expense()
+                                        )
+                                    }
+                                    if (categoriesSum > 0L) {
+                                        val freeForLife = effectiveBudget - categoriesSum
+                                        Text(
+                                            "На обязательные: ${Fmt.money(categoriesSum, currency, false)} · Свободно: ${Fmt.money(freeForLife, currency, false)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -320,6 +351,12 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                 style = MaterialTheme.typography.bodyLarge
                             )
                         }
+
+                        Text(
+                            "Обязательные платежи (необязательно — можно заполнить позже):",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
                         Surface(
                             shape = RoundedCornerShape(22.dp),
@@ -372,7 +409,8 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     billsAlreadyPaid = false,
                                     savingsPercent = 10,
                                     initialDeposits = deposits.toList(),
-                                    forNextMonth = forNextMonth
+                                    forNextMonth = forNextMonth,
+                                    monthlyBudgetCents = effectiveBudget
                                 )
                             )
                             if (allowanceCents > 0L) {
