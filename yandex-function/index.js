@@ -1,21 +1,16 @@
-// Адаптер для Yandex Cloud Functions (Node.js 22)
-// В редакторе Yandex Cloud Functions:
-// 1. Создайте файлы: index.js, worker.js, shop-ui.js (скопируйте worker.js и shop-ui.js из папки cloudflare-worker/)
-//    ИЛИ используйте точку входа: index.handler
-// 2. В переменных окружения добавьте: VK_TOKEN = <ваш ключ доступа сообщества VK>
-// 3. Во вкладке «Обзор» включите переключатель «Публичная функция»
-// 4. Ссылку для вызова (https://functions.yandexcloud.net/...) вставьте в VK Callback API -> Адрес.
+// Адаптер для Yandex Cloud Functions (Node.js 22, CommonJS entry: index.handler)
+let workerPromise = null;
 
-import worker from './worker.js';
+module.exports.handler = async function (event, context) {
+  if (!workerPromise) workerPromise = import('./worker.mjs');
+  const { default: worker } = await workerPromise;
 
-export async function handler(event, context) {
   const method = (event.httpMethod || 'GET').toUpperCase();
   const q = event.queryStringParameters || {};
   const host = (event.headers && (event.headers.Host || event.headers.host)) || 'functions.yandexcloud.net';
   const funcId = (context && context.functionName) || '';
   const basePath = funcId ? `/${funcId}` : '';
 
-  // В Yandex Cloud Functions один URL — используем ?page=shop и ?api=shop
   let path = '/';
   if (q.page === 'shop') path = '/shop';
   else if (q.api === 'shop') path = '/api/shop';
@@ -53,4 +48,4 @@ export async function handler(event, context) {
     headers,
     body: text
   };
-}
+};

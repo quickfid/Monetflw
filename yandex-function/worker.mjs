@@ -1,4 +1,4 @@
-import { renderShopHtml } from './shop-ui.js';
+import { renderShopHtml } from './shop-ui.mjs';
 
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzVYPJTTEU3JSgtWtaNbEZlUexxo0NL183--537a5objGmKqFZv9fLvOI-Hq7WgNqHQ/exec';
 const VK_CONFIRMATION = 'd8f81618';
