@@ -400,10 +400,12 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = compound, onCheckedChange = { compound = it })
-                Text("Проценты прибавляются к сумме", Modifier.weight(1f), fontSize = 13.sp)
-            }
+            ChipPicker(
+                "Проценты",
+                if (compound) "Остаются на вкладе" else "Вывод на карту",
+                listOf("Остаются на вкладе", "Вывод на карту"),
+                { compound = (it == "Остаются на вкладе") }
+            )
             Text("Примерно в месяц: +" + Fmt.money(preview, cur), fontSize = 13.sp, color = incomeColor)
             if (!isNew) Text("Если сумма на самом деле другая, просто впишите верную.", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
