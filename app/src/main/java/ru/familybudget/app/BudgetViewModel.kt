@@ -218,6 +218,51 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Сохраняет фикс-зарплату, пособие, ожидаемую премию и параметры калькулятора премии. */
+    fun saveSalaryAndBonus(
+        monthlyIncomeCents: Long,
+        fixedAllowanceCents: Long,
+        expectedBonusCents: Long,
+        bonusBaseCents: Long,
+        bonusPercent: Float,
+        bonusDeductNdfl: Boolean
+    ) {
+        val s = settings.value
+        store.save(
+            s.copy(
+                monthlyIncome = monthlyIncomeCents.coerceAtLeast(0L),
+                fixedAllowance = fixedAllowanceCents.coerceAtLeast(0L),
+                expectedBonus = expectedBonusCents.coerceAtLeast(0L),
+                bonusBase = bonusBaseCents.coerceAtLeast(0L),
+                bonusPercent = bonusPercent.coerceAtLeast(0f),
+                bonusDeductNdfl = bonusDeductNdfl
+            )
+        )
+        message = "Сохранено"
+    }
+
+    /** Фиксирует ожидаемую премию в основной доход (удобно 15-го числа) и обнуляет ожидаемую. */
+    fun confirmExpectedBonus(customCents: Long? = null) {
+        val s = settings.value
+        val amount = (customCents ?: s.expectedBonus).coerceAtLeast(0L)
+        if (amount <= 0L) return
+        val accName = accounts.value.firstOrNull()?.name ?: "Основной"
+        val person = s.persons.firstOrNull() ?: "Я"
+        saveOperation(
+            Operation(
+                date = java.time.LocalDate.now().toString(),
+                type = OpType.INCOME,
+                amountCents = amount,
+                category = "Премия",
+                account = accName,
+                person = person,
+                comment = "Премия (зафиксирована)"
+            )
+        )
+        store.save(s.copy(expectedBonus = 0L))
+        message = "Премия зафиксирована в доход!"
+    }
+
     // ---------- обязательные платежи: идемпотентная галочка внутри транзакции
     fun toggleMandatory(m: Mandatory, ym: YearMonth, paid: Boolean) {
         viewModelScope.launch {
