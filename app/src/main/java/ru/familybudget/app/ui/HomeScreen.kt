@@ -687,7 +687,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
                 }
-                AlertDialog(
+                androidx.compose.material3.AlertDialog(
                     onDismissRequest = { showAdjustDialog = false },
                     title = { Text("Скорректировать счета") },
                     text = {
