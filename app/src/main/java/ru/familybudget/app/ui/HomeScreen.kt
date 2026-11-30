@@ -563,6 +563,72 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
+        // 3. Практичные быстрые кнопки-капсулы в стиле Liquid Glass
+        item {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    modifier = Modifier.weight(1f).height(48.dp).bouncyClickable { showQuickExpense = true },
+                    shape = RoundedCornerShape(50),
+                    color = Sheet.tone(Tone.EXPENSE),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
+                ) {
+                    Row(
+                        Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(22.dp),
+                            shape = CircleShape,
+                            color = expenseColor.copy(alpha = 0.26f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("−", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = expenseColor)
+                            }
+                        }
+                        Text(
+                            "Расход",
+                            maxLines = 1,
+                            softWrap = false,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+                Surface(
+                    modifier = Modifier.weight(1f).height(48.dp).bouncyClickable { vm.startNew(OpType.INCOME) },
+                    shape = RoundedCornerShape(50),
+                    color = Sheet.tone(Tone.INCOME),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
+                ) {
+                    Row(
+                        Modifier.fillMaxSize(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(22.dp),
+                            shape = CircleShape,
+                            color = incomeColor.copy(alpha = 0.26f)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("+", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = incomeColor)
+                            }
+                        }
+                        Text(
+                            "Доход",
+                            maxLines = 1,
+                            softWrap = false,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
         // 2б. Таймлайн месяца (Вариант В: ближайшие сплиты, обязательные платежи и начисления процентов)
         if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
             item {
@@ -658,6 +724,112 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        // 5. Статус бюджета и прогресс плана
+        item {
+            val tone = when (f.verdict) {
+                Verdict.GOOD -> Tone.INCOME
+                Verdict.WARN -> Tone.WARN
+                Verdict.BAD -> Tone.EXPENSE
+                Verdict.NONE -> Tone.NEUTRAL
+            }
+            val title = when {
+                f.isPast -> "Итоги месяца"
+                !f.isCurrent -> "План по тратам"
+                f.verdict == Verdict.GOOD -> "Бюджет в порядке"
+                f.verdict == Verdict.WARN -> "Близко к лимиту"
+                f.verdict == Verdict.BAD -> "Риск перерасхода"
+                else -> "Прогноз месяца"
+            }
+            Banner(title, tone) {
+                if (md.budget > 0) {
+                    val fraction = (md.summary.expense.toFloat() / md.budget).coerceIn(0f, 1f)
+                    val animatedFraction by animateFloatAsState(
+                        targetValue = fraction,
+                        animationSpec = tween(450),
+                        label = "budgetProgress"
+                    )
+                    val pct = ((md.summary.expense * 100) / md.budget).toInt().coerceAtLeast(0)
+                    val leftPct = (100 - pct).coerceIn(0, 100)
+                    val over = md.summary.expense > md.budget
+                    val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = 8.dp.toPx(),
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                )
+                                drawArc(
+                                    color = Color.White.copy(alpha = 0.35f),
+                                    startAngle = 0f,
+                                    sweepAngle = 360f,
+                                    useCenter = false,
+                                    style = stroke
+                                )
+                                drawArc(
+                                    color = ringColor,
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * animatedFraction,
+                                    useCenter = false,
+                                    style = stroke
+                                )
+                            }
+                            Text(
+                                "${leftPct}%",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (over) expenseColor else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                if (over) "Перерасход плана" else "Осталось $leftPct% от плана",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                "${money(md.summary.expense, false)} из ${money(md.budget, false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    KeyValueRow(
+                        if (over) "Превышение плана ($pct%)" else "Осталось по плану ($pct%)",
+                        Fmt.money(kotlin.math.abs(md.budget - md.summary.expense), cur, false),
+                        if (over) expenseColor else incomeColor
+                    )
+                }
+                if (f.isPast) {
+                    KeyValueRow("Потрачено за месяц", Fmt.money(f.spent, cur, false))
+                } else {
+                    KeyValueRow(
+                        "Прогноз расходов",
+                        Fmt.money(f.projectedExpense, cur, false) + if (md.budget > 0) " из ${Fmt.money(md.budget, cur, false)}" else ""
+                    )
+                    if (f.isCurrent) {
+                        KeyValueRow("Ожидаемый остаток", Fmt.money(f.projectedBalance, cur, false))
+                        if (!f.reliable) {
+                            HelpText("В начале месяца прогноз ориентировочный — через пару дней он станет точнее.")
+                        }
+                    }
+                }
+                if (prevExpense > 0L && md.summary.expense > 0L) {
+                    val diffPct = (((md.summary.expense - prevExpense) * 100L) / prevExpense).toInt()
+                    val cmpText = when {
+                        diffPct < 0 -> "На ${-diffPct}% меньше, чем в прошлом месяце 👍"
+                        diffPct > 0 -> "На $diffPct% больше, чем в прошлом месяце"
+                        else -> "На уровне прошлого месяца"
+                    }
+                    KeyValueRow("Сравнение", cmpText, if (diffPct <= 0) incomeColor else expenseColor)
                 }
             }
         }
@@ -790,72 +962,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Text("💰 Накопительные счета", style = MaterialTheme.typography.bodyMedium)
                             Text(money(savingsAccTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         }
-                    }
-                }
-            }
-        }
-
-        // 3. Практичные быстрые кнопки-капсулы в стиле Liquid Glass
-        item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    modifier = Modifier.weight(1f).height(48.dp).bouncyClickable { showQuickExpense = true },
-                    shape = RoundedCornerShape(50),
-                    color = Sheet.tone(Tone.EXPENSE),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
-                ) {
-                    Row(
-                        Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(22.dp),
-                            shape = CircleShape,
-                            color = expenseColor.copy(alpha = 0.26f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("−", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = expenseColor)
-                            }
-                        }
-                        Text(
-                            "Расход",
-                            maxLines = 1,
-                            softWrap = false,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-                Surface(
-                    modifier = Modifier.weight(1f).height(48.dp).bouncyClickable { vm.startNew(OpType.INCOME) },
-                    shape = RoundedCornerShape(50),
-                    color = Sheet.tone(Tone.INCOME),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
-                ) {
-                    Row(
-                        Modifier.fillMaxSize(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(22.dp),
-                            shape = CircleShape,
-                            color = incomeColor.copy(alpha = 0.26f)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text("+", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = incomeColor)
-                            }
-                        }
-                        Text(
-                            "Доход",
-                            maxLines = 1,
-                            softWrap = false,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
                     }
                 }
             }
@@ -1144,112 +1250,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     StatCard("↓ Доходы", Fmt.money(md.summary.income, cur, false), Modifier.weight(1f), Tone.INCOME)
                     StatCard("↑ Расходы", Fmt.money(md.summary.expense, cur, false), Modifier.weight(1f), Tone.EXPENSE)
                     StatCard("⚖️ Остаток", Fmt.money(md.summary.closing, cur, false), Modifier.weight(1f))
-                }
-            }
-        }
-
-        // 5. Статус бюджета и прогресс плана
-        item {
-            val tone = when (f.verdict) {
-                Verdict.GOOD -> Tone.INCOME
-                Verdict.WARN -> Tone.WARN
-                Verdict.BAD -> Tone.EXPENSE
-                Verdict.NONE -> Tone.NEUTRAL
-            }
-            val title = when {
-                f.isPast -> "Итоги месяца"
-                !f.isCurrent -> "План по тратам"
-                f.verdict == Verdict.GOOD -> "Бюджет в порядке"
-                f.verdict == Verdict.WARN -> "Близко к лимиту"
-                f.verdict == Verdict.BAD -> "Риск перерасхода"
-                else -> "Прогноз месяца"
-            }
-            Banner(title, tone) {
-                if (md.budget > 0) {
-                    val fraction = (md.summary.expense.toFloat() / md.budget).coerceIn(0f, 1f)
-                    val animatedFraction by animateFloatAsState(
-                        targetValue = fraction,
-                        animationSpec = tween(450),
-                        label = "budgetProgress"
-                    )
-                    val pct = ((md.summary.expense * 100) / md.budget).toInt().coerceAtLeast(0)
-                    val leftPct = (100 - pct).coerceIn(0, 100)
-                    val over = md.summary.expense > md.budget
-                    val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                                    width = 8.dp.toPx(),
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                )
-                                drawArc(
-                                    color = Color.White.copy(alpha = 0.35f),
-                                    startAngle = 0f,
-                                    sweepAngle = 360f,
-                                    useCenter = false,
-                                    style = stroke
-                                )
-                                drawArc(
-                                    color = ringColor,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * animatedFraction,
-                                    useCenter = false,
-                                    style = stroke
-                                )
-                            }
-                            Text(
-                                "${leftPct}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (over) expenseColor else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                if (over) "Перерасход плана" else "Осталось $leftPct% от плана",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                "${money(md.summary.expense, false)} из ${money(md.budget, false)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    KeyValueRow(
-                        if (over) "Превышение плана ($pct%)" else "Осталось по плану ($pct%)",
-                        Fmt.money(kotlin.math.abs(md.budget - md.summary.expense), cur, false),
-                        if (over) expenseColor else incomeColor
-                    )
-                }
-                if (f.isPast) {
-                    KeyValueRow("Потрачено за месяц", Fmt.money(f.spent, cur, false))
-                } else {
-                    KeyValueRow(
-                        "Прогноз расходов",
-                        Fmt.money(f.projectedExpense, cur, false) + if (md.budget > 0) " из ${Fmt.money(md.budget, cur, false)}" else ""
-                    )
-                    if (f.isCurrent) {
-                        KeyValueRow("Ожидаемый остаток", Fmt.money(f.projectedBalance, cur, false))
-                        if (!f.reliable) {
-                            HelpText("В начале месяца прогноз ориентировочный — через пару дней он станет точнее.")
-                        }
-                    }
-                }
-                if (prevExpense > 0L && md.summary.expense > 0L) {
-                    val diffPct = (((md.summary.expense - prevExpense) * 100L) / prevExpense).toInt()
-                    val cmpText = when {
-                        diffPct < 0 -> "На ${-diffPct}% меньше, чем в прошлом месяце 👍"
-                        diffPct > 0 -> "На $diffPct% больше, чем в прошлом месяце"
-                        else -> "На уровне прошлого месяца"
-                    }
-                    KeyValueRow("Сравнение", cmpText, if (diffPct <= 0) incomeColor else expenseColor)
                 }
             }
         }
