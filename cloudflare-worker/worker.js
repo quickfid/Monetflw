@@ -244,43 +244,39 @@ function packButtons(items, maxRows) {
 }
 
 function menuOut(page) {
-  const p = page ? 1 : 0;
-  const slice = PRODUCT_CATALOG.slice(p * 6, p * 6 + 6);
-  const rows = [];
-  for (let i = 0; i < slice.length; i += 2) {
-    const a = slice[i], b = slice[i + 1];
-    const r = [vkBtn(shortDeptName(a), 'primary', `cat:${a.num}:0`)];
-    if (b) r.push(vkBtn(shortDeptName(b), 'primary', `cat:${b.num}:0`));
-    rows.push(r);
-  }
+  // По 1 широкой кнопке отдела в ряд (4 отдела на страницу, 3 страницы) — весь текст влезает целиком!
+  const per = 4, maxP = Math.ceil(PRODUCT_CATALOG.length / per) - 1;
+  const p = Math.min(Math.max(0, Number(page) || 0), maxP);
+  const slice = PRODUCT_CATALOG.slice(p * per, (p + 1) * per);
+  const rows = slice.map(c => [vkBtn(`${c.icon} ${c.name}`, 'primary', `cat:${c.num}:0`)]);
+  const nextP = p < maxP ? p + 1 : 0;
+  const navLabel = p < maxP ? `Ещё отделы (${p + 2}/${maxP + 1}) ➡️` : '⬅️ В начало';
   rows.push([
-    vkBtn(p === 0 ? 'Ещё отделы ➡️' : '⬅️ Первые 6', 'secondary', `menu:${1 - p}`),
+    vkBtn(navLabel, 'secondary', `menu:${nextP}`),
     SHOP_LIST.length > 0 ? vkBtn('📨 Антону', 'positive', 'send') : vkBtn('⭐ Базовый', 'primary', 'basic')
   ]);
   rows.push([vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'), vkBtn('🗑 Сброс', 'negative', 'clear')]);
-  return { text: `🛒 Выберите отдел (в списке: ${SHOP_LIST.length} поз.)\nИли допишите текстом: «купить кофе, салфетки»`, vkInline: rows };
+  return { text: `🛒 Выберите отдел (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length} поз.\nИли допишите текстом: «купить кофе, салфетки»`, vkInline: rows };
 }
 
 function catOut(catNum, page) {
   const c = PRODUCT_CATALOG[catNum - 1];
   if (!c) return menuOut(0);
-  const allBtns = c.items.map((it, j) => {
-    const on = findInList(it.n) >= 0;
-    return vkBtn(`${on ? '✅ ' : '☐ '}${it.n}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:PAGE`);
-  });
-  const allRows = packButtons(allBtns);
-  const perPageRows = 3; // макс. 6 кнопок товаров + 2 навигации + 2 нижних = ≤10 кнопок и ≤5 рядов (строго в лимите VK!)
-  const maxP = Math.max(0, Math.ceil(allRows.length / perPageRows) - 1);
+  // По 1 широкой кнопке товара в ряд (4 товара на страницу + 2 служебных ряда = 6 рядов) — ничего не обрезается!
+  const per = 4, maxP = Math.max(0, Math.ceil(c.items.length / per) - 1);
   const p = Math.min(Math.max(0, page || 0), maxP);
-  const rows = allRows.slice(p * perPageRows, (p + 1) * perPageRows).map(r =>
-    r.map(b => ({ ...b, action: { ...b.action, payload: b.action.payload.replace(':PAGE', `:${p}`) } }))
-  );
-  const nav = [vkBtn('⬅️ Отделы', 'secondary', `menu:${catNum > 6 ? 1 : 0}`)];
-  if (p < maxP) nav.push(vkBtn('Ещё ➡️', 'primary', `cat:${catNum}:${p + 1}`));
+  const rows = c.items.slice(p * per, (p + 1) * per).map((it, idx) => {
+    const j = p * per + idx;
+    const on = findInList(it.n) >= 0;
+    return [vkBtn(`${on ? '✅ ' : '☐ '}${it.n}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:${p}`)];
+  });
+  const menuPage = Math.floor((catNum - 1) / 4);
+  const nav = [vkBtn('⬅️ Отделы', 'secondary', `menu:${menuPage}`)];
+  if (p < maxP) nav.push(vkBtn(`Ещё (${p + 2}/${maxP + 1}) ➡️`, 'primary', `cat:${catNum}:${p + 1}`));
   else if (p > 0) nav.push(vkBtn('⬅️ Назад', 'primary', `cat:${catNum}:${p - 1}`));
   rows.push(nav);
   rows.push([vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'), vkBtn('📨 Антону', 'positive', 'send')]);
-  return { text: `${c.icon} ${c.name} (в списке: ${SHOP_LIST.length}):`, vkInline: rows };
+  return { text: `${c.icon} ${c.name} (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length}:`, vkInline: rows };
 }
 
 function qtyOut(catNum, idx, page) {
