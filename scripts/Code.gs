@@ -1812,3 +1812,73 @@ function constantTimeEqual_(a, b) {
 function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// ═════════════════════════ 13. POLLING-ТРИГГЕРЫ (VK И TELEGRAM) ═════════════════════════
+function pollVkUpdates() {
+  if (!isConfigured_(VK_TOKEN)) return;
+  const props = PropertiesService.getScriptProperties();
+  let groupId = props.getProperty('VK_GROUP_ID');
+  if (!groupId) {
+    const gResp = UrlFetchApp.fetch('https://api.vk.com/method/groups.getById?access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199', { muteHttpExceptions: true });
+    const gj = JSON.parse(gResp.getContentText() || '{}');
+    const g = (gj.response && gj.response.groups && gj.response.groups[0]) || (gj.response && gj.response[0]);
+    if (!g || !g.id) throw new Error('VK groups.getById failed: ' + gResp.getContentText());
+    groupId = String(g.id);
+    props.setProperty('VK_GROUP_ID', groupId);
+  }
+  const lpResp = UrlFetchApp.fetch(
+    'https://api.vk.com/method/groups.getLongPollServer?group_id=' + encodeURIComponent(groupId) +
+    '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
+    { muteHttpExceptions: true }
+  );
+  const lpj = JSON.parse(lpResp.getContentText() || '{}');
+  if (!lpj.response || !lpj.response.server) throw new Error('VK getLongPollServer failed: ' + lpResp.getContentText());
+  const server = lpj.response.server;
+  const key = lpj.response.key;
+  let ts = props.getProperty('VK_LP_TS') || String(lpj.response.ts);
+  const deadline = Date.now() + 48000;
+  while (Date.now() < deadline) {
+    const wait = Math.min(25, Math.max(1, Math.floor((deadline - Date.now()) / 1000)));
+    const resp = UrlFetchApp.fetch(server + '?act=a_check&key=' + encodeURIComponent(key) + '&ts=' + encodeURIComponent(ts) + '&wait=' + wait, { muteHttpExceptions: true });
+    const data = JSON.parse(resp.getContentText() || '{}');
+    if (data.failed) {
+      if (data.failed === 1 && data.ts) { ts = String(data.ts); props.setProperty('VK_LP_TS', ts); continue; }
+      props.deleteProperty('VK_LP_TS');
+      break;
+    }
+    if (data.ts) { ts = String(data.ts); props.setProperty('VK_LP_TS', ts); }
+    const updates = Array.isArray(data.updates) ? data.updates : [];
+    for (let i = 0; i < updates.length; i++) {
+      if (updates[i] && updates[i].type === 'message_new') handleVkUpdate_(updates[i]);
+    }
+  }
+}
+
+function pollTelegramUpdates() {
+  if (!isConfigured_(TELEGRAM_BOT_TOKEN)) return;
+  const props = PropertiesService.getScriptProperties();
+  let offset = Number(props.getProperty('TG_POLL_OFFSET')) || 0;
+  const deadline = Date.now() + 48000;
+  while (Date.now() < deadline) {
+    const timeout = Math.min(25, Math.max(1, Math.floor((deadline - Date.now()) / 1000)));
+    const url = 'https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/getUpdates?timeout=' + timeout +
+      '&allowed_updates=' + encodeURIComponent('["message","callback_query"]') +
+      (offset ? '&offset=' + offset : '');
+    const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+    const data = JSON.parse(resp.getContentText() || '{}');
+    if (!data.ok) {
+      // Если был установлен webhook, getUpdates вернёт 409 — снимаем webhook и выходим
+      if (data.error_code === 409) UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/deleteWebhook', { muteHttpExceptions: true });
+      break;
+    }
+    const updates = Array.isArray(data.result) ? data.result : [];
+    for (let i = 0; i < updates.length; i++) {
+      const u = updates[i];
+      if (u && u.update_id >= offset) {
+        offset = u.update_id + 1;
+        props.setProperty('TG_POLL_OFFSET', String(offset));
+      }
+      handleTelegramUpdate_(u);
+    }
+  }
+}
