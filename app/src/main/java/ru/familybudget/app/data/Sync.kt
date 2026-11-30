@@ -89,11 +89,8 @@ object SheetsSync {
             } catch (e: Exception) {
                 return@withContext PushOutcome(false, "Удалено $deletedSent из ${toDelete.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
             }
-            if (res.ok) {
-                dao.deleteOperation(op)
-                deletedSent++
-            } else if (res.unknownAction) {
-                // Старый скрипт без deleteOperation — локально чистим, чтобы не блокировать очередь
+            if (res.ok || res.unknownAction || res.error.contains("invalid_request_id", ignoreCase = true)) {
+                // Успешно удалено в облаке, либо старый скрипт, либо некорректный локальный uid — чистим локально, чтобы не блокировать синхронизацию
                 dao.deleteOperation(op)
                 deletedSent++
             } else {
