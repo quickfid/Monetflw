@@ -651,14 +651,15 @@ export default {
           const target = LAST_PEER.anton || ANTON_VK_ID || sender || LAST_PEER.any || 0;
           await saveState(env);
           if (target) {
-            ctx.waitUntil((async () => {
-              try {
-                await sendOrEditVk(env.VK_TOKEN, target, checklistOut(0), false);
-                if (sender && target !== sender) {
-                  await sendOrEditVk(env.VK_TOKEN, sender, { text: `📨 Список (${SHOP_LIST.length} поз.) отправлен Антону!` }, false);
-                }
-              } catch (e) {}
-            })());
+            try {
+              const r = await sendOrEditVk(env.VK_TOKEN, target, checklistOut(0), false);
+              console.log('VK SEND RESULT:', JSON.stringify(r));
+              if (sender && target !== sender) {
+                await sendOrEditVk(env.VK_TOKEN, sender, { text: `📨 Список (${SHOP_LIST.length} поз.) отправлен Антону!` }, false);
+              }
+            } catch (e) {
+              console.error('VK SEND ERROR:', String(e));
+            }
           }
           return new Response(JSON.stringify({ ok: true, sent: true, target }), { headers: { 'Content-Type': 'application/json' } });
         }
