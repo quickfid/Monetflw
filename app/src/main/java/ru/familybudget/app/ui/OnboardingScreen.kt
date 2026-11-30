@@ -1,463 +1,539 @@
 package ru.familybudget.app.ui
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.OnboardingData
 import ru.familybudget.app.OnboardingDeposit
+import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.logic.Fmt
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.roundToLong
 
-private const val LAST_STEP = 2
+private val ONBOARD_CATS = listOf(
+    "Аренда квартиры",
+    "Коммунальные платежи",
+    "Связь и интернет",
+    "Продукты",
+    "Транспорт",
+    "Кредит"
+)
 
-/** Простая и крупная стартовая настройка в 3 шага: доход → вклады → план на месяц. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun OnboardingScreen(vm: BudgetViewModel) {
-    val settings by vm.settings.collectAsState()
-    var step by rememberSaveable { mutableIntStateOf(0) }
-    var name by rememberSaveable { mutableStateOf("") }
-    val currency = settings.currency.ifBlank { "₽" }
-    var income by rememberSaveable { mutableStateOf("") }
-    var allowance by rememberSaveable { mutableStateOf("") }
-    var totalBudgetText by rememberSaveable { mutableStateOf("") }
+fun OnboardingScreen(
+    initialCurrency: String,
+    initialName: String,
+    initialPartner: String,
+    onFinish: (OnboardingData) -> Unit,
+    onSkip: () -> Unit
+) {
+    val cur = initialCurrency.ifBlank { "₽" }
+    val today = remember { LocalDate.now() }
+    val isEndOfMonth = today.dayOfMonth >= 28
 
-    val todayDate = remember { LocalDate.now() }
-    val isMonthEnd = todayDate.dayOfMonth >= 28
-    var forNextMonth by rememberSaveable { mutableStateOf(isMonthEnd) }
-    var repeatPlanNextMonth by rememberSaveable { mutableStateOf(true) }
+    var step by remember { mutableIntStateOf(0) }
 
-    // Шаг 2: Вклады и накопительные счета
+    // Шаг 1: Доход месяца
+    var salary by remember { mutableStateOf("") }
+    var allowance by remember { mutableStateOf("") }
+    var forNextMonth by remember { mutableStateOf(isEndOfMonth) }
+
+    // Шаг 2: Обязательные категории + сплиты и рассрочки
+    val selectedCats = remember { mutableStateMapOf<String, Boolean>() }
+    val catAmounts = remember { mutableStateMapOf<String, String>() }
+    val splits = remember { mutableStateListOf<Mandatory>() }
+    var splitName by remember { mutableStateOf("") }
+    var splitAmount by remember { mutableStateOf("") }
+    var splitDay by remember { mutableStateOf("10") }
+
+    // Шаг 3: Вклады и накопительные счета
     val deposits = remember { mutableStateListOf<OnboardingDeposit>() }
-    var depName by rememberSaveable { mutableStateOf("") }
-    var depAmount by rememberSaveable { mutableStateOf("") }
-    var depRate by rememberSaveable { mutableStateOf("18") }
+    var depIsSavings by remember { mutableStateOf(false) }
+    var depName by remember { mutableStateOf("") }
+    var depAmount by remember { mutableStateOf("") }
+    var depRate by remember { mutableStateOf("18") }
+    var depWithdraw by remember { mutableStateOf(false) } // true = снимаю в доход, false = капитализация
 
-    // Шаг 3: 6 основных обязательных категорий (без дублей и лишнего шума)
-    val coreGoals = remember {
-        listOf(
-            "Аренда квартиры",
-            "Коммунальные платежи",
-            "Продукты",
-            "Транспорт",
-            "Связь и интернет",
-            "Ребёнок"
-        )
-    }
-    val values = remember { mutableStateMapOf<String, String>() }
+    val baseIncomeCents = (Fmt.parseCents(salary) ?: 0L) + (Fmt.parseCents(allowance) ?: 0L)
+    val withdrawnInterestCents = deposits
+        .filter { !it.compound }
+        .sumOf { (it.principalCents * (it.ratePercent / 100.0) / 12.0).roundToLong() }
+    val totalIncomeCents = baseIncomeCents + withdrawnInterestCents
 
-    val incomeCents = Fmt.parseCents(income) ?: 0L
-    val allowanceCents = Fmt.parseCents(allowance) ?: 0L
-    val totalIncomeCents = incomeCents + allowanceCents
-    val manualBudgetCents = Fmt.parseCents(totalBudgetText) ?: 0L
-    val categoriesSum = coreGoals.sumOf { Fmt.parseCents(values[it].orEmpty()) ?: 0L }
-    val effectiveBudget = if (manualBudgetCents > 0L) manualBudgetCents else categoriesSum
-    val free = totalIncomeCents - effectiveBudget
+    val planMap: Map<String, Long> = ONBOARD_CATS
+        .filter { selectedCats[it] == true }
+        .associateWith { Fmt.parseCents(catAmounts[it].orEmpty()) ?: 0L }
+        .filterValues { it > 0L }
+    val mandatoryCatsTotal = planMap.values.sum()
+    val splitsTotal = splits.sumOf { it.amountCents }
+    val totalCommittedCents = mandatoryCatsTotal + splitsTotal
+    val freeToSpendCents = (totalIncomeCents - totalCommittedCents).coerceAtLeast(0L)
+
     val targetYm = if (forNextMonth) YearMonth.now().plusMonths(1) else YearMonth.now()
     val daysInTarget = targetYm.lengthOfMonth().coerceAtLeast(1)
-    val previewDaily = effectiveBudget / daysInTarget
-    val previewWeekly = previewDaily * 7L
+    val perDayCents = freeToSpendCents / daysInTarget
 
-    fun addDelta(current: String, deltaRub: Long): String {
-        val curRub = (Fmt.parseCents(current) ?: 0L) / 100L
-        return (curRub + deltaRub).coerceAtLeast(0L).toString()
-    }
+    val stepTitles = listOf(
+        "Сколько придёт в этом месяце",
+        "Обязательные расходы и сплиты",
+        "Вклады и накопительные счета",
+        "Готовый план месяца"
+    )
 
-    fun applyPreset(mode: String) {
-        val baseRub = (totalIncomeCents / 100L).takeIf { it > 0L } ?: 100_000L
-        val mult = when (mode) {
-            "eco" -> 0.75
-            "comfort" -> 0.95
-            else -> 0.85
-        }
-        val avail = (baseRub * mult).toLong()
-        fun roundK(v: Double): String = (((v / 1000.0).toLong()).coerceAtLeast(1L) * 1000L).toString()
-        values["Аренда квартиры"] = roundK(avail * 0.30)
-        values["Коммунальные платежи"] = roundK(avail * 0.08)
-        values["Продукты"] = roundK(avail * 0.30)
-        values["Транспорт"] = roundK(avail * 0.10)
-        values["Связь и интернет"] = roundK(avail * 0.04)
-        values["Ребёнок"] = roundK(avail * 0.18)
-    }
-
-    BackHandler(enabled = step > 0) { step -= 1 }
-
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .safeDrawingPadding()
-            .imePadding()
-    ) {
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // Прогресс-бар
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Шаг ${step + 1} из ${LAST_STEP + 1}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                LinearProgressIndicator(
-                    progress = { (step + 1f) / (LAST_STEP + 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp)
-                )
-            }
-
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                when (step) {
-                    0 -> {
-                        Text(
-                            "💼 Зарплата и доход",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Укажите постоянную зарплату без премий — от неё будем считать план на месяц. Всё можно изменить позже в разделе «Ещё».",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                                TextField2(name, { name = it }, "Ваше имя")
-                                MoneyField(income, { income = it }, "Официальная зарплата без премий ($currency)")
-                                QuickChips(listOf(50_000L, 100_000L, 150_000L, 200_000L)) { d -> income = addDelta(income, d) }
-                                MoneyField(allowance, { allowance = it }, "Пособие в месяц, если есть ($currency)")
-                            }
-                        }
-                    }
-
-                    1 -> {
-                        Text(
-                            "🏦 Вклады и накопительные",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Добавьте накопительные счета или вклады. Если пока нет — просто нажмите «Дальше».",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                TextField2(depName, { depName = it }, "Название (например, Накопительный)")
-                                MoneyField(depAmount, { depAmount = it }, "Сумма ($currency)")
-                                QuickChips(listOf(10_000L, 50_000L, 100_000L, 250_000L)) { d -> depAmount = addDelta(depAmount, d) }
-                                MoneyField(depRate, { depRate = it }, "Ставка % годовых (например, 18)")
-                                OutlinedButton(
-                                    onClick = {
-                                        val cents = Fmt.parseCents(depAmount) ?: 0L
-                                        val rate = depRate.replace(',', '.').toDoubleOrNull() ?: 0.0
-                                        if (cents > 0L) {
-                                            deposits.add(
-                                                OnboardingDeposit(
-                                                    name = depName.trim().ifBlank { "Счёт ${deposits.size + 1}" },
-                                                    principalCents = cents,
-                                                    ratePercent = rate
-                                                )
-                                            )
-                                            depName = ""
-                                            depAmount = ""
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth().height(48.dp)
-                                ) {
-                                    Text("+ Добавить счёт", style = MaterialTheme.typography.titleSmall)
-                                }
-                                if (deposits.isNotEmpty()) {
-                                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                                    deposits.forEachIndexed { idx, d ->
-                                        Row(
-                                            Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(Modifier.weight(1f)) {
-                                                Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                                                Text(
-                                                    "${Fmt.money(d.principalCents, currency, false)} · ${d.ratePercent}%",
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            TextButton(onClick = { deposits.removeAt(idx) }) { Text("Убрать") }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    else -> {
-                        Text(
-                            "🎯 План на месяц",
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            "Укажите общую сумму, которую готовы потратить за месяц — приложение само посчитает лимит на день и неделю.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        if (isMonthEnd) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                                border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))
-                            ) {
-                                Row(
-                                    Modifier.fillMaxWidth().padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Checkbox(checked = forNextMonth, onCheckedChange = { forNextMonth = it })
-                                    Column {
-                                        Text(
-                                            "📅 Конец месяца (${todayDate.dayOfMonth}-е число)",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            "Настроить сразу на ${Fmt.monthTitle(YearMonth.now().plusMonths(1))}",
-                                            style = MaterialTheme.typography.bodyMedium
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.4.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                MoneyField(totalBudgetText, { totalBudgetText = it }, "Общий план трат на месяц ($currency)")
-                                QuickChips(listOf(20_000L, 50_000L, 80_000L, 100_000L)) { d ->
-                                    totalBudgetText = addDelta(totalBudgetText, d)
-                                }
-                            }
-                        }
-
-                        if (effectiveBudget > 0L) {
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = Sheet.tone(if (free >= 0) Tone.INCOME else Tone.EXPENSE),
-                                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-                            ) {
-                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(
-                                        "Можно тратить: ${Fmt.money(effectiveBudget, currency, false)}",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        "В день: ~${Fmt.money(previewDaily, currency, false)} · В неделю: ~${Fmt.money(previewWeekly, currency, false)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    if (totalIncomeCents > 0L) {
-                                        Text(
-                                            if (free >= 0) "В накопления: ${Fmt.money(free, currency, false)}"
-                                            else "План выше дохода на: ${Fmt.money(-free, currency, false)}",
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (free >= 0) AppColors.income() else AppColors.expense()
-                                        )
-                                    }
-                                    if (categoriesSum > 0L) {
-                                        val freeForLife = effectiveBudget - categoriesSum
-                                        Text(
-                                            "На обязательные: ${Fmt.money(categoriesSum, currency, false)} · Свободно: ${Fmt.money(freeForLife, currency, false)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = repeatPlanNextMonth, onCheckedChange = { repeatPlanNextMonth = it })
-                            Text(
-                                "Переносить план на следующий месяц",
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                        }
-
-                        Text(
-                            "Обязательные платежи (необязательно — можно заполнить позже):",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                coreGoals.forEach { cat ->
-                                    val curVal = values[cat].orEmpty()
-                                    MoneyField(curVal, { values[cat] = it }, cat)
-                                    QuickChips(listOf(5_000L, 10_000L, 20_000L)) { d ->
-                                        values[cat] = addDelta(values[cat].orEmpty(), d)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (step > 0) {
-                    OutlinedButton(
-                        onClick = { step -= 1 },
-                        modifier = Modifier.weight(1f).height(52.dp)
-                    ) {
-                        Text("Назад", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-                Button(
-                    onClick = {
-                        if (step < LAST_STEP) {
-                            step += 1
-                        } else {
-                            val plan = coreGoals.mapNotNull { n ->
-                                val c = Fmt.parseCents(values[n].orEmpty()) ?: 0L
-                                if (c > 0L) n to c else null
-                            }.toMap()
-                            vm.completeOnboarding(
-                                OnboardingData(
-                                    name = name,
-                                    partner = "",
-                                    currency = currency,
-                                    cardCents = 0L,
-                                    cashCents = 0L,
-                                    incomeCents = incomeCents,
-                                    recordIncome = false,
-                                    plan = plan,
-                                    billsAlreadyPaid = false,
-                                    savingsPercent = 10,
-                                    initialDeposits = deposits.toList(),
-                                    forNextMonth = forNextMonth,
-                                    monthlyBudgetCents = effectiveBudget
-                                )
-                            )
-                            if (allowanceCents > 0L) {
-                                vm.saveSalaryAndBonus(
-                                    monthlyIncomeCents = incomeCents,
-                                    fixedAllowanceCents = allowanceCents,
-                                    expectedBonusCents = settings.expectedBonus,
-                                    bonusBaseCents = settings.bonusBase,
-                                    bonusPercent = settings.bonusPercent,
-                                    bonusDeductNdfl = settings.bonusDeductNdfl
-                                )
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f).height(52.dp)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        if (step < LAST_STEP) "Дальше →" else "Готово! 🚀",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
+                    if (step > 0) {
+                        OutlinedButton(
+                            onClick = { step-- },
+                            modifier = Modifier.weight(1f).height(52.dp),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Назад", style = MaterialTheme.typography.titleMedium)
+                        }
+                    } else {
+                        TextButton(
+                            onClick = onSkip,
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text("Пропустить", style = MaterialTheme.typography.titleMedium)
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            if (step < 3) {
+                                step++
+                            } else {
+                                onFinish(
+                                    OnboardingData(
+                                        name = initialName.ifBlank { "Я" },
+                                        partner = initialPartner,
+                                        currency = cur,
+                                        cardCents = 0L,
+                                        cashCents = 0L,
+                                        incomeCents = totalIncomeCents,
+                                        recordIncome = false,
+                                        plan = planMap,
+                                        billsAlreadyPaid = false,
+                                        savingsPercent = 0,
+                                        initialDeposits = deposits.toList(),
+                                        forNextMonth = forNextMonth,
+                                        monthlyBudgetCents = totalIncomeCents,
+                                        splits = splits.toList()
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier.weight(1.4f).height(52.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Text(
+                            if (step < 3) "Далее" else "Начать месяц",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    ) { pad ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(pad)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            // Прогресс-бар шагов
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                repeat(4) { i ->
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(5.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(
+                                if (i <= step) Brand
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
                     )
                 }
             }
-        }
-    }
-}
 
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickChips(deltas: List<Long>, onAdd: (Long) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        deltas.forEach { d ->
-            val label = "+${d / 1000}к"
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = Sheet.glass(),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.dp, Sheet.glassBorderBrush()),
-                modifier = Modifier.clickable { onAdd(d) }
-            ) {
-                Text(
-                    label,
-                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary
-                )
+            Text(
+                "Шаг ${step + 1} из 4",
+                style = MaterialTheme.typography.labelLarge,
+                color = Brand
+            )
+            Text(
+                stepTitles[step],
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+
+            when (step) {
+                0 -> {
+                    Text(
+                        "Укажите сумму, которая должна прийти в этом месяце — от неё рассчитаем план и дневной лимит.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    MoneyField(
+                        value = salary,
+                        onChange = { salary = it },
+                        label = "Ожидаемый доход за месяц ($cur)"
+                    )
+                    MoneyField(
+                        value = allowance,
+                        onChange = { allowance = it },
+                        label = "Пособия, подработки, доп. доход ($cur)"
+                    )
+                    if (isEndOfMonth) {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Планирую на следующий месяц", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("Сегодня ${today.dayOfMonth}-е — можно сразу открыть ${Fmt.monthTitle(YearMonth.now().plusMonths(1))}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Switch(checked = forNextMonth, onCheckedChange = { forNextMonth = it })
+                            }
+                        }
+                    }
+                    if (baseIncomeCents > 0L) {
+                        Card(
+                            shape = RoundedCornerShape(18.dp),
+                            colors = CardDefaults.cardColors(containerColor = Brand.copy(alpha = 0.12f))
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Доход за месяц", style = MaterialTheme.typography.titleMedium)
+                                Text(Fmt.money(baseIncomeCents, cur), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand)
+                            }
+                        }
+                    }
+                }
+
+                1 -> {
+                    Text(
+                        "Выберите категории, на которые точно нужно выделить деньги, и добавьте сплиты или рассрочки.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ONBOARD_CATS.forEach { cat ->
+                            val sel = selectedCats[cat] == true
+                            FilterChip(
+                                selected = sel,
+                                onClick = { selectedCats[cat] = !sel },
+                                label = { Text(cat, style = MaterialTheme.typography.bodyMedium) }
+                            )
+                        }
+                    }
+
+                    ONBOARD_CATS.filter { selectedCats[it] == true }.forEach { cat ->
+                        MoneyField(
+                            value = catAmounts[cat].orEmpty(),
+                            onChange = { catAmounts[cat] = it },
+                            label = "$cat ($cur/мес)"
+                        )
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                    Text("Сплиты и рассрочки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextField2(
+                                value = splitName,
+                                onChange = { splitName = it },
+                                label = "Название (например, Яндекс Сплит)"
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.weight(1.4f)) {
+                                    MoneyField(
+                                        value = splitAmount,
+                                        onChange = { splitAmount = it },
+                                        label = "Платёж ($cur)"
+                                    )
+                                }
+                                Box(Modifier.weight(0.9f)) {
+                                    TextField2(
+                                        value = splitDay,
+                                        onChange = { s -> splitDay = s.filter { it.isDigit() }.take(2) },
+                                        label = "День (1–31)"
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val amt = Fmt.parseCents(splitAmount) ?: 0L
+                                    if (splitName.isNotBlank() && amt > 0L) {
+                                        val d = (splitDay.toIntOrNull() ?: 10).coerceIn(1, 31)
+                                        splits.add(Mandatory(name = splitName.trim(), day = d, amountCents = amt, category = "Рассрочка / Сплит"))
+                                        splitName = ""
+                                        splitAmount = ""
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Добавить сплит / рассрочку")
+                            }
+                        }
+                    }
+
+                    splits.forEachIndexed { idx, sp ->
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(sp.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${sp.day}-го числа • ${Fmt.money(sp.amountCents, cur)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { splits.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Delete, "Удалить", tint = Negative)
+                                }
+                            }
+                        }
+                    }
+
+                    if (totalCommittedCents > 0L) {
+                        Card(
+                            shape = RoundedCornerShape(16.dp),
+                            colors = CardDefaults.cardColors(containerColor = Brand.copy(alpha = 0.1f))
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Обязательно и сплиты: ${Fmt.money(totalCommittedCents, cur)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                if (totalIncomeCents > 0L) {
+                                    Text("Остаётся свободно: ${Fmt.money(freeToSpendCents, cur)}", style = MaterialTheme.typography.bodyMedium, color = Positive)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                2 -> {
+                    Text(
+                        "Внесите ваши вклады и накопительные счета. Если вы снимаете проценты — они автоматически прибавятся к доходу этого месяца.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !depIsSavings,
+                            onClick = { depIsSavings = false },
+                            label = { Text("Вклад") }
+                        )
+                        FilterChip(
+                            selected = depIsSavings,
+                            onClick = { depIsSavings = true },
+                            label = { Text("Накопительный счёт") }
+                        )
+                    }
+
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            TextField2(
+                                value = depName,
+                                onChange = { depName = it },
+                                label = if (depIsSavings) "Название счёта (например, Сбер Накопительный)" else "Название вклада (например, Вклад Т-Банк)"
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.weight(1.4f)) {
+                                    MoneyField(
+                                        value = depAmount,
+                                        onChange = { depAmount = it },
+                                        label = "Сумма ($cur)"
+                                    )
+                                }
+                                Box(Modifier.weight(0.9f)) {
+                                    TextField2(
+                                        value = depRate,
+                                        onChange = { s -> depRate = s.filter { it.isDigit() || it == '.' || it == ',' }.take(5) },
+                                        label = "% годовых"
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        if (depWithdraw) "Снимаю проценты в доход месяца" else "Проценты остаются на счёте (под %)",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                                Switch(checked = depWithdraw, onCheckedChange = { depWithdraw = it })
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val amt = Fmt.parseCents(depAmount) ?: 0L
+                                    val rate = depRate.replace(',', '.').toDoubleOrNull() ?: 0.0
+                                    if (depName.isNotBlank() && amt > 0L) {
+                                        deposits.add(
+                                            OnboardingDeposit(
+                                                name = depName.trim(),
+                                                principalCents = amt,
+                                                ratePercent = rate,
+                                                compound = !depWithdraw,
+                                                isSavings = depIsSavings
+                                            )
+                                        )
+                                        depName = ""
+                                        depAmount = ""
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Добавить в список")
+                            }
+                        }
+                    }
+
+                    deposits.forEachIndexed { idx, d ->
+                        val monthlyPct = (d.principalCents * (d.ratePercent / 100.0) / 12.0).roundToLong()
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "${if (d.isSavings) "Накопительный" else "Вклад"} • ${d.name}",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        "${Fmt.money(d.principalCents, cur)} под ${d.ratePercent}% (~${Fmt.money(monthlyPct, cur)}/мес) • ${if (d.compound) "остаются под %" else "снимаю в доход"}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { deposits.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Delete, "Удалить", tint = Negative)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                3 -> {
+                    Text(
+                        "Так будет выглядеть ваш главный экран на ${Fmt.monthTitle(targetYm)}:",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Card(
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = Brand.copy(alpha = 0.13f))
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Text(
+                                "План • ${Fmt.monthTitle(targetYm)}",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = Brand,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Общий доход в этом месяце", style = MaterialTheme.typography.bodyLarge)
+                                Text(Fmt.money(totalIncomeCents, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                            if (withdrawnInterestCents > 0L) {
+                                Text(
+                                    "в т.ч. снимаемые проценты: +${Fmt.money(withdrawnInterestCents, cur)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Positive
+                                )
+                            }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text("Обязательные и сплиты", style = MaterialTheme.typography.bodyLarge)
+                                Text(Fmt.money(totalCommittedCents, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                            HorizontalDivider()
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+                                Column {
+                                    Text("Можно потратить", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    Text("~${Fmt.money(perDayCents, cur)} в день", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Text(
+                                    Fmt.money(freeToSpendCents, cur),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Positive
+                                )
+                            }
+                        }
+                    }
+
+                    if (splits.isNotEmpty() || deposits.isNotEmpty()) {
+                        Text("В таймлайн месяца добавится:", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        splits.sortedBy { it.day }.forEach { sp ->
+                            Text("• ${sp.day}-го числа — ${sp.name}: ${Fmt.money(sp.amountCents, cur)}", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        deposits.forEach { d ->
+                            val monthlyPct = (d.principalCents * (d.ratePercent / 100.0) / 12.0).roundToLong()
+                            Text("• Проценты по «${d.name}»: +${Fmt.money(monthlyPct, cur)} (${if (d.compound) "на счёт" else "в доход"})", style = MaterialTheme.typography.bodyMedium, color = Positive)
+                        }
+                    }
+                }
             }
         }
     }
