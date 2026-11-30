@@ -326,8 +326,11 @@ function menuOut(page, peerId) {
     vkBtn('⬅️ Назад', 'secondary', `menu:${prevP}`),
     vkBtn('Вперёд ➡️', 'secondary', `menu:${nextP}`)
   ]);
+  const shopLink = WORKER_ORIGIN.includes('functions.yandexcloud.net')
+    ? `${WORKER_ORIGIN}?page=shop&peer=${peerId || ''}`
+    : `${WORKER_ORIGIN}/shop?peer=${peerId || ''}`;
   const fullScreenBtn = WORKER_ORIGIN
-    ? { action: { type: 'open_link', link: `${WORKER_ORIGIN}/shop?peer=${peerId || ''}`, label: '📱 На весь экран' } }
+    ? { action: { type: 'open_link', link: shopLink, label: '📱 На весь экран' } }
     : vkBtn('✏️ Дописать', 'primary', 'custom');
   rows.push([
     fullScreenBtn,
@@ -610,7 +613,7 @@ async function handleFastShop(env, peerId, act, text) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    WORKER_ORIGIN = url.origin;
+    WORKER_ORIGIN = (env && env.YC_FUNC_URL) || url.origin;
 
     // Полноэкранная мобильная страница списка покупок (GET /shop) — таймаут KV 400 мс, чтобы страница открывалась мгновенно!
     if (request.method === 'GET' && url.pathname === '/shop') {
