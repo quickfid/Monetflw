@@ -1854,20 +1854,31 @@ function pollVkUpdates() {
   const server = lpj.response.server;
   const key = lpj.response.key;
   let ts = props.getProperty('VK_LP_TS') || String(lpj.response.ts);
-  // 1 короткий запрос (wait=1) экономит дневную квоту триггеров Apps Script (~2 сек вместо 50 сек)
-  const resp = UrlFetchApp.fetch(server + '?act=a_check&key=' + encodeURIComponent(key) + '&ts=' + encodeURIComponent(ts) + '&wait=1', { muteHttpExceptions: true });
-  const data = JSON.parse(resp.getContentText() || '{}');
-  if (data.failed) {
-    if (data.failed === 1 && data.ts) props.setProperty('VK_LP_TS', String(data.ts));
-    else props.deleteProperty('VK_LP_TS');
-    return;
-  }
-  if (data.ts) props.setProperty('VK_LP_TS', String(data.ts));
-  const updates = Array.isArray(data.updates) ? data.updates : [];
-  if (updates.length > 0) console.log('VK LongPoll updates:', updates.length, updates.map(function (u) { return u && u.type; }).join(','));
-  for (let i = 0; i < updates.length; i++) {
-    if (updates[i] && updates[i].type === 'message_new') handleVkUpdate_(updates[i]);
-  }
+  // Умный режим: в покое 1 быстрый опрос (~2 сек, экономит квоту),
+  // а если в последние 3 минуты был диалог — держим Long Poll 52 сек для мгновенных ответов!
+  const lastAct = Number(props.getProperty('VK_LAST_ACTIVE')) || 0;
+  let active = (Date.now() - lastAct) < 180000;
+  let deadline = Date.now() + (active ? 52000 : 2000);
+  do {
+    const wait = active ? Math.min(25, Math.max(1, Math.floor((deadline - Date.now()) / 1000))) : 1;
+    const resp = UrlFetchApp.fetch(server + '?act=a_check&key=' + encodeURIComponent(key) + '&ts=' + encodeURIComponent(ts) + '&wait=' + wait, { muteHttpExceptions: true });
+    const data = JSON.parse(resp.getContentText() || '{}');
+    if (data.failed) {
+      if (data.failed === 1 && data.ts) { ts = String(data.ts); props.setProperty('VK_LP_TS', ts); continue; }
+      props.deleteProperty('VK_LP_TS');
+      return;
+    }
+    if (data.ts) { ts = String(data.ts); props.setProperty('VK_LP_TS', ts); }
+    const updates = Array.isArray(data.updates) ? data.updates : [];
+    if (updates.length > 0) {
+      console.log('VK LongPoll updates:', updates.length, updates.map(function (u) { return u && u.type; }).join(','));
+      props.setProperty('VK_LAST_ACTIVE', String(Date.now()));
+      if (!active) { active = true; deadline = Date.now() + 50000; }
+      for (let i = 0; i < updates.length; i++) {
+        if (updates[i] && updates[i].type === 'message_new') handleVkUpdate_(updates[i]);
+      }
+    }
+  } while (active && Date.now() < deadline);
 }
 
 function pollTelegramUpdates() {
