@@ -181,7 +181,7 @@ fun OnboardingScreen(
                             .height(5.dp)
                             .clip(RoundedCornerShape(3.dp))
                             .background(
-                                if (i <= step) Brand
+                                if (i <= step) MaterialTheme.colorScheme.primary
                                 else MaterialTheme.colorScheme.outlineVariant
                             )
                     )
@@ -191,7 +191,7 @@ fun OnboardingScreen(
             Text(
                 "Шаг ${step + 1} из 4",
                 style = MaterialTheme.typography.labelLarge,
-                color = Brand
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
                 stepTitles[step],
@@ -237,7 +237,7 @@ fun OnboardingScreen(
                     if (baseIncomeCents > 0L) {
                         Card(
                             shape = RoundedCornerShape(18.dp),
-                            colors = CardDefaults.cardColors(containerColor = Brand.copy(alpha = 0.12f))
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth().padding(18.dp),
@@ -245,7 +245,7 @@ fun OnboardingScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text("Доход за месяц", style = MaterialTheme.typography.titleMedium)
-                                Text(Fmt.money(baseIncomeCents, cur), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = Brand)
+                                Text(Fmt.money(baseIncomeCents, cur), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                             }
                         }
                     }
@@ -339,7 +339,7 @@ fun OnboardingScreen(
                                     Text("${sp.day}-го числа • ${Fmt.money(sp.amountCents, cur)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { splits.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Delete, "Удалить", tint = Negative)
+                                    Icon(Icons.Rounded.Delete, "Удалить", tint = AppColors.expense())
                                 }
                             }
                         }
@@ -348,12 +348,12 @@ fun OnboardingScreen(
                     if (totalCommittedCents > 0L) {
                         Card(
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = Brand.copy(alpha = 0.1f))
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
                         ) {
                             Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text("Обязательно и сплиты: ${Fmt.money(totalCommittedCents, cur)}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                                 if (totalIncomeCents > 0L) {
-                                    Text("Остаётся свободно: ${Fmt.money(freeToSpendCents, cur)}", style = MaterialTheme.typography.bodyMedium, color = Positive)
+                                    Text("Остаётся свободно: ${Fmt.money(freeToSpendCents, cur)}", style = MaterialTheme.typography.bodyMedium, color = AppColors.income())
                                 }
                             }
                         }
@@ -468,7 +468,7 @@ fun OnboardingScreen(
                                     )
                                 }
                                 IconButton(onClick = { deposits.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Delete, "Удалить", tint = Negative)
+                                    Icon(Icons.Rounded.Delete, "Удалить", tint = AppColors.expense())
                                 }
                             }
                         }
@@ -483,13 +483,13 @@ fun OnboardingScreen(
                     )
                     Card(
                         shape = RoundedCornerShape(22.dp),
-                        colors = CardDefaults.cardColors(containerColor = Brand.copy(alpha = 0.13f))
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
                     ) {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
                                 "План • ${Fmt.monthTitle(targetYm)}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = Brand,
+                                color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -500,7 +500,7 @@ fun OnboardingScreen(
                                 Text(
                                     "в т.ч. снимаемые проценты: +${Fmt.money(withdrawnInterestCents, cur)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Positive
+                                    color = AppColors.income()
                                 )
                             }
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -517,7 +517,7 @@ fun OnboardingScreen(
                                     Fmt.money(freeToSpendCents, cur),
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = Positive
+                                    color = AppColors.income()
                                 )
                             }
                         }
@@ -530,7 +530,7 @@ fun OnboardingScreen(
                         }
                         deposits.forEach { d ->
                             val monthlyPct = (d.principalCents * (d.ratePercent / 100.0) / 12.0).roundToLong()
-                            Text("• Проценты по «${d.name}»: +${Fmt.money(monthlyPct, cur)} (${if (d.compound) "на счёт" else "в доход"})", style = MaterialTheme.typography.bodyMedium, color = Positive)
+                            Text("• Проценты по «${d.name}»: +${Fmt.money(monthlyPct, cur)} (${if (d.compound) "на счёт" else "в доход"})", style = MaterialTheme.typography.bodyMedium, color = AppColors.income())
                         }
                     }
                 }
