@@ -52,9 +52,12 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var allowance by remember { mutableStateOf("") }
     var forNextMonth by remember { mutableStateOf(isEndOfMonth) }
 
-    // Шаг 2: Обязательные категории + сплиты и рассрочки
+    // Шаг 2: Обязательные категории + свои доп. категории + сплиты и рассрочки
     val selectedCats = remember { mutableStateMapOf<String, Boolean>() }
     val catAmounts = remember { mutableStateMapOf<String, String>() }
+    val customCats = remember { mutableStateListOf<Pair<String, Long>>() }
+    var customCatName by remember { mutableStateOf("") }
+    var customCatAmount by remember { mutableStateOf("") }
     val splits = remember { mutableStateListOf<Mandatory>() }
     var splitName by remember { mutableStateOf("") }
     var splitAmount by remember { mutableStateOf("") }
@@ -282,6 +285,65 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                             onChange = { catAmounts[cat] = it },
                             label = "$cat ($cur/мес)"
                         )
+                    }
+
+                    // Свои дополнительные категории
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f))
+                    ) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text("Своя категория", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.weight(1.3f)) {
+                                    TextField2(
+                                        value = customCatName,
+                                        onChange = { customCatName = it },
+                                        label = "Название (напр., Спортзал)"
+                                    )
+                                }
+                                Box(Modifier.weight(1f)) {
+                                    MoneyField(
+                                        value = customCatAmount,
+                                        onChange = { customCatAmount = it },
+                                        label = "Сумма ($cur)"
+                                    )
+                                }
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    val amt = Fmt.parseCents(customCatAmount) ?: 0L
+                                    if (customCatName.isNotBlank() && amt > 0L) {
+                                        customCats.add(customCatName.trim() to amt)
+                                        customCatName = ""
+                                        customCatAmount = ""
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().height(46.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.Add, null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Добавить свою категорию")
+                            }
+                        }
+                    }
+
+                    customCats.forEachIndexed { idx, (cName, cAmt) ->
+                        Card(shape = RoundedCornerShape(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(cName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                    Text("${Fmt.money(cAmt, cur)}/мес", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { customCats.removeAt(idx) }) {
+                                    Icon(Icons.Rounded.Delete, "Удалить", tint = AppColors.expense())
+                                }
+                            }
+                        }
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))

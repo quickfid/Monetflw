@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -648,6 +650,139 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     color = incomeColor
                                 )
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2в. Отдельный блок «Счета и накопления» (Карты + Вклады + Накопительные с ручной корректировкой)
+        item(key = "accounts_and_savings_card") {
+            var showAdjustDialog by remember { mutableStateOf(false) }
+            val accBalances = remember(accounts, ops) {
+                accounts.map { it to ru.familybudget.app.logic.Stats.accountBalance(it, ops) }
+            }
+            val cardsTotal = accBalances.sumOf { it.second }
+            val depositsOnlyTotal = depositInfos.filter { it.deposit.kind != "Накопительный" }.sumOf { it.balance }
+            val savingsAccTotal = depositInfos.filter { it.deposit.kind == "Накопительный" }.sumOf { it.balance }
+            val grandTotal = cardsTotal + savings
+
+            if (showAdjustDialog) {
+                val accInputs = remember(showAdjustDialog) {
+                    mutableStateMapOf<Long, String>().apply {
+                        accBalances.forEach { (acc, bal) ->
+                            put(acc.id, (bal / 100L).toString())
+                        }
+                    }
+                }
+                val depInputs = remember(showAdjustDialog) {
+                    mutableStateMapOf<Long, String>().apply {
+                        depositInfos.forEach { info ->
+                            put(info.deposit.id, (info.balance / 100L).toString())
+                        }
+                    }
+                }
+                AlertDialog(
+                    onDismissRequest = { showAdjustDialog = false },
+                    title = { Text("Скорректировать счета") },
+                    text = {
+                        Column(
+                            modifier = Modifier.verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (accBalances.isNotEmpty()) {
+                                Text("Карты и наличные", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                accBalances.forEach { (acc, _) ->
+                                    MoneyField(
+                                        value = accInputs[acc.id].orEmpty(),
+                                        onChange = { accInputs[acc.id] = it },
+                                        label = "${acc.name} ($cur)"
+                                    )
+                                }
+                            }
+                            if (depositInfos.isNotEmpty()) {
+                                Text("Вклады и накопительные", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                depositInfos.forEach { info ->
+                                    MoneyField(
+                                        value = depInputs[info.deposit.id].orEmpty(),
+                                        onChange = { depInputs[info.deposit.id] = it },
+                                        label = "${info.deposit.name} ($cur)"
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            accBalances.forEach { (acc, curBal) ->
+                                val target = Fmt.parseCents(accInputs[acc.id].orEmpty())
+                                if (target != null && target != curBal) {
+                                    val deltaOps = curBal - acc.initialCents
+                                    vm.saveAccount(acc.copy(initialCents = target - deltaOps), acc.name)
+                                }
+                            }
+                            depositInfos.forEach { info ->
+                                val target = Fmt.parseCents(depInputs[info.deposit.id].orEmpty())
+                                if (target != null && target != info.balance) {
+                                    vm.saveDeposit(info.deposit, target)
+                                }
+                            }
+                            showAdjustDialog = false
+                        }) { Text("Сохранить") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { showAdjustDialog = false }) { Text("Отмена") }
+                    }
+                )
+            }
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                color = Sheet.glass(),
+                border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(
+                                "Счета и накопления",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Всего: ${money(grandTotal, false)}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = incomeColor
+                            )
+                        }
+                        TextButton(onClick = { showAdjustDialog = true }) {
+                            Text("✏️ Изменить")
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("💳 Карты и наличные", style = MaterialTheme.typography.bodyMedium)
+                        Text(money(cardsTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                    }
+                    if (depositsOnlyTotal > 0L) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("🏦 Вклады", style = MaterialTheme.typography.bodyMedium)
+                            Text(money(depositsOnlyTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (savingsAccTotal > 0L) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("💰 Накопительные счета", style = MaterialTheme.typography.bodyMedium)
+                            Text(money(savingsAccTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
