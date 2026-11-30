@@ -379,6 +379,24 @@ object SheetsSync {
         return executePost(payload, settings)
     }
 
+    /** Очищает все строки операций в Google Таблице (оставляя шапку). */
+    suspend fun clearRemote(settings: AppSettings): String {
+        if (settings.apiUrl.isBlank() || settings.token.isBlank()) return "Облако не настроено."
+        return try {
+            withContext(Dispatchers.IO) {
+                val payload = JSONObject()
+                    .put("action", "clearAll")
+                    .put("token", settings.token)
+                val res = executePost(payload, settings)
+                if (res.ok) "Google Таблица очищена." else res.error
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Не удалось очистить таблицу: ${e.message ?: "нет сети"}"
+        }
+    }
+
     private fun executePost(payload: JSONObject, settings: AppSettings): Result {
         val request = Request.Builder().url(settings.apiUrl)
             .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))

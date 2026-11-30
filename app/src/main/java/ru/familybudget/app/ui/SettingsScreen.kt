@@ -143,12 +143,22 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
     var resetWord by remember { mutableStateOf("") }
 
     if (confirmReset) {
+        var clearCloud by remember { mutableStateOf(settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) }
         AlertDialog(
             onDismissRequest = { confirmReset = false; resetWord = "" },
             title = { Text("Сбросить все данные?", color = MaterialTheme.colorScheme.error) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("Все операции, счета, планы и вклады на этом телефоне будут удалены. Рекомендуем сначала сделать резервную копию.")
+                    if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            androidx.compose.material3.Checkbox(checked = clearCloud, onCheckedChange = { clearCloud = it })
+                            Text(
+                                "Также очистить Google Таблицу (чтобы не подгрузились старые траты)",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
                     OutlinedTextField(
                         value = resetWord,
                         onValueChange = { resetWord = it },
@@ -161,7 +171,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
             confirmButton = {
                 TextButton(
                     enabled = resetWord.trim().equals("УДАЛИТЬ", ignoreCase = true),
-                    onClick = { confirmReset = false; resetWord = ""; vm.resetAllData() }
+                    onClick = { confirmReset = false; resetWord = ""; vm.resetAllData(alsoClearCloud = clearCloud) }
                 ) {
                     Text("Сбросить", color = MaterialTheme.colorScheme.error)
                 }

@@ -64,7 +64,9 @@ data class OnboardingData(
     /** Сколько % от дохода откладывать на подушку безопасности (5, 10, 15, 20). */
     val savingsPercent: Int = 10,
     /** Вклады и накопительные счета, введённые на старте. */
-    val initialDeposits: List<OnboardingDeposit> = emptyList()
+    val initialDeposits: List<OnboardingDeposit> = emptyList(),
+    /** Настроить план сразу на следующий месяц (если сейчас 28–31 число). */
+    val forNextMonth: Boolean = false
 )
 
 class BudgetViewModel(app: Application) : AndroidViewModel(app) {
@@ -305,7 +307,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     // ---------- первая настройка и профиль
     fun completeOnboarding(d: OnboardingData) {
         viewModelScope.launch {
-            val nowYm = YearMonth.now()
+            val nowYm = if (d.forNextMonth) YearMonth.now().plusMonths(1) else YearMonth.now()
+            if (d.forNextMonth) month = nowYm
             val name = d.name.trim()
             val people = listOf(name, d.partner.trim()).filter { it.isNotEmpty() }.distinct()
             val personName = name.ifEmpty { settings.value.persons.firstOrNull().orEmpty() }
@@ -824,8 +827,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Полный сброс локальных данных и возврат к экрану первоначальной настройки. */
-    fun resetAllData() {
+    fun resetAllData(alsoClearCloud: Boolean = false) {
         viewModelScope.launch {
+            var cloudNote = ""
+            if (alsoClearCloud) {
+                cloudNote = " " + SheetsSync.clearRemote(settings.value)
+            }
             db.withTransaction {
                 dao.clearOperations()
                 dao.clearMandatory()
