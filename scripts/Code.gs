@@ -57,6 +57,10 @@ function doPost(e) {
       case 'getOperations': return getOperations_(data);
       case 'deleteOperation': return deleteOperation_(data);
       case 'clearAll': return clearAll_();
+      case 'getShopState': return json_({ ok: true, state: PropertiesService.getScriptProperties().getProperty('VK_SHOP_STATE') || '' });
+      case 'setShopState':
+        PropertiesService.getScriptProperties().setProperty('VK_SHOP_STATE', String(data.state || ''));
+        return json_({ ok: true });
       case 'addOperations': return addOperations_(data);
       case 'addOperation': return addOperation_(data);
       default: return json_({ ok: false, error: 'unknown_action' });
