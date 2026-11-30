@@ -1,7 +1,7 @@
 import { renderShopHtml } from './shop-ui.js';
 
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzVYPJTTEU3JSgtWtaNbEZlUexxo0NL183--537a5objGmKqFZv9fLvOI-Hq7WgNqHQ/exec';
-const VK_CONFIRMATION = '17bffcde';
+const VK_CONFIRMATION = 'd8f81618';
 let WORKER_ORIGIN = '';
 
 const BASIC_WEEKLY_PACK = [
