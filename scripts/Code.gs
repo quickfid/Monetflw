@@ -534,9 +534,16 @@ function sendVk_(peerId, text, opts) {
     });
   }
   try {
+    const basePayload = {
+      peer_id: String(peerId),
+      random_id: String(Math.floor(Math.random() * 1e9)),
+      message: clip_(text),
+      access_token: VK_TOKEN,
+      v: '5.199'
+    };
     const resp = UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
       method: 'post',
-      payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: clip_(text), keyboard: keyboard, access_token: VK_TOKEN, v: '5.199' },
+      payload: Object.assign({}, basePayload, { keyboard: keyboard }),
       muteHttpExceptions: true
     });
     const j = JSON.parse(resp.getContentText() || '{}');
@@ -545,7 +552,7 @@ function sendVk_(peerId, text, opts) {
       if (j.error.error_code === 911 || j.error.error_code === 912) {
         UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
           method: 'post',
-          payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: clip_(text), access_token: VK_TOKEN, v: '5.199' },
+          payload: basePayload,
           muteHttpExceptions: true
         });
       }
@@ -1859,6 +1866,7 @@ function pollVkUpdates() {
     }
     if (data.ts) { ts = String(data.ts); props.setProperty('VK_LP_TS', ts); }
     const updates = Array.isArray(data.updates) ? data.updates : [];
+    if (updates.length > 0) console.log('VK LongPoll updates:', updates.length, updates.map(function (u) { return u && u.type; }).join(','));
     for (let i = 0; i < updates.length; i++) {
       if (updates[i] && updates[i].type === 'message_new') handleVkUpdate_(updates[i]);
     }
