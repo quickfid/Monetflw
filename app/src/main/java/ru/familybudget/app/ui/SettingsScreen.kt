@@ -1109,30 +1109,41 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
     var expectedText by remember(settings.expectedBonus) {
         mutableStateOf(if (settings.expectedBonus > 0L) (settings.expectedBonus / 100L).toString() else "")
     }
-    var baseText by remember(settings.bonusBase) {
-        mutableStateOf(
-            when {
-                settings.bonusBase > 0L -> (settings.bonusBase / 100L).toString()
-                settings.monthlyIncome > 0L -> (settings.monthlyIncome / 100L).toString()
-                else -> ""
-            }
-        )
+    var turnoverText by remember(settings.bonusBase) {
+        mutableStateOf(if (settings.bonusBase > 0L) (settings.bonusBase / 100L).toString() else "")
     }
-    var pctText by remember(settings.bonusPercent) {
-        mutableStateOf(if (settings.bonusPercent > 0f) settings.bonusPercent.toInt().toString() else "")
-    }
-    var deductNdfl by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
+    var mentorText by remember { mutableStateOf("") }
+    var wasOnVacation by remember { mutableStateOf(false) }
+    var companyPlanDone by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
 
-    val baseCents = Fmt.parseMoney(baseText) ?: 0L
-    val pctVal = pctText.replace(",", ".").toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-    val grossBonusCents = ((baseCents.toDouble() * pctVal) / 100.0).toLong()
-    val netBonusCents = if (deductNdfl) (grossBonusCents * 87L) / 100L else grossBonusCents
+    val turnoverCents = Fmt.parseMoney(turnoverText) ?: 0L
+    val turnoverRub = turnoverCents.toDouble() / 100.0
+    val mentorCents = Fmt.parseMoney(mentorText) ?: 0L
+
+    val rawPersonalCoeff = when {
+        turnoverRub < 2_000_000.0 -> 0.5
+        turnoverRub < 3_000_000.0 -> 0.8
+        turnoverRub < 5_000_000.0 -> 1.0
+        turnoverRub < 6_000_000.0 -> 1.3
+        turnoverRub < 7_000_000.0 -> 1.4
+        turnoverRub < 8_000_000.0 -> 1.5
+        turnoverRub < 9_000_000.0 -> 1.6
+        turnoverRub < 10_000_000.0 -> 1.7
+        else -> 2.0
+    }
+    val personalCoeff = if (wasOnVacation && rawPersonalCoeff < 1.0) 1.0 else rawPersonalCoeff
+    val companyCoeff = if (companyPlanDone) 1.1 else 1.0
+    val calcBonusCents = if (turnoverCents > 0L) {
+        (turnoverCents.toDouble() * 0.005 * personalCoeff * companyCoeff).toLong() + mentorCents
+    } else {
+        mentorCents
+    }
 
     fun saveAll(overrideExpected: Long? = null) {
         val sal = Fmt.parseMoney(salaryText) ?: 0L
         val allw = Fmt.parseMoney(allowanceText) ?: 0L
         val exp = overrideExpected ?: (Fmt.parseMoney(expectedText) ?: 0L)
-        vm.saveSalaryAndBonus(sal, allw, exp, baseCents, pctVal.toFloat(), deductNdfl)
+        vm.saveSalaryAndBonus(sal, allw, exp, turnoverCents, personalCoeff.toFloat(), companyPlanDone)
     }
 
     Column(
@@ -1158,33 +1169,60 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
             }
         }
 
-        Section("🎁 Калькулятор премии") {
+        Section("🎁 Калькулятор премии (KPI)") {
             Text(
-                "Рассчитайте ожидаемую премию и сохраните её на главный экран. 15-го числа одним нажатием зафиксируйте её в основной доход.",
+                "Личный оборот × 0,5% × коэфф. личн. продаж × коэфф. плана компании + наставничество.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextField2(baseText, { baseText = it }, "База / оклад для расчёта, $cur", numeric = true)
-            TextField2(pctText, { pctText = it }, "Процент премии (%)", numeric = true)
+            TextField2(turnoverText, { turnoverText = it }, "Личный оборот за месяц, $cur", numeric = true)
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Вычесть НДФЛ 13%", style = MaterialTheme.typography.bodyMedium)
-                Switch(checked = deductNdfl, onCheckedChange = { deductNdfl = it })
+                Column(Modifier.weight(1f)) {
+                    Text("План компании выполнен", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        if (companyPlanDone) "Коэффициент 1,1" else "Коэффициент 1,0",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = companyPlanDone, onCheckedChange = { companyPlanDone = it })
             }
-            if (netBonusCents > 0L) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Был в отпуске", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "Коэффициенты 0,5 и 0,8 не действуют (мин. 1,0)",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(checked = wasOnVacation, onCheckedChange = { wasOnVacation = it })
+            }
+            TextField2(mentorText, { mentorText = it }, "Бонус за наставничество (если есть), $cur", numeric = true)
+
+            if (calcBonusCents > 0L) {
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("Расчётная премия на руки:", style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            Fmt.money(netBonusCents, cur, false),
+                            "Коэфф. продаж: $personalCoeff · План компании: $companyCoeff",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            Fmt.money(calcBonusCents, cur, false),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.primary
@@ -1193,8 +1231,8 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
                 }
                 Button(
                     onClick = {
-                        expectedText = (netBonusCents / 100L).toString()
-                        saveAll(overrideExpected = netBonusCents)
+                        expectedText = (calcBonusCents / 100L).toString()
+                        saveAll(overrideExpected = calcBonusCents)
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
