@@ -858,7 +858,6 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     fixedAllowance = 0L,
                     expectedBonus = 0L,
                     bonusBase = 0L,
-                    lastPullAt = 0L,
                     fixedPromptYm = "",
                     goals = emptyList(),
                     activeStrategy = ""
