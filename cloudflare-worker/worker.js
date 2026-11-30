@@ -2,23 +2,137 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbzVYPJTTEU3JSgtWtaNbEZl
 const VK_CONFIRMATION = '17bffcde';
 
 const BASIC_WEEKLY_PACK = [
-  'Молоко — 1 л', 'Хлеб — 1 шт', 'Яйца куриные — 1 уп', 'Сыр — 1 шт',
+  'Молоко — 2 л', 'Хлеб — 1 шт', 'Яйца куриные — 1 десяток', 'Сыр — 1 пачка',
   'Куриное филе — 1 кг', 'Бананы — 1 кг', 'Огурцы — 0.5 кг', 'Томаты — 0.5 кг'
 ];
 
+// Удобные пресеты количества под каждый тип товара
+const Q = {
+  L4: ['1 л', '2 л', '3 л', '4 л'],
+  KG_VEG: ['0.5 кг', '1 кг', '2 кг', '3 кг'],
+  KG_MEAT: ['0.5 кг', '1 кг', '1.5 кг', '2 кг', '2.5 кг', '3 кг'],
+  KG2: ['1 кг', '2 кг'],
+  P2: ['1 пачка', '2 пачки'],
+  P3: ['1 пачка', '2 пачки', '3 пачки'],
+  P4: ['1 пачка', '2 пачки', '3 пачки', '4 пачки'],
+  P5: ['1 пачка', '2 пачки', '3 пачки', '4 пачки', '5 пачек'],
+  U2: ['1 упаковка', '2 упаковки'],
+  U3: ['1 упаковка', '2 упаковки', '3 упаковки'],
+  U4: ['1 упаковка', '2 упаковки', '3 упаковки', '4 упаковки'],
+  S2: ['1 шт', '2 шт'],
+  S3: ['1 шт', '2 шт', '3 шт'],
+  S4: ['1 шт', '2 шт', '3 шт', '4 шт'],
+  B3: ['1 банка', '2 банки', '3 банки'],
+  BT4: ['1 бутылка', '2 бутылки', '3 бутылки', '4 бутылки'],
+  PK4: ['1 пакетик', '2 пакетика', '3 пакетика', '4 пакетика']
+};
+
 const PRODUCT_CATALOG = [
-  { num: 1, icon: '🥛', name: 'Молочные продукты и яйца', items: ['Молоко', 'Сливки', 'Творог', 'Творожки', 'Йогурты', 'Кефир', 'Ряженка', 'Сыр', 'Сыр творожный', 'Молоко сгущенное', 'Пудинг', 'Яйца куриные'] },
-  { num: 2, icon: '🥩', name: 'Мясо, птица и колбасы', items: ['Куриное филе', 'Говядина', 'Стейк из говядины', 'Свинина', 'Ветчина', 'Колбаса вареная', 'Колбаса сырокопченая', 'Колбаски', 'Куриный рулет', 'Куриное карпаччо', 'Мясное ассорти'] },
-  { num: 3, icon: '🐟', name: 'Рыба и морепродукты', items: ['Форель', 'Паштет из лосося', 'Крабовые палочки'] },
-  { num: 4, icon: '🥬', name: 'Овощи, фрукты, зелень', items: ['Картофель', 'Огурцы', 'Томаты', 'Лук репчатый', 'Морковь', 'Бананы', 'Яблоки', 'Виноград', 'Авокадо', 'Розмарин свежий'] },
-  { num: 5, icon: '🌾', name: 'Бакалея, крупы и макароны', items: ['Рис', 'Гречка', 'Хлопья овсяные', 'Макароны', 'Мука пшеничная', 'Сахар', 'Соль', 'Масло подсолнечное', 'Кукуруза консервированная', 'Сухари панировочные'] },
-  { num: 6, icon: '🥫', name: 'Соусы, приправы и специи', items: ['Кетчуп', 'Паста томатная', 'Мякоть томатов', 'Соусы (майонез, соевый и др.)', 'Приправа для курицы', 'Чеснок сушеный', 'Лук сушеный', 'Сок лимона (концентрат)'] },
-  { num: 7, icon: '🥖', name: 'Хлеб и выпечка', items: ['Хлеб', 'Хлебцы', 'Батон нарезной', 'Багет', 'Булочка французская', 'Тесто дрожжевое', 'Тарталетки', 'Торт бисквитный', 'Баранки', 'Крекер'] },
-  { num: 8, icon: '🍫', name: 'Снеки и сладости', items: ['Чипсы', 'Кукурузные палочки', 'Жевательная резинка', 'Жевательные конфеты', 'Шоколад', 'Шоколадные батончики', 'Печенье', 'Пряники', 'Кексы / Слойки', 'Семечки', 'Смесь орехов и сухофруктов'] },
-  { num: 9, icon: '🥤', name: 'Напитки', items: ['Газированные напитки', 'Сок', 'Чай черный', 'Детские безалкогольные напитки'] },
-  { num: 10, icon: '🥗', name: 'Готовая еда', items: ['Салат', 'Шоти-пури (лепешка)', 'Супы быстрого приготовления', 'Лапша быстрого приготовления', 'Брускетта'] },
-  { num: 11, icon: '🐱', name: 'Зоотовары', items: ['Корм для кошек', 'Лакомство для кошек'] },
-  { num: 12, icon: '🧻', name: 'Бытовая химия и гигиена', items: ['Туалетная бумага', 'Бумажные полотенца', 'Пакеты-майки (фасовочные)', 'Средство для чистки сантехники', 'Прокладки женские', 'Детские пеленки', 'Вкладыши для груди', 'Вилки одноразовые'] }
+  { num: 1, icon: '🥬', name: 'Овощи, фрукты, зелень', items: [
+    { n: 'Картофель', q: Q.KG_VEG },
+    { n: 'Огурцы', q: Q.KG_VEG },
+    { n: 'Томаты', q: Q.KG_VEG },
+    { n: 'Лук репчатый', q: Q.KG_VEG },
+    { n: 'Морковь', q: Q.KG_VEG },
+    { n: 'Бананы', q: Q.KG_VEG },
+    { n: 'Яблоки', q: Q.KG_VEG },
+    { n: 'Виноград', q: Q.KG_VEG },
+    { n: 'Авокадо', q: Q.S4 },
+    { n: 'Розмарин свежий', q: ['1 веточка', '2 веточки', '3 веточки', '4 веточки'] }
+  ]},
+  { num: 2, icon: '🥛', name: 'Молочные продукты и яйца', items: [
+    { n: 'Молоко', q: Q.L4 },
+    { n: 'Яйца куриные', q: ['1 десяток', '2 десятка'] },
+    { n: 'Сыр', q: Q.P3 },
+    { n: 'Сыр творожный', q: Q.P3 },
+    { n: 'Творог', q: Q.S4 },
+    { n: 'Творожки', q: ['1 шт', '2 шт', '4 шт'] },
+    { n: 'Йогурты', q: ['1 шт', '2 шт', '4 шт', '5 шт'] },
+    { n: 'Сливки', q: ['Маленькая уп.', 'Упаковка 0.5 л'] },
+    { n: 'Кефир', q: Q.L4 },
+    { n: 'Ряженка', q: ['Маленькая уп.', 'Большая уп.'] },
+    { n: 'Молоко сгущенное', q: Q.U3 },
+    { n: 'Пудинг', q: Q.S4 }
+  ]},
+  { num: 3, icon: '🥩', name: 'Мясо, птица и колбасы', items: [
+    { n: 'Куриное филе', q: Q.KG_MEAT },
+    { n: 'Говядина', q: Q.KG_MEAT },
+    { n: 'Стейк из говядины', q: Q.U3 },
+    { n: 'Свинина', q: Q.KG_MEAT },
+    { n: 'Ветчина', q: Q.P3 },
+    { n: 'Колбаса вареная', q: Q.P3 },
+    { n: 'Колбаса сырокопченая', q: Q.P3 },
+    { n: 'Куриный рулет', q: Q.P3 },
+    { n: 'Куриное карпаччо', q: Q.P3 },
+    { n: 'Мясное ассорти', q: Q.P3 }
+  ]},
+  { num: 4, icon: '🐟', name: 'Рыба и морепродукты', items: [
+    { n: 'Форель', q: Q.S2 },
+    { n: 'Паштет из лосося (риет)', q: Q.U2 },
+    { n: 'Крабовые палочки', q: Q.U4 }
+  ]},
+  { num: 5, icon: '🥖', name: 'Хлеб и выпечка', items: [
+    { n: 'Хлеб', q: Q.S3 },
+    { n: 'Батон нарезной', q: Q.S3 },
+    { n: 'Багет', q: Q.S3 },
+    { n: 'Булочка французская', q: Q.S3 },
+    { n: 'Хлебцы', q: Q.S3 },
+    { n: 'Тесто дрожжевое', q: Q.S3 },
+    { n: 'Тарталетки', q: Q.S3 },
+    { n: 'Баранки', q: Q.S3 },
+    { n: 'Крекер', q: Q.S3 }
+  ]},
+  { num: 6, icon: '🌾', name: 'Бакалея, крупы и макароны', items: [
+    { n: 'Макароны', q: Q.P5 },
+    { n: 'Рис', q: Q.U2 },
+    { n: 'Гречка', q: Q.U2 },
+    { n: 'Хлопья овсяные', q: Q.U2 },
+    { n: 'Мука пшеничная', q: Q.KG2 },
+    { n: 'Сахар', q: Q.KG2 },
+    { n: 'Соль', q: Q.KG2 },
+    { n: 'Масло подсолнечное', q: Q.P3 },
+    { n: 'Кукуруза консервированная', q: Q.B3 },
+    { n: 'Сухари панировочные', q: Q.U2 }
+  ]},
+  { num: 7, icon: '🥫', name: 'Соусы, приправы и специи', items: [
+    { n: 'Кетчуп', q: Q.S2 },
+    { n: 'Паста томатная', q: Q.S3 },
+    { n: 'Мякоть томатов', q: Q.S3 },
+    { n: 'Соусы (майонез, соевый и др.)', q: Q.S3 },
+    { n: 'Приправа для курицы', q: Q.S3 },
+    { n: 'Чеснок сушеный', q: Q.S3 },
+    { n: 'Лук сушеный', q: Q.S3 },
+    { n: 'Сок лимона (концентрат)', q: Q.S3 }
+  ]},
+  { num: 8, icon: '🍫', name: 'Снеки и сладости', items: [
+    { n: 'Шоколад', q: Q.U4 },
+    { n: 'Шоколадные батончики', q: Q.U4 },
+    { n: 'Печенье', q: Q.U4 },
+    { n: 'Пряники', q: Q.U4 },
+    { n: 'Кексы / Слойки', q: Q.U4 },
+    { n: 'Чипсы', q: Q.U3 },
+    { n: 'Кукурузные палочки', q: Q.U3 },
+    { n: 'Семечки', q: Q.U4 },
+    { n: 'Смесь орехов и сухофруктов', q: Q.P3 }
+  ]},
+  { num: 9, icon: '🥤', name: 'Напитки', items: [
+    { n: 'Сок', q: Q.P4 },
+    { n: 'Газированные напитки', q: Q.BT4 },
+    { n: 'Чай черный', q: Q.P2 }
+  ]},
+  { num: 10, icon: '🥗', name: 'Готовая еда', items: [
+    { n: 'Супы быстрого приготовления', q: Q.PK4 },
+    { n: 'Лапша быстрого приготовления', q: Q.U4 }
+  ]},
+  { num: 11, icon: '🐱', name: 'Зоотовары', items: [
+    { n: 'Корм для кошек', q: Q.PK4 }
+  ]},
+  { num: 12, icon: '🧻', name: 'Бытовая химия и гигиена', items: [
+    { n: 'Туалетная бумага', q: Q.U2 },
+    { n: 'Бумажные полотенца', q: Q.U3 },
+    { n: 'Средство для чистки сантехники', q: Q.S2 },
+    { n: 'Прокладки женские', q: Q.S2 }
+  ]}
 ];
 
 // Быстрое состояние в памяти воркера (0.1 сек отклик)
@@ -36,8 +150,8 @@ function findInList(baseName) {
 }
 function detectCat(item) {
   const base = item.split(' — ')[0].trim().toLowerCase();
-  for (const c of PRODUCT_CATALOG) if (c.items.some(i => i.toLowerCase() === base)) return `${c.icon} ${c.name}`;
-  for (const c of PRODUCT_CATALOG) if (c.items.some(i => i.toLowerCase().includes(base) || base.includes(i.toLowerCase()))) return `${c.icon} ${c.name}`;
+  for (const c of PRODUCT_CATALOG) if (c.items.some(i => i.n.toLowerCase() === base)) return `${c.icon} ${c.name}`;
+  for (const c of PRODUCT_CATALOG) if (c.items.some(i => i.n.toLowerCase().includes(base) || base.includes(i.n.toLowerCase()))) return `${c.icon} ${c.name}`;
   return '📝 Дополнительно';
 }
 function formatGrouped(header) {
@@ -83,7 +197,7 @@ function catOut(catNum, page) {
   for (let i = p * per; i < Math.min(c.items.length, (p + 1) * per); i += 2) {
     const r = [];
     for (let j = i; j < Math.min(c.items.length, (p + 1) * per, i + 2); j++) {
-      const name = c.items[j], on = findInList(name) >= 0;
+      const name = c.items[j].n, on = findInList(name) >= 0;
       r.push(vkBtn(`${on ? '✅ ' : '☐ '}${name}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:${p}`));
     }
     rows.push(r);
@@ -97,22 +211,17 @@ function catOut(catNum, page) {
 }
 
 function qtyOut(catNum, idx, page) {
-  const c = PRODUCT_CATALOG[catNum - 1], item = c && c.items[idx];
-  if (!item) return catOut(catNum, page);
-  const presets = (catNum === 2 || catNum === 3 || catNum === 4)
-    ? ['0.5 кг', '1 кг', '2 кг', '1 шт', '2 шт', '3 шт']
-    : (catNum === 5 || catNum === 8 || catNum === 11 || catNum === 12)
-      ? ['1 пачка', '2 пачки', '3 пачки', '1 шт', '2 шт', '3 шт']
-      : ['1 шт', '2 шт', '3 шт', '1 уп', '2 уп', '1 л'];
+  const c = PRODUCT_CATALOG[catNum - 1], itemObj = c && c.items[idx];
+  if (!itemObj) return catOut(catNum, page);
+  const presets = itemObj.q || Q.S3;
   const rows = [];
   for (let i = 0; i < presets.length; i += 2) {
-    rows.push([
-      vkBtn(presets[i], 'primary', `qty:${catNum}:${idx}:${page}:${presets[i]}`),
-      vkBtn(presets[i + 1], 'primary', `qty:${catNum}:${idx}:${page}:${presets[i + 1]}`)
-    ]);
+    const r = [vkBtn(presets[i], 'primary', `qty:${catNum}:${idx}:${page}:${presets[i]}`)];
+    if (presets[i + 1]) r.push(vkBtn(presets[i + 1], 'primary', `qty:${catNum}:${idx}:${page}:${presets[i + 1]}`));
+    rows.push(r);
   }
   rows.push([vkBtn('Без уточнения', 'positive', `qty:${catNum}:${idx}:${page}:`), vkBtn('⬅️ Назад', 'secondary', `cat:${catNum}:${page}`)]);
-  return { text: `⚖️ Сколько нужно: ${item}?`, vkInline: rows };
+  return { text: `⚖️ Сколько нужно: ${itemObj.n}?`, vkInline: rows };
 }
 
 function checklistOut(page) {
@@ -173,18 +282,18 @@ async function handleFastShop(token, peerId, act, text) {
   if (act.startsWith('cat:')) { const [, c, p] = act.split(':'); await sendOrEditVk(token, peerId, catOut(Number(c), Number(p) || 0), true); return true; }
   if (act.startsWith('tog:')) {
     const [, c, i, p] = act.split(':');
-    const cat = PRODUCT_CATALOG[Number(c) - 1], item = cat && cat.items[Number(i)];
-    if (!item) return true;
-    const pos = findInList(item);
+    const cat = PRODUCT_CATALOG[Number(c) - 1], itemObj = cat && cat.items[Number(i)];
+    if (!itemObj) return true;
+    const pos = findInList(itemObj.n);
     if (pos >= 0) { SHOP_LIST.splice(pos, 1); await sendOrEditVk(token, peerId, catOut(Number(c), Number(p) || 0), true); }
     else { await sendOrEditVk(token, peerId, qtyOut(Number(c), Number(i), Number(p) || 0), true); }
     return true;
   }
   if (act.startsWith('qty:')) {
     const parts = act.split(':'), c = Number(parts[1]), i = Number(parts[2]), p = Number(parts[3]) || 0, q = parts.slice(4).join(':').trim();
-    const cat = PRODUCT_CATALOG[c - 1], item = cat && cat.items[i];
-    if (item) {
-      const entry = q ? `${item} — ${q}` : item, pos = findInList(item);
+    const cat = PRODUCT_CATALOG[c - 1], itemObj = cat && cat.items[i];
+    if (itemObj) {
+      const entry = q ? `${itemObj.n} — ${q}` : itemObj.n, pos = findInList(itemObj.n);
       if (pos >= 0) SHOP_LIST[pos] = entry; else SHOP_LIST.push(entry);
     }
     await sendOrEditVk(token, peerId, catOut(c, p), true);
@@ -237,7 +346,6 @@ export default {
       const data = JSON.parse(body);
       if (data.type === 'confirmation') return new Response(VK_CONFIRMATION, { status: 200 });
 
-      // Мгновенный список покупок прямо на Cloudflare (0.1–0.2 сек) если задан секрет VK_TOKEN
       if (data.type === 'message_new' && env && env.VK_TOKEN) {
         const msg = data.object && (data.object.message || data.object);
         if (msg && msg.peer_id) {
@@ -251,7 +359,6 @@ export default {
         }
       }
 
-      // Все финансовые команды (траты, сегодня, месяц, отмена) идут в Google Apps Script
       ctx.waitUntil(
         fetch(GAS_URL, {
           method: 'POST',
