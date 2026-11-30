@@ -428,8 +428,10 @@ async function sendOrEditVk(token, peerId, out, isEdit) {
   const params = { peer_ids: String(peerId), random_id: String(Math.floor(Math.random() * 1e9)), message: out.text };
   if (kb) params.keyboard = kb;
   const res = await vkApi(token, 'messages.send', params);
+  if (res && res.error) console.error('VK ERR:', JSON.stringify(res.error), 'KB:', kb);
   const cmid = res && res.response && res.response[0] && res.response[0].conversation_message_id;
   if (cmid && kb) SHOP_CMID[peerId] = cmid;
+  return res;
 }
 
 function snackbarFor(act) {
