@@ -63,7 +63,8 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var card by rememberSaveable { mutableStateOf("") }
     var cash by rememberSaveable { mutableStateOf("") }
     var income by rememberSaveable { mutableStateOf("") }
-    var recordIncome by rememberSaveable { mutableStateOf(false) }
+    var allowance by rememberSaveable { mutableStateOf("") }
+    var repeatPlanNextMonth by rememberSaveable { mutableStateOf(true) }
     var billsAlreadyPaid by rememberSaveable { mutableStateOf(false) }
     var savingsPercent by rememberSaveable { mutableIntStateOf(10) }
     var salary1Days by rememberSaveable { mutableStateOf("") }
@@ -77,19 +78,20 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var depAmount by rememberSaveable { mutableStateOf("") }
     var depRate by rememberSaveable { mutableStateOf("18") }
 
+    // Обязательные и базовые категории на старте (без дубля «Коммуналка»!)
     val coreGoals = remember {
         listOf(
             "Аренда квартиры",
-            "Коммуналка",
-            "Кредит",
+            "Коммунальные платежи",
             "Продукты",
             "Транспорт",
             "Связь и интернет",
-            "Развлечения"
+            "Ребёнок"
         )
     }
     val names = remember(categories) {
-        val rest = Plans.orderedExpenseCategories(categories).filter { it !in coreGoals }
+        val rest = Plans.orderedExpenseCategories(categories)
+            .filter { it !in coreGoals && !it.equals("Коммуналка", ignoreCase = true) }
         coreGoals + rest
     }
     val values = remember { mutableStateMapOf<String, String>() }
@@ -182,16 +184,15 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
                     ) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("💰 Деньги сейчас", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                            MoneyField(card, { card = it }, "На карте ($currency)")
-                            QuickChips(listOf(5_000L, 10_000L, 20_000L, 50_000L)) { d -> card = addDelta(card, d) }
-                            MoneyField(cash, { cash = it }, "Наличными ($currency)")
-                            MoneyField(income, { income = it }, "Ежемесячный доход ($currency)")
+                            Text("💼 Официальная зарплата", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Укажите постоянную зарплату без премий (премию вы сможете рассчитывать и фиксировать отдельно). Изменить можно в любой момент в «Ещё» → «Зарплата и премия».",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            MoneyField(income, { income = it }, "Официальная зарплата без премий ($currency)")
                             QuickChips(listOf(50_000L, 100_000L, 150_000L, 200_000L)) { d -> income = addDelta(income, d) }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(checked = recordIncome, onCheckedChange = { recordIncome = it })
-                                Text("Записать этот доход в текущий месяц", style = MaterialTheme.typography.bodySmall)
-                            }
+                            MoneyField(allowance, { allowance = it }, "Пособие в месяц, если есть ($currency)")
                         }
                     }
                     Surface(
@@ -338,9 +339,17 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = repeatPlanNextMonth, onCheckedChange = { repeatPlanNextMonth = it })
+                        Text(
+                            "Переносить этот план на следующий месяц (можно скорректировать в любой момент)",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = billsAlreadyPaid, onCheckedChange = { billsAlreadyPaid = it })
                         Text(
-                            "Обязательные платежи в этом месяце уже оплачены (не вычитать из текущего баланса)",
+                            "Обязательные платежи в этом месяце уже оплачены",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -384,16 +393,27 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     name = name,
                                     partner = partner,
                                     currency = currency,
-                                    cardCents = Fmt.parseCents(card) ?: 0L,
-                                    cashCents = Fmt.parseCents(cash) ?: 0L,
+                                    cardCents = 0L,
+                                    cashCents = 0L,
                                     incomeCents = incomeCents,
-                                    recordIncome = recordIncome,
+                                    recordIncome = false,
                                     plan = plan,
                                     billsAlreadyPaid = billsAlreadyPaid,
                                     savingsPercent = savingsPercent,
                                     initialDeposits = deposits.toList()
                                 )
                             )
+                            val allowanceCents = Fmt.parseCents(allowance) ?: 0L
+                            if (allowanceCents > 0L) {
+                                vm.saveSalaryAndBonus(
+                                    monthlyIncomeCents = incomeCents,
+                                    fixedAllowanceCents = allowanceCents,
+                                    expectedBonusCents = settings.expectedBonus,
+                                    bonusBaseCents = settings.bonusBase,
+                                    bonusPercent = settings.bonusPercent,
+                                    bonusDeductNdfl = settings.bonusDeductNdfl
+                                )
+                            }
                             if (salary1Days.isNotBlank() || salary2Days.isNotBlank() || benefitsDay.isNotBlank() || bonusDay.isNotBlank()) {
                                 vm.setIncomeDates(salary1Days, salary2Days, benefitsDay, bonusDay)
                             }
