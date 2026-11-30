@@ -450,15 +450,20 @@ function handleVkUpdate_(data) {
       const pl = msg.payload ? JSON.parse(msg.payload) : null;
       if (pl && pl.shop) shopAct = String(pl.shop);
     } catch (e) {}
-    const out = withLock_(25, function () {
-      if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
-      if (shopAct) return handleShopAction_(who, shopAct);
-      if (msg.text && /^очистить чат$/i.test(normalizeCommand_(msg.text))) {
+    let out = null;
+    if (shopAct) {
+      if (!(data.event_id && seenBefore_('vk_' + data.event_id))) out = handleShopAction_(who, shopAct);
+    } else if (msg.text && /^очистить чат$/i.test(normalizeCommand_(msg.text))) {
+      if (!(data.event_id && seenBefore_('vk_' + data.event_id))) {
         clearVkChat_(msg.peer_id);
-        return { text: '🧹 Чат очищен! Данные в таблице сохранены.' };
+        out = { text: '🧹 Чат очищен! Данные в таблице сохранены.' };
       }
-      return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
-    });
+    } else {
+      out = withLock_(25, function () {
+        if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
+        return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
+      });
+    }
     deliver_(out, function (t, o) {
       if (shopAct && o && o.vkInline && editVkShopMsg_(msg.peer_id, t, o.vkInline)) return;
       const cmid = sendVk_(msg.peer_id, t, o);
@@ -501,10 +506,10 @@ function notifyPerson_(p, text) {
 
 function clearTgChat_(chatId, lastMsgId) {
   if (!isConfigured_(TELEGRAM_BOT_TOKEN) || !lastMsgId) return;
-  const from = Math.max(1, Number(lastMsgId) - 40);
+  const from = Math.max(1, Number(lastMsgId) - 99);
   const ids = [];
   for (let id = Number(lastMsgId); id >= from; id--) ids.push(id);
-  // deleteMessages (Bot API 7.0+) удаляет пачкой до 100 сообщений одним запросом
+  // deleteMessages (Bot API 7.0+) удаляет до 100 сообщений одним запросом
   tgApi_('deleteMessages', { chat_id: chatId, message_ids: ids });
 }
 
@@ -512,23 +517,35 @@ function clearVkChat_(peerId) {
   if (!isConfigured_(VK_TOKEN)) return;
   try {
     const cache = CacheService.getScriptCache();
-    const raw = cache.get('vk_bot_cmids_' + peerId);
-    const cmids = raw ? JSON.parse(raw) : [];
-    if (Array.isArray(cmids) && cmids.length > 0) {
+    // Получаем последние 200 сообщений диалога и удаляем все сообщения бота (delete_for_all: 1)
+    const histResp = UrlFetchApp.fetch('https://api.vk.com/method/messages.getHistory', {
+      method: 'post',
+      payload: { peer_id: String(peerId), count: '200', access_token: VK_TOKEN, v: '5.199' },
+      muteHttpExceptions: true
+    });
+    const hj = JSON.parse(histResp.getContentText() || '{}');
+    const items = (hj.response && hj.response.items) || [];
+    const botCmids = [];
+    for (let i = 0; i < items.length; i++) {
+      if (items[i] && Number(items[i].from_id) < 0 && items[i].conversation_message_id) {
+        botCmids.push(items[i].conversation_message_id);
+      }
+    }
+    if (botCmids.length > 0) {
       UrlFetchApp.fetch('https://api.vk.com/method/messages.delete', {
         method: 'post',
         payload: {
           peer_id: String(peerId),
-          cmids: cmids.join(','),
+          cmids: botCmids.slice(0, 100).join(','),
           delete_for_all: '1',
           access_token: VK_TOKEN,
           v: '5.199'
         },
         muteHttpExceptions: true
       });
-      cache.remove('vk_bot_cmids_' + peerId);
-      cache.remove('vk_shop_cmid_' + peerId);
     }
+    cache.remove('vk_bot_cmids_' + peerId);
+    cache.remove('vk_shop_cmid_' + peerId);
     UrlFetchApp.fetch('https://api.vk.com/method/messages.deleteConversation', {
       method: 'post',
       payload: { peer_id: String(peerId), access_token: VK_TOKEN, v: '5.199' },
@@ -688,7 +705,7 @@ function respond_(who, rawText) {
   if (/^(список|список покупок|создать список|создать список покупок|список продуктов|покупки)$/.test(cmd)) return shopMenuOut_(0);
   if (/^(каталог|продукты|отделы|категории продуктов)$/.test(cmd)) return shopMenuOut_(0);
   if (/^каталог\s+\d+$/.test(cmd)) return { text: shoppingCategoryByNum_(Number(cmd.split(' ')[1])) };
-  if (/^(очистить список|сбросить список)$/.test(cmd)) return { text: shoppingClear_() };
+  if (/^(очистить список|сбросить список|сбросить корзину|очистить корзину)$/.test(cmd)) return { text: shoppingClear_() };
   if (/^(отправить список|отправить антону|отправь список|отправь антону)$/.test(cmd)) return { text: shoppingSend_(ctx) };
   if (/^(купить|дописать|\+список)\s+/i.test(rawText.trim())) return { text: shoppingAdd_(rawText) };
   if (/^(убрать|-список)\s+/i.test(rawText.trim())) return { text: shoppingRemove_(rawText) };
@@ -771,14 +788,21 @@ const PRODUCT_CATALOG = [
 
 function getShoppingList_() {
   try {
-    const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_LIST');
+    const cache = CacheService.getScriptCache();
+    let raw = cache.get('SHOPPING_LIST');
+    if (raw === null) {
+      raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_LIST') || '[]';
+      cache.put('SHOPPING_LIST', raw, 21600);
+    }
     const arr = raw ? JSON.parse(raw) : [];
     return Array.isArray(arr) ? arr : [];
   } catch (e) { return []; }
 }
 
 function saveShoppingList_(list) {
-  PropertiesService.getScriptProperties().setProperty('SHOPPING_LIST', JSON.stringify(list));
+  const raw = JSON.stringify(list);
+  try { CacheService.getScriptCache().put('SHOPPING_LIST', raw, 21600); } catch (e) {}
+  PropertiesService.getScriptProperties().setProperty('SHOPPING_LIST', raw);
 }
 
 function findCatalogCategory_(cmd) {
@@ -1119,8 +1143,13 @@ function shopMenuOut_(page) {
   const navLabel = p === 0 ? 'Ещё отделы ➡️' : '⬅️ Первые отделы';
   vkRows.push([vkBtn_(navLabel, 'secondary', 'menu:' + (1 - p)), vkBtn_('⭐ Базовый набор', 'primary', 'basic')]);
   tgRows.push([tgBtn_(navLabel, 'menu:' + (1 - p)), tgBtn_('⭐ Базовый набор', 'basic')]);
-  vkRows.push([vkBtn_('📋 Список (' + list.length + ')', 'secondary', 'show'), vkBtn_('📨 Антону', 'positive', 'send')]);
-  tgRows.push([tgBtn_('📋 Список (' + list.length + ')', 'show'), tgBtn_('📨 Антону', 'send')]);
+  vkRows.push([vkBtn_('📋 Список (' + list.length + ')', 'secondary', 'show'), vkBtn_('🗑 Сброс', 'negative', 'clear')]);
+  tgRows.push([tgBtn_('📋 Список (' + list.length + ')', 'show'), tgBtn_('🗑 Сброс', 'clear')]);
+  if (list.length > 0) {
+    // Заменяем кнопку «Базовый набор» на «Отправить Антону» когда корзина не пуста, чтобы остаться в лимите 10 кнопок VK
+    vkRows[vkRows.length - 2][1] = vkBtn_('📨 Отправить Антону', 'positive', 'send');
+    tgRows[tgRows.length - 2][1] = tgBtn_('📨 Отправить Антону', 'send');
+  }
   const text = '🛒 Выберите отдел (сейчас в списке: ' + list.length + ' поз.)\nИли допишите своё текстом: «купить салфетки, кофе»';
   return { text: text, vkInline: vkRows, tgInline: tgRows };
 }
