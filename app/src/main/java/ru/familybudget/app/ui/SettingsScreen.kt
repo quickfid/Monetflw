@@ -154,7 +154,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             androidx.compose.material3.Checkbox(checked = clearCloud, onCheckedChange = { clearCloud = it })
                             Text(
-                                "Также очистить Google Таблицу (чтобы не подгрузились старые траты)",
+                                "Также очистить Google Таблицу и сбросить лимиты/траты ботов",
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
