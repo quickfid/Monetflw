@@ -139,7 +139,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
     val expenseCats = remember(categories) { Plans.orderedExpenseCategories(categories) }
     val topCats = remember {
-        listOf("Продукты", "Транспорт", "Прочие расходы", "Маркетплейсы", "Сплит и рассрочки")
+        listOf("Продукты", "Транспорт", "Прочие расходы", "Покупки", "Сплит и рассрочки")
     }
     if (showQuickExpense) {
         var quickCat by remember(quickPreselectedCat) {
@@ -408,7 +408,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (planBudget > 0) "Осталось по плану" else "План на месяц",
+                            if (planBudget > 0) "Можно потратить" else "План на месяц",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -447,21 +447,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             color = statusColor,
                             trackColor = Color.White.copy(alpha = 0.2f)
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                "Потрачено: ${money(planSpent, false)} из ${money(planBudget, false)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                            if (settings.monthlyIncome > 0L) {
-                                Text(
-                                    "💼 ЗП: ${money(settings.monthlyIncome, false)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color(0xFFA7F3D0),
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
+                        Text(
+                            "Потрачено: ${money(planSpent, false)} из ${money(planBudget, false)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White.copy(alpha = 0.85f)
+                        )
                     }
 
                     if (planBudget > 0 && f.daysLeft > 0) {
@@ -592,11 +582,22 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            "Таймлайн месяца",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Таймлайн месяца",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Нажмите для оплаты",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         upcomingBills.forEach { m ->
                             val isPaid = m.id in md.paid
                             Row(
