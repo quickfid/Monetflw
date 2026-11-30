@@ -71,7 +71,9 @@ data class OnboardingData(
     /** Общий план трат на месяц (в копейках), заданный вручную. */
     val monthlyBudgetCents: Long = 0L,
     /** Сплиты, рассрочки и обязательные платежи с датой списания. */
-    val splits: List<Mandatory> = emptyList()
+    val splits: List<Mandatory> = emptyList(),
+    /** Пользовательские даты (день месяца 1–31) для обязательных категорий. */
+    val planDays: Map<String, Int> = emptyMap()
 )
 
 class BudgetViewModel(app: Application) : AndroidViewModel(app) {
@@ -337,8 +339,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             }
             val primaryAccount = accs.firstOrNull()?.name.orEmpty()
 
-            // Сначала сохраняем план (он создаёт обязательные платежи).
-            savePlanInternal(nowYm, d.plan, d.incomeCents)
+            // Сначала сохраняем план (он создаёт обязательные платежи с указанными датами).
+            savePlanInternal(nowYm, d.plan, d.incomeCents, d.planDays)
 
             // Сохраняем сплиты и рассрочки, добавленные на стартовом экране.
             for (sp in d.splits) {
@@ -432,7 +434,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun savePlanInternal(ym: YearMonth, items: Map<String, Long>, incomeCents: Long) {
+    private suspend fun savePlanInternal(
+        ym: YearMonth,
+        items: Map<String, Long>,
+        incomeCents: Long,
+        dayOverrides: Map<String, Int> = emptyMap()
+    ) {
         val rows = items.filter { it.value > 0 }.map { PlanItem(ym = ym.toString(), category = it.key, amountCents = it.value) }
         db.withTransaction {
             dao.clearPlan(ym.toString())
@@ -446,21 +453,26 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 fixedPromptYm = if (ym == YearMonth.now()) ym.toString() else st.fixedPromptYm
             )
         }
-        syncBills(ym, rows)
+        syncBills(ym, rows, dayOverrides)
         message = "План сохранён 🎉"
     }
 
     /** Ежемесячные платежи (аренда, кредит, связь, коммунальные) получают галочку «оплачено». */
-    private suspend fun syncBills(ym: YearMonth, rows: List<PlanItem>) {
+    private suspend fun syncBills(
+        ym: YearMonth,
+        rows: List<PlanItem>,
+        dayOverrides: Map<String, Int> = emptyMap()
+    ) {
         if (ym < YearMonth.now()) return
         val existing = dao.mandatoryOnce()
         rows.filter { Fmt.isBill(it.category) }.forEach { r ->
+            val customDay = dayOverrides[r.category]?.coerceIn(1, 31)
             val found = existing.firstOrNull { it.category == r.category }
             if (found != null) {
-                dao.updateMandatory(found.copy(amountCents = r.amountCents))
+                dao.updateMandatory(found.copy(amountCents = r.amountCents, day = customDay ?: found.day))
             } else {
                 dao.insertMandatory(
-                    Mandatory(name = r.category, day = Fmt.billDay(r.category), amountCents = r.amountCents, category = r.category)
+                    Mandatory(name = r.category, day = customDay ?: Fmt.billDay(r.category), amountCents = r.amountCents, category = r.category)
                 )
             }
         }

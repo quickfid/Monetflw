@@ -600,7 +600,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         upcomingBills.forEach { m ->
                             val isPaid = m.id in md.paid
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { vm.toggleMandatory(m, ym, !isPaid) }
+                                    .padding(vertical = 4.dp, horizontal = 2.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {

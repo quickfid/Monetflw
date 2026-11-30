@@ -52,9 +52,10 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var allowance by remember { mutableStateOf("") }
     var forNextMonth by remember { mutableStateOf(isEndOfMonth) }
 
-    // Шаг 2: Обязательные категории + свои доп. категории + сплиты и рассрочки
+    // Шаг 2: Обязательные категории + даты платежей + свои доп. категории + сплиты и рассрочки
     val selectedCats = remember { mutableStateMapOf<String, Boolean>() }
     val catAmounts = remember { mutableStateMapOf<String, String>() }
+    val catDays = remember { mutableStateMapOf<String, String>() }
     val customCats = remember { mutableStateListOf<Pair<String, Long>>() }
     var customCatName by remember { mutableStateOf("") }
     var customCatAmount by remember { mutableStateOf("") }
@@ -151,7 +152,10 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                         initialDeposits = deposits.toList(),
                                         forNextMonth = forNextMonth,
                                         monthlyBudgetCents = totalIncomeCents,
-                                        splits = splits.toList()
+                                        splits = splits.toList(),
+                                        planDays = catDays.mapNotNull { (k, v) ->
+                                            v.toIntOrNull()?.coerceIn(1, 31)?.let { k to it }
+                                        }.toMap()
                                     )
                                 )
                             }
@@ -280,11 +284,31 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                     }
 
                     ONBOARD_CATS.filter { selectedCats[it] == true }.forEach { cat ->
-                        MoneyField(
-                            value = catAmounts[cat].orEmpty(),
-                            onChange = { catAmounts[cat] = it },
-                            label = "$cat ($cur/мес)"
-                        )
+                        val isBillCat = Fmt.isBill(cat)
+                        if (isBillCat) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Box(Modifier.weight(1.4f)) {
+                                    MoneyField(
+                                        value = catAmounts[cat].orEmpty(),
+                                        onChange = { catAmounts[cat] = it },
+                                        label = "$cat ($cur)"
+                                    )
+                                }
+                                Box(Modifier.weight(0.75f)) {
+                                    TextField2(
+                                        value = catDays[cat] ?: Fmt.billDay(cat).toString(),
+                                        onChange = { s -> catDays[cat] = s.filter { it.isDigit() }.take(2) },
+                                        label = "День"
+                                    )
+                                }
+                            }
+                        } else {
+                            MoneyField(
+                                value = catAmounts[cat].orEmpty(),
+                                onChange = { catAmounts[cat] = it },
+                                label = "$cat ($cur/мес)"
+                            )
+                        }
                     }
 
                     // Свои дополнительные категории
