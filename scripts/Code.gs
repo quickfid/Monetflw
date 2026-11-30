@@ -56,6 +56,7 @@ function doPost(e) {
       case 'exportReport': return exportReport_(data);
       case 'getOperations': return getOperations_(data);
       case 'deleteOperation': return deleteOperation_(data);
+      case 'clearAll': return clearAll_();
       case 'addOperations': return addOperations_(data);
       case 'addOperation': return addOperation_(data);
       default: return json_({ ok: false, error: 'unknown_action' });
@@ -97,6 +98,15 @@ function addOperations_(data) {
   const parsed = Object.keys(byId).map(function (k) { return byId[k]; });
   const res = withLock_(25, function () { return upsertOps_(parsed); });
   return json_({ ok: true, count: res.results.length, updatedAt: res.updatedAt, results: res.results });
+}
+
+function clearAll_() {
+  const sheet = ensureOperationsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.deleteRows(2, lastRow - 1);
+  }
+  return json_({ ok: true, cleared: Math.max(0, lastRow - 1) });
 }
 
 function deleteOperation_(data) {

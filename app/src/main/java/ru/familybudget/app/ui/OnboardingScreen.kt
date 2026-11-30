@@ -64,6 +64,9 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var cash by rememberSaveable { mutableStateOf("") }
     var income by rememberSaveable { mutableStateOf("") }
     var allowance by rememberSaveable { mutableStateOf("") }
+    val todayDate = remember { java.time.LocalDate.now() }
+    val isMonthEnd = todayDate.dayOfMonth >= 28
+    var forNextMonth by rememberSaveable { mutableStateOf(isMonthEnd) }
     var repeatPlanNextMonth by rememberSaveable { mutableStateOf(true) }
     var billsAlreadyPaid by rememberSaveable { mutableStateOf(false) }
     var savingsPercent by rememberSaveable { mutableIntStateOf(10) }
@@ -338,6 +341,28 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                         }
                     }
 
+                    if (isMonthEnd) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(checked = forNextMonth, onCheckedChange = { forNextMonth = it })
+                                Column {
+                                    Text("📅 Конец месяца (${todayDate.dayOfMonth}-е число)", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                                    Text(
+                                        "Настроить план сразу на следующий месяц (${Fmt.monthTitle(java.time.YearMonth.now().plusMonths(1))})",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = repeatPlanNextMonth, onCheckedChange = { repeatPlanNextMonth = it })
                         Text(
@@ -400,7 +425,8 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     plan = plan,
                                     billsAlreadyPaid = billsAlreadyPaid,
                                     savingsPercent = savingsPercent,
-                                    initialDeposits = deposits.toList()
+                                    initialDeposits = deposits.toList(),
+                                    forNextMonth = forNextMonth
                                 )
                             )
                             val allowanceCents = Fmt.parseCents(allowance) ?: 0L
