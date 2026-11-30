@@ -116,8 +116,14 @@ object Stats {
         val projected = projectedVariable + billsExpected + otherPaid + otherUnpaid
         val incomeTotal = if (isPast) summary.income else maxOf(summary.income, expectedIncome)
         val projectedBalance = summary.opening + incomeTotal - projected
-        val daysLeft = if (isCurrent) days - elapsed + 1 else 0
-        val safeDaily = if (isCurrent && daysLeft > 0) {
+        val isNextMonthFromEnd = ym == current.plusMonths(1) && today.dayOfMonth >= 28
+        val remainingCurrentDays = (current.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+        val daysLeft = when {
+            isCurrent -> days - elapsed + 1
+            isNextMonthFromEnd -> remainingCurrentDays + days
+            else -> 0
+        }
+        val safeDaily = if ((isCurrent || isNextMonthFromEnd) && daysLeft > 0) {
             val pool = if (budget > 0) budget - summary.expense - billsRemaining
             else summary.opening + incomeTotal - summary.expense - billsRemaining
             (pool / daysLeft).coerceAtLeast(0L)
