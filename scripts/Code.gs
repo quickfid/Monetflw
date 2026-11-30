@@ -5,11 +5,11 @@
  * КАК ПОДКЛЮЧИТЬ БОТОВ
  * 1. Вставьте токены TELEGRAM_BOT_TOKEN и VK_TOKEN.
  * 2. Напишите боту любое сообщение: он ответит вашим ID (Telegram или VK).
- *    Впишите ID в PEOPLE ниже (поля tg и vk). Незнакомым ботом не пользоваться.
+ * Впишите ID в PEOPLE ниже (поля tg и vk). Незнакомым ботом не пользоваться.
  * 3. Развернуть → Управление развёртываниями → Изменить → Новая версия.
  * 4. Один раз запустите из редактора: setTelegramWebhook() и setTelegramCommands().
  * 5. VK: Управление сообществом → Callback API → адрес /exec, событие «Входящее сообщение»,
- *    при желании задайте секретный ключ и впишите его в VK_SECRET.
+ * при желании задайте секретный ключ и впишите его в VK_SECRET.
  *
  * Имена в sheetName должны совпадать с «Людьми» в приложении (Ещё → Люди).
  */
@@ -20,10 +20,10 @@ const OPERATIONS_SHEET = 'Операции';
 const REQUESTS_SHEET = '_API_Requests';
 const API_TOKEN = 'mf9kX2pQ7vL4nR8wZ3cB6yH1jT5dN0sA4eG8';
 
-const TELEGRAM_BOT_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_TELEGRAM_БОТА';
-const VK_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_VK_СООБЩЕСТВА';
-const VK_CONFIRMATION = '';  // строка подтверждения Callback API
-const VK_SECRET = '';        // секретный ключ Callback API (необязательно)
+const VK_TOKEN = 'vk1.a.VN8VsGyM06lkVQZUwWh-EIWP1VQUzk0oN1ISK2pej9f6-R4rNNjneYK2rj6PooLjHvODxUnT_BFURvZJkj46G789pNLEBDOB6RKaUMQxQ_l3ESoUpe4rj0OYsngNFW1OnbzR_KubsxEhDLLc2ol2DHOKlPwMj8Q0pjXcF4Doq8BBZ4IinzxK7JRWMs6CQus314LlbsKVXKjSOwP3RD0IZA';
+const TELEGRAM_BOT_TOKEN = '9152707129:AAG3FFzkEMfEcFZlyZnQb8NX5ou7Kx3ATKs';
+const VK_CONFIRMATION = ''; // строка подтверждения Callback API
+const VK_SECRET = ''; // секретный ключ Callback API (необязательно)
 
 const DEFAULT_ACCOUNT = 'Карта';
 const CASH_ACCOUNT = 'Наличные';
@@ -34,970 +34,970 @@ const HUGE_EXPENSE = 15000;
 const NOTIFY_PARTNER_FROM = 3000;
 
 const BASIC_WEEKLY_PACK = [
-  'Молоко — 1 л', 'Хлеб — 1 шт', 'Яйца куриные — 1 уп', 'Сыр — 1 шт',
-  'Куриное филе — 1 кг', 'Бананы — 1 кг', 'Огурцы — 0.5 кг', 'Томаты — 0.5 кг'
+ 'Молоко — 1 л', 'Хлеб — 1 шт', 'Яйца куриные — 1 уп', 'Сыр — 1 шт',
+ 'Куриное филе — 1 кг', 'Бананы — 1 кг', 'Огурцы — 0.5 кг', 'Томаты — 0.5 кг'
 ];
 
 const PEOPLE = {
-  anton: { key: 'anton', sheetName: 'Антон', aliases: [], nick: 'Антон', wrote: 'записал', tg: '1042855366', vk: '' },
-  dasha: { key: 'dasha', sheetName: 'Дарья', aliases: ['Даша', 'Жена'], nick: 'Даша', wrote: 'записала', tg: '', vk: '' }
+ anton: { key: 'anton', sheetName: 'Антон', aliases: [], nick: 'Антон', wrote: 'записал', tg: '1042855366', vk: '' },
+ dasha: { key: 'dasha', sheetName: 'Дарья', aliases: ['Даша', 'Жена'], nick: 'Даша', wrote: 'записала', tg: '', vk: '' }
 };
 
 // ═════════════════════════ 2. ВХОДНАЯ ТОЧКА ═════════════════════════
 function doPost(e) {
-  try {
-    const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (data.type === 'confirmation') return ContentService.createTextOutput(VK_CONFIRMATION);
-    if (data.type === 'message_new') return handleVkUpdate_(data);
-    if (data.callback_query || data.message) return handleTelegramUpdate_(data);
+ try {
+ const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+ if (data.type === 'confirmation') return ContentService.createTextOutput(VK_CONFIRMATION);
+ if (data.type === 'message_new') return handleVkUpdate_(data);
+ if (data.callback_query || data.message) return handleTelegramUpdate_(data);
 
-    if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
-    switch (data.action) {
-      case 'exportReport': return exportReport_(data);
-      case 'getOperations': return getOperations_(data);
-      case 'deleteOperation': return deleteOperation_(data);
-      case 'addOperations': return addOperations_(data);
-      case 'addOperation': return addOperation_(data);
-      default: return json_({ ok: false, error: 'unknown_action' });
-    }
-  } catch (err) {
-    return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
-  }
+ if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
+ switch (data.action) {
+ case 'exportReport': return exportReport_(data);
+ case 'getOperations': return getOperations_(data);
+ case 'deleteOperation': return deleteOperation_(data);
+ case 'addOperations': return addOperations_(data);
+ case 'addOperation': return addOperation_(data);
+ default: return json_({ ok: false, error: 'unknown_action' });
+ }
+ } catch (err) {
+ return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
+ }
 }
 
 function doGet(e) {
-  const token = String((e && e.parameter && e.parameter.token) || '');
-  if (!constantTimeEqual_(token, API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
-  try {
-    const sheet = openSpreadsheet_().getSheetByName(OPERATIONS_SHEET);
-    return json_({ ok: true, sheet: OPERATIONS_SHEET, rows: sheet ? Math.max(0, sheet.getLastRow() - 1) : 0 });
-  } catch (err) {
-    return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
-  }
+ const token = String((e && e.parameter && e.parameter.token) || '');
+ if (!constantTimeEqual_(token, API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
+ try {
+ const sheet = openSpreadsheet_().getSheetByName(OPERATIONS_SHEET);
+ return json_({ ok: true, sheet: OPERATIONS_SHEET, rows: sheet ? Math.max(0, sheet.getLastRow() - 1) : 0 });
+ } catch (err) {
+ return json_({ ok: false, error: 'server_error', message: String((err && err.message) || err) });
+ }
 }
 
 // ═════════════════════════ 3. API ДЛЯ ANDROID ═════════════════════════
 function addOperation_(data) {
-  const op = validateOp_(data);
-  if (op.error) return json_({ ok: false, error: op.error });
-  const res = withLock_(20, function () { return upsertOps_([op]); });
-  const x = res.results[0];
-  return json_({ ok: true, duplicate: x.updated, updated: x.updated, row: x.row, updatedAt: res.updatedAt });
+ const op = validateOp_(data);
+ if (op.error) return json_({ ok: false, error: op.error });
+ const res = withLock_(20, function () { return upsertOps_([op]); });
+ const x = res.results[0];
+ return json_({ ok: true, duplicate: x.updated, updated: x.updated, row: x.row, updatedAt: res.updatedAt });
 }
 
 function addOperations_(data) {
-  const items = Array.isArray(data.operations) ? data.operations : [];
-  if (!items.length || items.length > 100) return json_({ ok: false, error: 'invalid_batch_size' });
-  const byId = {};
-  for (let i = 0; i < items.length; i++) {
-    const op = validateOp_(items[i]);
-    if (op.error) return json_({ ok: false, error: op.error, index: i });
-    byId[op.requestId] = op; // повтор в пакете: побеждает последний
-  }
-  const parsed = Object.keys(byId).map(function (k) { return byId[k]; });
-  const res = withLock_(25, function () { return upsertOps_(parsed); });
-  return json_({ ok: true, count: res.results.length, updatedAt: res.updatedAt, results: res.results });
+ const items = Array.isArray(data.operations) ? data.operations : [];
+ if (!items.length || items.length > 100) return json_({ ok: false, error: 'invalid_batch_size' });
+ const byId = {};
+ for (let i = 0; i < items.length; i++) {
+ const op = validateOp_(items[i]);
+ if (op.error) return json_({ ok: false, error: op.error, index: i });
+ byId[op.requestId] = op; // повтор в пакете: побеждает последний
+ }
+ const parsed = Object.keys(byId).map(function (k) { return byId[k]; });
+ const res = withLock_(25, function () { return upsertOps_(parsed); });
+ return json_({ ok: true, count: res.results.length, updatedAt: res.updatedAt, results: res.results });
 }
 
 function deleteOperation_(data) {
-  const requestId = String(data.requestId || '').trim();
-  if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return json_({ ok: false, error: 'invalid_request_id' });
-  const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), requestId); });
-  return json_({ ok: true, deleted: res.deleted, notFound: !!res.notFound, updatedAt: res.updatedAt });
+ const requestId = String(data.requestId || '').trim();
+ if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return json_({ ok: false, error: 'invalid_request_id' });
+ const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), requestId); });
+ return json_({ ok: true, deleted: res.deleted, notFound: !!res.notFound, updatedAt: res.updatedAt });
 }
 
 function getOperations_(data) {
-  const ss = openSpreadsheet_();
-  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
-  if (!sheet) return json_({ ok: true, operations: [], serverTime: Date.now() });
-  const tz = ss.getSpreadsheetTimeZone();
-  const since = Number(data && data.since) || 0;
-  const reqs = getRequestsSheet_(ss);
-  const rowToMeta = {};
-  const tombstones = [];
-  if (reqs.getLastRow() > 1) {
-    const rv = reqs.getRange(2, 1, reqs.getLastRow() - 1, 5).getValues();
-    for (let i = 0; i < rv.length; i++) {
-      const id = String(rv[i][0] || '').trim();
-      const rowNum = Number(rv[i][1]) || 0;
-      const isDel = rv[i][3] === true || String(rv[i][3]).toLowerCase() === 'true';
-      const upd = Number(rv[i][4]) || (rv[i][2] instanceof Date ? rv[i][2].getTime() : 0);
-      if (!id) continue;
-      if (isDel) {
-        if (!since || upd >= since) tombstones.push({ id: id, uid: id, deleted: true, updatedAt: upd });
-      } else if (rowNum > 1) {
-        rowToMeta[rowNum] = { id: id, updatedAt: upd };
-      }
-    }
-  }
-  const ops = [];
-  const lastRow = sheet.getLastRow();
-  if (lastRow > 1) {
-    const vals = sheet.getRange(2, 1, lastRow - 1, 9).getValues();
-    for (let i = 0; i < vals.length; i++) {
-      const r = vals[i];
-      const amount = Number(r[1]);
-      if (!r[0] || !isFinite(amount) || amount <= 0) continue;
-      const rowNum = i + 2;
-      const meta = rowToMeta[rowNum];
-      if (since > 0 && meta && meta.updatedAt > 0 && meta.updatedAt < since) continue;
-      const uid = meta ? meta.id : ('row-' + rowNum);
-      ops.push({
-        id: uid,
-        uid: uid, // текущая версия приложения читает uid
-        date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10),
-        amount: amount,
-        type: String(r[2] || 'Расход'),
-        category: String(r[3] || ''),
-        comment: String(r[4] || ''),
-        paymentMethod: String(r[5] || ''),
-        person: String(r[6] || ''),
-        sourceAccount: String(r[7] || ''),
-        destinationAccount: String(r[8] || ''),
-        deleted: false,
-        updatedAt: meta ? meta.updatedAt : 0
-      });
-    }
-  }
-  for (let i = 0; i < tombstones.length; i++) ops.push(tombstones[i]);
-  return json_({ ok: true, operations: ops, serverTime: Date.now() });
+ const ss = openSpreadsheet_();
+ const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+ if (!sheet) return json_({ ok: true, operations: [], serverTime: Date.now() });
+ const tz = ss.getSpreadsheetTimeZone();
+ const since = Number(data && data.since) || 0;
+ const reqs = getRequestsSheet_(ss);
+ const rowToMeta = {};
+ const tombstones = [];
+ if (reqs.getLastRow() > 1) {
+ const rv = reqs.getRange(2, 1, reqs.getLastRow() - 1, 5).getValues();
+ for (let i = 0; i < rv.length; i++) {
+ const id = String(rv[i][0] || '').trim();
+ const rowNum = Number(rv[i][1]) || 0;
+ const isDel = rv[i][3] === true || String(rv[i][3]).toLowerCase() === 'true';
+ const upd = Number(rv[i][4]) || (rv[i][2] instanceof Date ? rv[i][2].getTime() : 0);
+ if (!id) continue;
+ if (isDel) {
+ if (!since || upd >= since) tombstones.push({ id: id, uid: id, deleted: true, updatedAt: upd });
+ } else if (rowNum > 1) {
+ rowToMeta[rowNum] = { id: id, updatedAt: upd };
+ }
+ }
+ }
+ const ops = [];
+ const lastRow = sheet.getLastRow();
+ if (lastRow > 1) {
+ const vals = sheet.getRange(2, 1, lastRow - 1, 9).getValues();
+ for (let i = 0; i < vals.length; i++) {
+ const r = vals[i];
+ const amount = Number(r[1]);
+ if (!r[0] || !isFinite(amount) || amount <= 0) continue;
+ const rowNum = i + 2;
+ const meta = rowToMeta[rowNum];
+ if (since > 0 && meta && meta.updatedAt > 0 && meta.updatedAt < since) continue;
+ const uid = meta ? meta.id : ('row-' + rowNum);
+ ops.push({
+ id: uid,
+ uid: uid, // текущая версия приложения читает uid
+ date: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10),
+ amount: amount,
+ type: String(r[2] || 'Расход'),
+ category: String(r[3] || ''),
+ comment: String(r[4] || ''),
+ paymentMethod: String(r[5] || ''),
+ person: String(r[6] || ''),
+ sourceAccount: String(r[7] || ''),
+ destinationAccount: String(r[8] || ''),
+ deleted: false,
+ updatedAt: meta ? meta.updatedAt : 0
+ });
+ }
+ }
+ for (let i = 0; i < tombstones.length; i++) ops.push(tombstones[i]);
+ return json_({ ok: true, operations: ops, serverTime: Date.now() });
 }
 
 function validateOp_(data) {
-  const requestId = String((data && data.requestId) || '').trim();
-  if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return { error: 'invalid_request_id' };
-  const amount = Number(String(data.amount).replace(',', '.'));
-  const type = String(data.type || '');
-  if (!isFinite(amount) || amount <= 0 || amount > 1e9 || ['Доход', 'Расход', 'Перевод'].indexOf(type) < 0) return { error: 'invalid_operation' };
-  const category = clean_(data.category, 100);
-  const person = clean_(data.person, 100);
-  const source = clean_(data.sourceAccount, 100);
-  const dest = clean_(data.destinationAccount, 100);
-  if (!category || !person) return { error: 'category_and_person_required' };
-  if (type === 'Перевод' && (!source || !dest || source === dest)) return { error: 'transfer_accounts_invalid' };
-  const when = /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || '')) ? new Date(String(data.date) + 'T12:00:00') : new Date();
-  return {
-    requestId: requestId,
-    rowValues: [when, amount, type, category, clean_(data.comment, 500), clean_(data.paymentMethod, 100), person,
-      type === 'Перевод' ? source : '', type === 'Перевод' ? dest : '']
-  };
+ const requestId = String((data && data.requestId) || '').trim();
+ if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return { error: 'invalid_request_id' };
+ const amount = Number(String(data.amount).replace(',', '.'));
+ const type = String(data.type || '');
+ if (!isFinite(amount) || amount <= 0 || amount > 1e9 || ['Доход', 'Расход', 'Перевод'].indexOf(type) < 0) return { error: 'invalid_operation' };
+ const category = clean_(data.category, 100);
+ const person = clean_(data.person, 100);
+ const source = clean_(data.sourceAccount, 100);
+ const dest = clean_(data.destinationAccount, 100);
+ if (!category || !person) return { error: 'category_and_person_required' };
+ if (type === 'Перевод' && (!source || !dest || source === dest)) return { error: 'transfer_accounts_invalid' };
+ const when = /^\d{4}-\d{2}-\d{2}$/.test(String(data.date || '')) ? new Date(String(data.date) + 'T12:00:00') : new Date();
+ return {
+ requestId: requestId,
+ rowValues: [when, amount, type, category, clean_(data.comment, 500), clean_(data.paymentMethod, 100), person,
+ type === 'Перевод' ? source : '', type === 'Перевод' ? dest : '']
+ };
 }
 
 /** Единая запись операций: и для приложения, и для ботов. Вызывать под блокировкой. */
 function upsertOps_(ops, opts) {
-  const ss = openSpreadsheet_();
-  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
-  if (!sheet) throw new Error('Не найден лист «Операции»');
-  const reqs = getRequestsSheet_(ss);
-  const map = (opts && opts.fresh) ? {} : buildRequestMap_(reqs); // fresh: новые UUID, искать дубли не нужно
-  const nowMs = Date.now();
-  const results = [];
-  const newRows = [];
-  const newReqs = [];
-  const startRow = Math.max(2, sheet.getLastRow() + 1); // строка 1 — заголовки
-  let nextRow = startRow;
+ const ss = openSpreadsheet_();
+ const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+ if (!sheet) throw new Error('Не найден лист «Операции»');
+ const reqs = getRequestsSheet_(ss);
+ const map = (opts && opts.fresh) ? {} : buildRequestMap_(reqs); // fresh: новые UUID, искать дубли не нужно
+ const nowMs = Date.now();
+ const results = [];
+ const newRows = [];
+ const newReqs = [];
+ const startRow = Math.max(2, sheet.getLastRow() + 1); // строка 1 — заголовки
+ let nextRow = startRow;
 
-  ops.forEach(function (op) {
-    const ex = map[op.requestId];
-    if (ex && !ex.deleted && ex.sheetRow > 1) {
-      sheet.getRange(ex.sheetRow, 1, 1, 9).setValues([op.rowValues]);
-      reqs.getRange(ex.reqRow, 3, 1, 3).setValues([[new Date(nowMs), false, nowMs]]);
-      results.push({ requestId: op.requestId, row: ex.sheetRow, updated: true });
-      return;
-    }
-    const row = nextRow++;
-    newRows.push(op.rowValues);
-    if (ex) { // ранее удалённый requestId: оживляем запись реестра на новой строке
-      reqs.getRange(ex.reqRow, 2, 1, 4).setValues([[row, new Date(nowMs), false, nowMs]]);
-    } else {
-      newReqs.push([op.requestId, row, new Date(nowMs), false, nowMs]);
-    }
-    results.push({ requestId: op.requestId, row: row, updated: false });
-  });
+ ops.forEach(function (op) {
+ const ex = map[op.requestId];
+ if (ex && !ex.deleted && ex.sheetRow > 1) {
+ sheet.getRange(ex.sheetRow, 1, 1, 9).setValues([op.rowValues]);
+ reqs.getRange(ex.reqRow, 3, 1, 3).setValues([[new Date(nowMs), false, nowMs]]);
+ results.push({ requestId: op.requestId, row: ex.sheetRow, updated: true });
+ return;
+ }
+ const row = nextRow++;
+ newRows.push(op.rowValues);
+ if (ex) { // ранее удалённый requestId: оживляем запись реестра на новой строке
+ reqs.getRange(ex.reqRow, 2, 1, 4).setValues([[row, new Date(nowMs), false, nowMs]]);
+ } else {
+ newReqs.push([op.requestId, row, new Date(nowMs), false, nowMs]);
+ }
+ results.push({ requestId: op.requestId, row: row, updated: false });
+ });
 
-  if (newRows.length) {
-    sheet.getRange(startRow, 1, newRows.length, 9).setValues(newRows);
-    sheet.getRange(startRow, 1, newRows.length, 1).setNumberFormat('yyyy-mm-dd');
-    sheet.getRange(startRow, 2, newRows.length, 1).setNumberFormat('#,##0.00');
-  }
-  if (newReqs.length) {
-    reqs.getRange(reqs.getLastRow() + 1, 1, newReqs.length, 5).setValues(newReqs);
-  }
-  return { results: results, updatedAt: nowMs };
+ if (newRows.length) {
+ sheet.getRange(startRow, 1, newRows.length, 9).setValues(newRows);
+ sheet.getRange(startRow, 1, newRows.length, 1).setNumberFormat('yyyy-mm-dd');
+ sheet.getRange(startRow, 2, newRows.length, 1).setNumberFormat('#,##0.00');
+ }
+ if (newReqs.length) {
+ reqs.getRange(reqs.getLastRow() + 1, 1, newReqs.length, 5).setValues(newReqs);
+ }
+ return { results: results, updatedAt: nowMs };
 }
 
 function deleteByRequestId_(ss, requestId) {
-  const sheet = ss.getSheetByName(OPERATIONS_SHEET);
-  const reqs = getRequestsSheet_(ss);
-  const entry = buildRequestMap_(reqs)[requestId];
-  const nowMs = Date.now();
-  if (!entry) return { deleted: false, notFound: true, updatedAt: nowMs };
-  if (entry.deleted) return { deleted: false, already: true, updatedAt: nowMs };
-  if (sheet && entry.sheetRow > 1 && entry.sheetRow <= sheet.getLastRow()) {
-    sheet.getRange(entry.sheetRow, 1, 1, 9).clearContent();
-  }
-  reqs.getRange(entry.reqRow, 3, 1, 3).setValues([[new Date(nowMs), true, nowMs]]);
-  return { deleted: true, updatedAt: nowMs };
+ const sheet = ss.getSheetByName(OPERATIONS_SHEET);
+ const reqs = getRequestsSheet_(ss);
+ const entry = buildRequestMap_(reqs)[requestId];
+ const nowMs = Date.now();
+ if (!entry) return { deleted: false, notFound: true, updatedAt: nowMs };
+ if (entry.deleted) return { deleted: false, already: true, updatedAt: nowMs };
+ if (sheet && entry.sheetRow > 1 && entry.sheetRow <= sheet.getLastRow()) {
+ sheet.getRange(entry.sheetRow, 1, 1, 9).clearContent();
+ }
+ reqs.getRange(entry.reqRow, 3, 1, 3).setValues([[new Date(nowMs), true, nowMs]]);
+ return { deleted: true, updatedAt: nowMs };
 }
 
 // ═════════════════════════ 4. ОТЧЁТ В ТАБЛИЦУ ═════════════════════════
 function exportReport_(data) {
-  const ss = openSpreadsheet_();
-  const meta = data.meta || {};
-  const ym = String(meta.ym || Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM'));
-  const title = '📊 ' + ym;
-  let sh = ss.getSheetByName(title);
-  if (sh) {
-    sh.getCharts().forEach(function (c) { sh.removeChart(c); });
-    sh.clear();
-  } else {
-    sh = ss.insertSheet(title);
-  }
-  const num = function (v) { return Number(v) || 0; };
+ const ss = openSpreadsheet_();
+ const meta = data.meta || {};
+ const ym = String(meta.ym || Utilities.formatDate(new Date(), ss.getSpreadsheetTimeZone(), 'yyyy-MM'));
+ const title = '📊 ' + ym;
+ let sh = ss.getSheetByName(title);
+ if (sh) {
+ sh.getCharts().forEach(function (c) { sh.removeChart(c); });
+ sh.clear();
+ } else {
+ sh = ss.insertSheet(title);
+ }
+ const num = function (v) { return Number(v) || 0; };
 
-  sh.getRange(1, 1).setValue((meta.title || ym) + (meta.name ? ' · ' + meta.name : '')).setFontSize(16).setFontWeight('bold');
-  let r = 3;
+ sh.getRange(1, 1).setValue((meta.title || ym) + (meta.name ? ' · ' + meta.name : '')).setFontSize(16).setFontWeight('bold');
+ let r = 3;
 
-  r = putTable_(sh, r, ['Доходы', 'Расходы', 'Остаток на конец', 'План расходов', 'Прогноз расходов'],
-    [[num(meta.income), num(meta.expense), num(meta.closing), num(meta.budget), num(meta.projected)]], [1, 2, 3, 4, 5]);
+ r = putTable_(sh, r, ['Доходы', 'Расходы', 'Остаток на конец', 'План расходов', 'Прогноз расходов'],
+ [[num(meta.income), num(meta.expense), num(meta.closing), num(meta.budget), num(meta.projected)]], [1, 2, 3, 4, 5]);
 
-  const plan = Array.isArray(data.plan) ? data.plan : [];
-  const planStart = r;
-  if (plan.length) {
-    const rows = plan.map(function (p) {
-      const pl = num(p.plan), fa = num(p.fact);
-      return [String(p.label || p.category || ''), pl, fa, pl - fa, pl > 0 ? fa / pl : ''];
-    });
-    r = putTable_(sh, r, ['Категория', 'План', 'Факт', 'Остаток', '% плана'], rows, [2, 3, 4]);
-    sh.getRange(planStart + 1, 5, rows.length, 1).setNumberFormat('0%');
-    rows.forEach(function (row, i) { if (row[3] < 0) sh.getRange(planStart + 1 + i, 3).setFontColor('#C0392B'); });
-    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.BAR)
-      .addRange(sh.getRange(planStart, 1, rows.length + 1, 3))
-      .setPosition(3, 9, 0, 0).setOption('title', 'План и факт по категориям')
-      .setOption('width', 640).setOption('height', 380).build());
-  }
+ const plan = Array.isArray(data.plan) ? data.plan : [];
+ const planStart = r;
+ if (plan.length) {
+ const rows = plan.map(function (p) {
+ const pl = num(p.plan), fa = num(p.fact);
+ return [String(p.label || p.category || ''), pl, fa, pl - fa, pl > 0 ? fa / pl : ''];
+ });
+ r = putTable_(sh, r, ['Категория', 'План', 'Факт', 'Остаток', '% плана'], rows, [2, 3, 4]);
+ sh.getRange(planStart + 1, 5, rows.length, 1).setNumberFormat('0%');
+ rows.forEach(function (row, i) { if (row[3] < 0) sh.getRange(planStart + 1 + i, 3).setFontColor('#C0392B'); });
+ sh.insertChart(sh.newChart().setChartType(Charts.ChartType.BAR)
+ .addRange(sh.getRange(planStart, 1, rows.length + 1, 3))
+ .setPosition(3, 9, 0, 0).setOption('title', 'План и факт по категориям')
+ .setOption('width', 640).setOption('height', 380).build());
+ }
 
-  const daily = Array.isArray(data.daily) ? data.daily : [];
-  if (daily.length) {
-    const dStart = r;
-    let run = 0;
-    const rows = daily.map(function (v, i) { run += num(v); return [i + 1, run, num(v)]; });
-    r = putTable_(sh, r, ['День', 'Нарастающим', 'За день'], rows, [2, 3]);
-    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.LINE)
-      .addRange(sh.getRange(dStart, 1, rows.length + 1, 2))
-      .setPosition(23, 9, 0, 0).setOption('title', 'Расходы нарастающим итогом')
-      .setOption('width', 640).setOption('height', 340).build());
-  }
+ const daily = Array.isArray(data.daily) ? data.daily : [];
+ if (daily.length) {
+ const dStart = r;
+ let run = 0;
+ const rows = daily.map(function (v, i) { run += num(v); return [i + 1, run, num(v)]; });
+ r = putTable_(sh, r, ['День', 'Нарастающим', 'За день'], rows, [2, 3]);
+ sh.insertChart(sh.newChart().setChartType(Charts.ChartType.LINE)
+ .addRange(sh.getRange(dStart, 1, rows.length + 1, 2))
+ .setPosition(23, 9, 0, 0).setOption('title', 'Расходы нарастающим итогом')
+ .setOption('width', 640).setOption('height', 340).build());
+ }
 
-  const year = data.year || {};
-  if (Array.isArray(year.months) && year.months.length) {
-    const yStart = r;
-    const rows = year.months.map(function (m) { return [String(m.name || ''), num(m.income), num(m.expense)]; });
-    r = putTable_(sh, r, ['Месяц ' + (year.year || ''), 'Доходы', 'Расходы'], rows, [2, 3]);
-    sh.insertChart(sh.newChart().setChartType(Charts.ChartType.COLUMN)
-      .addRange(sh.getRange(yStart, 1, rows.length + 1, 3))
-      .setPosition(41, 9, 0, 0).setOption('title', 'Год по месяцам')
-      .setOption('width', 640).setOption('height', 340).build());
-  }
-  if (Array.isArray(year.top) && year.top.length) {
-    r = putTable_(sh, r, ['Топ категорий года', 'Сумма'],
-      year.top.map(function (t) { return [String(t.label || ''), num(t.amount)]; }), [2]);
-  }
-  if (Array.isArray(data.deposits) && data.deposits.length) {
-    r = putTable_(sh, r, ['Вклад', 'Тип', 'Остаток', 'Ставка', 'Ожидается в месяц', 'Получено'],
-      data.deposits.map(function (d) {
-        return [String(d.label || ''), String(d.kind || ''), num(d.balance), String(d.rate || ''), num(d.monthly), num(d.received)];
-      }), [3, 5, 6]);
-  }
-  if (Array.isArray(data.operations) && data.operations.length) {
-    putTable_(sh, r, ['Дата', 'Тип', 'Категория', 'Комментарий', 'Кто', 'Счёт', 'Сумма'],
-      data.operations.map(function (o) {
-        return [String(o.date || ''), String(o.type || ''), String(o.category || ''), String(o.comment || ''),
-          String(o.person || ''), String(o.account || ''), num(o.amount)];
-      }), [7]);
-  }
-  sh.autoResizeColumns(1, 7);
-  return json_({ ok: true, url: ss.getUrl() + '#gid=' + sh.getSheetId() });
+ const year = data.year || {};
+ if (Array.isArray(year.months) && year.months.length) {
+ const yStart = r;
+ const rows = year.months.map(function (m) { return [String(m.name || ''), num(m.income), num(m.expense)]; });
+ r = putTable_(sh, r, ['Месяц ' + (year.year || ''), 'Доходы', 'Расходы'], rows, [2, 3]);
+ sh.insertChart(sh.newChart().setChartType(Charts.ChartType.COLUMN)
+ .addRange(sh.getRange(yStart, 1, rows.length + 1, 3))
+ .setPosition(41, 9, 0, 0).setOption('title', 'Год по месяцам')
+ .setOption('width', 640).setOption('height', 340).build());
+ }
+ if (Array.isArray(year.top) && year.top.length) {
+ r = putTable_(sh, r, ['Топ категорий года', 'Сумма'],
+ year.top.map(function (t) { return [String(t.label || ''), num(t.amount)]; }), [2]);
+ }
+ if (Array.isArray(data.deposits) && data.deposits.length) {
+ r = putTable_(sh, r, ['Вклад', 'Тип', 'Остаток', 'Ставка', 'Ожидается в месяц', 'Получено'],
+ data.deposits.map(function (d) {
+ return [String(d.label || ''), String(d.kind || ''), num(d.balance), String(d.rate || ''), num(d.monthly), num(d.received)];
+ }), [3, 5, 6]);
+ }
+ if (Array.isArray(data.operations) && data.operations.length) {
+ putTable_(sh, r, ['Дата', 'Тип', 'Категория', 'Комментарий', 'Кто', 'Счёт', 'Сумма'],
+ data.operations.map(function (o) {
+ return [String(o.date || ''), String(o.type || ''), String(o.category || ''), String(o.comment || ''),
+ String(o.person || ''), String(o.account || ''), num(o.amount)];
+ }), [7]);
+ }
+ sh.autoResizeColumns(1, 7);
+ return json_({ ok: true, url: ss.getUrl() + '#gid=' + sh.getSheetId() });
 }
 
 function putTable_(sh, r, header, rows, moneyCols) {
-  const w = header.length;
-  sh.getRange(r, 1, 1, w).setValues([header]).setFontWeight('bold').setBackground('#1B7F79').setFontColor('#FFFFFF');
-  if (rows.length) {
-    sh.getRange(r + 1, 1, rows.length, w).setValues(rows);
-    (moneyCols || []).forEach(function (c) { sh.getRange(r + 1, c, rows.length, 1).setNumberFormat('#,##0.00'); });
-  }
-  return r + 1 + rows.length + 1;
+ const w = header.length;
+ sh.getRange(r, 1, 1, w).setValues([header]).setFontWeight('bold').setBackground('#1B7F79').setFontColor('#FFFFFF');
+ if (rows.length) {
+ sh.getRange(r + 1, 1, rows.length, w).setValues(rows);
+ (moneyCols || []).forEach(function (c) { sh.getRange(r + 1, c, rows.length, 1).setNumberFormat('#,##0.00'); });
+ }
+ return r + 1 + rows.length + 1;
 }
 
 // ═════════════════════════ 5. БОТЫ: КАНАЛЫ ═════════════════════════
 function personByName_(firstName) {
-  const n = String(firstName || '').trim().toLowerCase();
-  if (/даш|дарь|dasha|daria|darya/.test(n)) return PEOPLE.dasha;
-  if (/антон|anton/.test(n)) return PEOPLE.anton;
-  return null;
+ const n = String(firstName || '').trim().toLowerCase();
+ if (/даш|дарь|dasha|daria|darya/.test(n)) return PEOPLE.dasha;
+ if (/антон|anton/.test(n)) return PEOPLE.anton;
+ return null;
 }
 function personByTg_(id, firstName) {
-  for (const k in PEOPLE) if (PEOPLE[k].tg && PEOPLE[k].tg === String(id)) return PEOPLE[k];
-  return personByName_(firstName); // неизвестный → null (бот пришлёт его ID)
+ for (const k in PEOPLE) if (PEOPLE[k].tg && PEOPLE[k].tg === String(id)) return PEOPLE[k];
+ return personByName_(firstName); // неизвестный → null (бот пришлёт его ID)
 }
 function personByVk_(id) {
-  for (const k in PEOPLE) if (PEOPLE[k].vk && PEOPLE[k].vk === String(id)) return PEOPLE[k];
-  const cache = CacheService.getScriptCache();
-  const key = 'vk_name_' + id;
-  let firstName = cache.get(key);
-  if (!firstName && VK_TOKEN && VK_TOKEN.indexOf('ВСТАВЬТЕ') !== 0) {
-    try {
-      const resp = UrlFetchApp.fetch(
-        'https://api.vk.com/method/users.get?user_ids=' + encodeURIComponent(String(id)) +
-        '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
-        { muteHttpExceptions: true }
-      );
-      const j = JSON.parse(resp.getContentText() || '{}');
-      firstName = (j.response && j.response[0] && j.response[0].first_name) || '';
-      if (firstName) cache.put(key, firstName, 21600);
-    } catch (e) {}
-  }
-  return personByName_(firstName); // неизвестный → null (бот пришлёт его ID)
+ for (const k in PEOPLE) if (PEOPLE[k].vk && PEOPLE[k].vk === String(id)) return PEOPLE[k];
+ const cache = CacheService.getScriptCache();
+ const key = 'vk_name_' + id;
+ let firstName = cache.get(key);
+ if (!firstName && VK_TOKEN && VK_TOKEN.indexOf('ВСТАВЬТЕ') !== 0) {
+ try {
+ const resp = UrlFetchApp.fetch(
+ 'https://api.vk.com/method/users.get?user_ids=' + encodeURIComponent(String(id)) +
+ '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
+ { muteHttpExceptions: true }
+ );
+ const j = JSON.parse(resp.getContentText() || '{}');
+ firstName = (j.response && j.response[0] && j.response[0].first_name) || '';
+ if (firstName) cache.put(key, firstName, 21600);
+ } catch (e) {}
+ }
+ return personByName_(firstName); // неизвестный → null (бот пришлёт его ID)
 }
 function partnerOf_(p) { return p.key === 'anton' ? PEOPLE.dasha : PEOPLE.anton; }
 function isPerson_(p, name) {
-  const n = String(name || '').trim().toLowerCase();
-  if (!n) return false;
-  return [p.sheetName].concat(p.aliases || []).some(function (a) { return a.toLowerCase() === n; });
+ const n = String(name || '').trim().toLowerCase();
+ if (!n) return false;
+ return [p.sheetName].concat(p.aliases || []).some(function (a) { return a.toLowerCase() === n; });
 }
 
 function handleTelegramUpdate_(update) {
-  try {
-    if (update.callback_query) return handleTgCallback_(update.callback_query);
-    const msg = update.message;
-    if (!msg || !msg.chat || msg.chat.type !== 'private') return json_({ ok: true });
-    const chatId = String(msg.chat.id);
-    const who = personByTg_(chatId, (msg.from && msg.from.first_name) || (msg.chat && msg.chat.first_name));
-    if (!who) {
-      handleStranger_('Telegram', chatId, msg.text, function (t) { sendTg_(chatId, t); });
-      return json_({ ok: true });
-    }
-    const out = withLock_(25, function () {
-      if (update.update_id && seenBefore_('tg_' + update.update_id)) return null;
-      return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
-    });
-    deliver_(out, function (t, o) { sendTg_(chatId, t, o); });
-  } catch (err) {
-    console.error(err);
-  }
-  return json_({ ok: true });
+ try {
+ if (update.callback_query) return handleTgCallback_(update.callback_query);
+ const msg = update.message;
+ if (!msg || !msg.chat || msg.chat.type !== 'private') return json_({ ok: true });
+ const chatId = String(msg.chat.id);
+ const who = personByTg_(chatId, (msg.from && msg.from.first_name) || (msg.chat && msg.chat.first_name));
+ if (!who) {
+ handleStranger_('Telegram', chatId, msg.text, function (t) { sendTg_(chatId, t); });
+ return json_({ ok: true });
+ }
+ const out = withLock_(25, function () {
+ if (update.update_id && seenBefore_('tg_' + update.update_id)) return null;
+ return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
+ });
+ deliver_(out, function (t, o) { sendTg_(chatId, t, o); });
+ } catch (err) {
+ console.error(err);
+ }
+ return json_({ ok: true });
 }
 
 function handleTgCallback_(cb) {
-  const who = personByTg_(cb.from && cb.from.id, cb.from && cb.from.first_name);
-  const dataStr = String(cb.data || '');
-  if (!who) {
-    tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
-    return json_({ ok: true });
-  }
-  if (dataStr.indexOf('shop:') === 0) {
-    const out = withLock_(20, function () { return handleShopAction_(who, dataStr.slice(5)); });
-    tgApi_('answerCallbackQuery', { callback_query_id: cb.id, text: (out && out.toast) || '' });
-    if (cb.message && out && out.text) {
-      const payload = { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: clip_(out.text) };
-      if (out.tgInline) payload.reply_markup = { inline_keyboard: out.tgInline };
-      tgApi_('editMessageText', payload);
-    }
-    return json_({ ok: true });
-  }
-  if (dataStr.indexOf('undo:') !== 0) {
-    tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
-    return json_({ ok: true });
-  }
-  const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), dataStr.slice(5)); });
-  const first = cb.message ? String(cb.message.text || '').split('\n')[0] : '';
-  tgApi_('answerCallbackQuery', { callback_query_id: cb.id, text: res.deleted ? 'Отменено' : 'Уже отменено' });
-  if (cb.message) {
-    tgApi_('editMessageText', {
-      chat_id: cb.message.chat.id, message_id: cb.message.message_id,
-      text: res.deleted ? '↩️ Отменено: ' + first : 'Эта запись уже удалена'
-    });
-  }
-  return json_({ ok: true });
+ const who = personByTg_(cb.from && cb.from.id, cb.from && cb.from.first_name);
+ const dataStr = String(cb.data || '');
+ if (!who) {
+ tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
+ return json_({ ok: true });
+ }
+ if (dataStr.indexOf('shop:') === 0) {
+ const out = withLock_(20, function () { return handleShopAction_(who, dataStr.slice(5)); });
+ tgApi_('answerCallbackQuery', { callback_query_id: cb.id, text: (out && out.toast) || '' });
+ if (cb.message && out && out.text) {
+ const payload = { chat_id: cb.message.chat.id, message_id: cb.message.message_id, text: clip_(out.text) };
+ if (out.tgInline) payload.reply_markup = { inline_keyboard: out.tgInline };
+ tgApi_('editMessageText', payload);
+ }
+ return json_({ ok: true });
+ }
+ if (dataStr.indexOf('undo:') !== 0) {
+ tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
+ return json_({ ok: true });
+ }
+ const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), dataStr.slice(5)); });
+ const first = cb.message ? String(cb.message.text || '').split('\n')[0] : '';
+ tgApi_('answerCallbackQuery', { callback_query_id: cb.id, text: res.deleted ? 'Отменено' : 'Уже отменено' });
+ if (cb.message) {
+ tgApi_('editMessageText', {
+ chat_id: cb.message.chat.id, message_id: cb.message.message_id,
+ text: res.deleted ? '↩️ Отменено: ' + first : 'Эта запись уже удалена'
+ });
+ }
+ return json_({ ok: true });
 }
 
 function handleVkUpdate_(data) {
-  try {
-    if (VK_SECRET && data.secret !== VK_SECRET) return ContentService.createTextOutput('ok');
-    const msg = data.object && data.object.message;
-    if (!msg) return ContentService.createTextOutput('ok');
-    const fromId = String(msg.from_id || msg.peer_id);
-    const who = personByVk_(fromId);
-    if (!who) {
-      handleStranger_('VK', fromId, msg.text, function (t) { sendVk_(msg.peer_id, t); });
-      return ContentService.createTextOutput('ok');
-    }
-    try {
-      const peerKey = 'vkpeer_' + who.key + '_' + msg.peer_id;
-      const peerCache = CacheService.getScriptCache();
-      if (!peerCache.get(peerKey)) {
-        PropertiesService.getScriptProperties().setProperty('LAST_VK_PEER_' + who.key, String(msg.peer_id));
-        peerCache.put(peerKey, '1', 21600);
-      }
-    } catch (e) {}
-    let shopAct = '';
-    try {
-      const pl = msg.payload ? JSON.parse(msg.payload) : null;
-      if (pl && pl.shop) shopAct = String(pl.shop);
-    } catch (e) {}
-    const out = withLock_(25, function () {
-      if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
-      if (shopAct) return handleShopAction_(who, shopAct);
-      return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
-    });
-    deliver_(out, function (t, o) { sendVk_(msg.peer_id, t, o); });
-  } catch (err) {
-    console.error(err);
-  }
-  return ContentService.createTextOutput('ok');
+ try {
+ if (VK_SECRET && data.secret !== VK_SECRET) return ContentService.createTextOutput('ok');
+ const msg = data.object && data.object.message;
+ if (!msg) return ContentService.createTextOutput('ok');
+ const fromId = String(msg.from_id || msg.peer_id);
+ const who = personByVk_(fromId);
+ if (!who) {
+ handleStranger_('VK', fromId, msg.text, function (t) { sendVk_(msg.peer_id, t); });
+ return ContentService.createTextOutput('ok');
+ }
+ try {
+ const peerKey = 'vkpeer_' + who.key + '_' + msg.peer_id;
+ const peerCache = CacheService.getScriptCache();
+ if (!peerCache.get(peerKey)) {
+ PropertiesService.getScriptProperties().setProperty('LAST_VK_PEER_' + who.key, String(msg.peer_id));
+ peerCache.put(peerKey, '1', 21600);
+ }
+ } catch (e) {}
+ let shopAct = '';
+ try {
+ const pl = msg.payload ? JSON.parse(msg.payload) : null;
+ if (pl && pl.shop) shopAct = String(pl.shop);
+ } catch (e) {}
+ const out = withLock_(25, function () {
+ if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
+ if (shopAct) return handleShopAction_(who, shopAct);
+ return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
+ });
+ deliver_(out, function (t, o) { sendVk_(msg.peer_id, t, o); });
+ } catch (err) {
+ console.error(err);
+ }
+ return ContentService.createTextOutput('ok');
 }
 
 function deliver_(out, send) {
-  if (!out) return;
-  send(out.text, out);
-  if (out.notify) notifyPerson_(out.notify.to, out.notify.text);
+ if (!out) return;
+ send(out.text, out);
+ if (out.notify) notifyPerson_(out.notify.to, out.notify.text);
 }
 
 function handleStranger_(channel, id, text, reply) {
-  reply('Привет! Я бот семейного бюджета, но тебя пока не знаю 🙈\nТвой ID: ' + id +
-    '\nПередай его владельцу, и он добавит тебя в список.');
-  const cache = CacheService.getScriptCache();
-  if (!cache.get('stranger_' + id)) {
-    cache.put('stranger_' + id, '1', 3600);
-    notifyPerson_(PEOPLE.anton, '🔔 Незнакомый пользователь пишет боту (' + channel + ', ID ' + id + '): «' + String(text || '').slice(0, 80) + '»');
-  }
+ reply('Привет! Я бот семейного бюджета, но тебя пока не знаю 🙈\nТвой ID: ' + id +
+ '\nПередай его владельцу, и он добавит тебя в список.');
+ const cache = CacheService.getScriptCache();
+ if (!cache.get('stranger_' + id)) {
+ cache.put('stranger_' + id, '1', 3600);
+ notifyPerson_(PEOPLE.anton, '🔔 Незнакомый пользователь пишет боту (' + channel + ', ID ' + id + '): «' + String(text || '').slice(0, 80) + '»');
+ }
 }
 
 function notifyPerson_(p, text) {
-  try {
-    if (p.tg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
-      sendTg_(p.tg, text);
-    } else if (isConfigured_(VK_TOKEN)) {
-      const vkPeer = p.vk || PropertiesService.getScriptProperties().getProperty('LAST_VK_PEER_' + p.key);
-      if (vkPeer) sendVk_(vkPeer, text);
-    }
-  } catch (err) { console.error(err); }
+ try {
+ if (p.tg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
+ sendTg_(p.tg, text);
+ } else if (isConfigured_(VK_TOKEN)) {
+ const vkPeer = p.vk || PropertiesService.getScriptProperties().getProperty('LAST_VK_PEER_' + p.key);
+ if (vkPeer) sendVk_(vkPeer, text);
+ }
+ } catch (err) { console.error(err); }
 }
 
 function isConfigured_(t) { return !!t && String(t).indexOf('ВСТАВЬТЕ') !== 0; }
 
 function tgApi_(method, payload) {
-  if (!isConfigured_(TELEGRAM_BOT_TOKEN)) return;
-  try {
-    UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/' + method, {
-      method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
-    });
-  } catch (err) { console.error(err); }
+ if (!isConfigured_(TELEGRAM_BOT_TOKEN)) return;
+ try {
+ UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/' + method, {
+ method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
+ });
+ } catch (err) { console.error(err); }
 }
 
 function sendTg_(chatId, text, opts) {
-  const payload = { chat_id: chatId, text: clip_(text) };
-  if (opts && opts.tgInline) {
-    payload.reply_markup = { inline_keyboard: opts.tgInline };
-  } else if (opts && opts.undoId) {
-    payload.reply_markup = { inline_keyboard: [[{ text: '↩️ Отменить', callback_data: 'undo:' + opts.undoId }]] };
-  } else if (opts && opts.keyboard) {
-    payload.reply_markup = {
-      keyboard: [
-        [{ text: '🛒 Список покупок' }],
-        [{ text: '📊 Сегодня' }, { text: '📅 Месяц' }],
-        [{ text: '↩️ Отмена' }, { text: '❓ Помощь' }]
-      ],
-      resize_keyboard: true, is_persistent: true
-    };
-  }
-  tgApi_('sendMessage', payload);
+ const payload = { chat_id: chatId, text: clip_(text) };
+ if (opts && opts.tgInline) {
+ payload.reply_markup = { inline_keyboard: opts.tgInline };
+ } else if (opts && opts.undoId) {
+ payload.reply_markup = { inline_keyboard: [[{ text: '↩️ Отменить', callback_data: 'undo:' + opts.undoId }]] };
+ } else if (opts && opts.keyboard) {
+ payload.reply_markup = {
+ keyboard: [
+ [{ text: '🛒 Список покупок' }],
+ [{ text: '📊 Сегодня' }, { text: '📅 Месяц' }],
+ [{ text: '↩️ Отмена' }, { text: '❓ Помощь' }]
+ ],
+ resize_keyboard: true, is_persistent: true
+ };
+ }
+ tgApi_('sendMessage', payload);
 }
 
 function sendVk_(peerId, text, opts) {
-  if (!isConfigured_(VK_TOKEN)) return;
-  const btn = function (label, color, pl) {
-    return { action: { type: 'text', label: label.slice(0, 40), payload: JSON.stringify(pl || {}) }, color: color };
-  };
-  let keyboard;
-  if (opts && opts.vkInline) {
-    keyboard = JSON.stringify({ inline: true, buttons: opts.vkInline });
-  } else {
-    keyboard = JSON.stringify({
-      one_time: false,
-      buttons: [
-        [btn('🛒 Список покупок', 'positive')],
-        [btn('📊 Сегодня', 'primary'), btn('📅 Месяц', 'primary')],
-        [btn('↩️ Отмена', 'secondary'), btn('❓ Помощь', 'secondary')]
-      ]
-    });
-  }
-  try {
-    UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
-      method: 'post',
-      payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: clip_(text), keyboard: keyboard, access_token: VK_TOKEN, v: '5.199' },
-      muteHttpExceptions: true
-    });
-  } catch (err) { console.error(err); }
+ if (!isConfigured_(VK_TOKEN)) return;
+ const btn = function (label, color, pl) {
+ return { action: { type: 'text', label: label.slice(0, 40), payload: JSON.stringify(pl || {}) }, color: color };
+ };
+ let keyboard;
+ if (opts && opts.vkInline) {
+ keyboard = JSON.stringify({ inline: true, buttons: opts.vkInline });
+ } else {
+ keyboard = JSON.stringify({
+ one_time: false,
+ buttons: [
+ [btn('🛒 Список покупок', 'positive')],
+ [btn('📊 Сегодня', 'primary'), btn('📅 Месяц', 'primary')],
+ [btn('↩️ Отмена', 'secondary'), btn('❓ Помощь', 'secondary')]
+ ]
+ });
+ }
+ try {
+ UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
+ method: 'post',
+ payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: clip_(text), keyboard: keyboard, access_token: VK_TOKEN, v: '5.199' },
+ muteHttpExceptions: true
+ });
+ } catch (err) { console.error(err); }
 }
 
 /** Запустить один раз из редактора. */
 function setTelegramWebhook() {
-  const url = ScriptApp.getService().getUrl();
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(url) +
-    '&allowed_updates=' + encodeURIComponent('["message","callback_query"]'));
-  Logger.log(res.getContentText());
+ const url = ScriptApp.getService().getUrl();
+ const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(url) +
+ '&allowed_updates=' + encodeURIComponent('["message","callback_query"]'));
+ Logger.log(res.getContentText());
 }
 
 /** Запустить один раз: меню команд в Telegram. */
 function setTelegramCommands() {
-  tgApi_('setMyCommands', {
-    commands: [
-      { command: 'today', description: 'Траты за сегодня' },
-      { command: 'week', description: 'Итоги за 7 дней' },
-      { command: 'month', description: 'Сводка за месяц' },
-      { command: 'undo', description: 'Отменить последнюю запись' },
-      { command: 'help', description: 'Подсказка' }
-    ]
-  });
+ tgApi_('setMyCommands', {
+ commands: [
+ { command: 'today', description: 'Траты за сегодня' },
+ { command: 'week', description: 'Итоги за 7 дней' },
+ { command: 'month', description: 'Сводка за месяц' },
+ { command: 'undo', description: 'Отменить последнюю запись' },
+ { command: 'help', description: 'Подсказка' }
+ ]
+ });
 }
 
 // ═════════════════════════ 6. БОТЫ: ОБРАБОТКА СООБЩЕНИЙ ═════════════════════════
 function respond_(who, rawText) {
-  const ss = openSpreadsheet_();
-  const tz = ss.getSpreadsheetTimeZone();
-  const now = new Date();
-  const ctx = { who: who, ss: ss, tz: tz, today: Utilities.formatDate(now, tz, 'yyyy-MM-dd'), hour: Number(Utilities.formatDate(now, tz, 'H')) };
-  const cmd = normalizeCommand_(rawText);
+ const ss = openSpreadsheet_();
+ const tz = ss.getSpreadsheetTimeZone();
+ const now = new Date();
+ const ctx = { who: who, ss: ss, tz: tz, today: Utilities.formatDate(now, tz, 'yyyy-MM-dd'), hour: Number(Utilities.formatDate(now, tz, 'H')) };
+ const cmd = normalizeCommand_(rawText);
 
-  if (/^(start|help|помощь|справка|что умеешь|команды)$/.test(cmd)) return { text: helpText_(ctx), keyboard: true };
-  if (/^(today|сегодня|за сегодня)$/.test(cmd)) return { text: todayText_(ctx) };
-  if (/^(week|неделя|за неделю)$/.test(cmd)) return { text: weekText_(ctx) };
-  if (/^(month|месяц|сводка|итоги|за месяц)$/.test(cmd)) return { text: monthText_(ctx) };
-  if (/^(undo|отмена|отменить|удалить|удали|откат)$/.test(cmd)) return { text: undoLast_(ctx) };
-  if (/^(список|список покупок|создать список|создать список покупок|список продуктов|покупки)$/.test(cmd)) return shopMenuOut_(0);
-  if (/^(каталог|продукты|отделы|категории продуктов)$/.test(cmd)) return shopMenuOut_(0);
-  if (/^каталог\s+\d+$/.test(cmd)) return { text: shoppingCategoryByNum_(Number(cmd.split(' ')[1])) };
-  if (/^(очистить список|сбросить список)$/.test(cmd)) return { text: shoppingClear_() };
-  if (/^(отправить список|отправить антону|отправь список|отправь антону)$/.test(cmd)) return { text: shoppingSend_(ctx) };
-  if (/^(купить|дописать|\+список)\s+/i.test(rawText.trim())) return { text: shoppingAdd_(rawText) };
-  if (/^(убрать|-список)\s+/i.test(rawText.trim())) return { text: shoppingRemove_(rawText) };
-  const catHit = findCatalogCategory_(cmd);
-  if (catHit) return { text: shoppingCategoryByNum_(catHit.num) };
+ if (/^(start|help|помощь|справка|что умеешь|команды)$/.test(cmd)) return { text: helpText_(ctx), keyboard: true };
+ if (/^(today|сегодня|за сегодня)$/.test(cmd)) return { text: todayText_(ctx) };
+ if (/^(week|неделя|за неделю)$/.test(cmd)) return { text: weekText_(ctx) };
+ if (/^(month|месяц|сводка|итоги|за месяц)$/.test(cmd)) return { text: monthText_(ctx) };
+ if (/^(undo|отмена|отменить|удалить|удали|откат)$/.test(cmd)) return { text: undoLast_(ctx) };
+ if (/^(список|список покупок|создать список|создать список покупок|список продуктов|покупки)$/.test(cmd)) return shopMenuOut_(0);
+ if (/^(каталог|продукты|отделы|категории продуктов)$/.test(cmd)) return shopMenuOut_(0);
+ if (/^каталог\s+\d+$/.test(cmd)) return { text: shoppingCategoryByNum_(Number(cmd.split(' ')[1])) };
+ if (/^(очистить список|сбросить список)$/.test(cmd)) return { text: shoppingClear_() };
+ if (/^(отправить список|отправить антону|отправь список|отправь антону)$/.test(cmd)) return { text: shoppingSend_(ctx) };
+ if (/^(купить|дописать|\+список)\s+/i.test(rawText.trim())) return { text: shoppingAdd_(rawText) };
+ if (/^(убрать|-список)\s+/i.test(rawText.trim())) return { text: shoppingRemove_(rawText) };
+ const catHit = findCatalogCategory_(cmd);
+ if (catHit) return { text: shoppingCategoryByNum_(catHit.num) };
 
-  if (/^(нет|не надо|не нужно|пропустить|без чека)$/.test(cmd)) {
-    const cancelled = cancelReceipt_(ctx);
-    if (cancelled) return { text: cancelled };
-  }
-  // Если после «Всё купил» пришла просто сумма чека (например, 3450), это покупки по списку.
-  // Проверка стоит ДО parseQuick_, иначе голое число станет «Прочими расходами».
-  const receiptSum = checkReceiptReply_(ctx, rawText);
-  if (receiptSum) return receiptSum;
+ if (/^(нет|не надо|не нужно|пропустить|без чека)$/.test(cmd)) {
+ const cancelled = cancelReceipt_(ctx);
+ if (cancelled) return { text: cancelled };
+ }
+ // Если после «Всё купил» пришла просто сумма чека (например, 3450), это покупки по списку.
+ // Проверка стоит ДО parseQuick_, иначе голое число станет «Прочими расходами».
+ const receiptSum = checkReceiptReply_(ctx, rawText);
+ if (receiptSum) return receiptSum;
 
-  const parsed = parseQuick_(rawText);
-  if (parsed) return saveAndReply_(ctx, parsed);
+ const parsed = parseQuick_(rawText);
+ if (parsed) return saveAndReply_(ctx, parsed);
 
-  const talk = smallTalk_(ctx, cmd);
-  if (talk) return { text: talk };
-  return { text: say_(who, 'unknown', VOICE[who.key].unknown, { nick: who.nick }) };
+ const talk = smallTalk_(ctx, cmd);
+ if (talk) return { text: talk };
+ return { text: say_(who, 'unknown', VOICE[who.key].unknown, { nick: who.nick }) };
 }
 
 function normalizeCommand_(text) {
-  return String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/@\w+/g, ' ')
-    .replace(/[^a-zа-я0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+ return String(text || '').toLowerCase().replace(/ё/g, 'е').replace(/@\w+/g, ' ')
+ .replace(/[^a-zа-я0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // ═════════════════════════ 6.1 СПИСОК ПРОДУКТОВ (ПЕРСОНАЛЬНЫЙ КАТАЛОГ) ═════════════════════════
 const PRODUCT_CATALOG = [
-  { num: 1, icon: '🥛', name: 'Молочные продукты и яйца', keys: ['молочка', 'молочные', 'молоко и яйца'], items: [
-    'Молоко', 'Сливки', 'Творог', 'Творожки', 'Йогурты', 'Кефир', 'Ряженка',
-    'Сыр', 'Сыр творожный', 'Молоко сгущенное', 'Пудинг', 'Яйца куриные'
-  ]},
-  { num: 2, icon: '🥩', name: 'Мясо, птица и колбасы', keys: ['мясо', 'птица', 'колбасы', 'колбаса'], items: [
-    'Куриное филе', 'Говядина', 'Стейк из говядины', 'Свинина', 'Ветчина',
-    'Колбаса вареная', 'Колбаса сырокопченая', 'Колбаски', 'Куриный рулет',
-    'Куриное карпаччо', 'Мясное ассорти'
-  ]},
-  { num: 3, icon: '🐟', name: 'Рыба и морепродукты', keys: ['рыба', 'морепродукты'], items: [
-    'Форель', 'Паштет из лосося', 'Крабовые палочки'
-  ]},
-  { num: 4, icon: '🥬', name: 'Овощи, фрукты, зелень', keys: ['овощи', 'фрукты', 'зелень'], items: [
-    'Картофель', 'Огурцы', 'Томаты', 'Лук репчатый', 'Морковь',
-    'Бананы', 'Яблоки', 'Виноград', 'Авокадо', 'Розмарин свежий'
-  ]},
-  { num: 5, icon: '🌾', name: 'Бакалея, крупы и макароны', keys: ['бакалея', 'крупы', 'макароны'], items: [
-    'Рис', 'Гречка', 'Хлопья овсяные', 'Макароны', 'Мука пшеничная',
-    'Сахар', 'Соль', 'Масло подсолнечное', 'Кукуруза консервированная', 'Сухари панировочные'
-  ]},
-  { num: 6, icon: '🥫', name: 'Соусы, приправы и специи', keys: ['соусы', 'приправы', 'специи'], items: [
-    'Кетчуп', 'Паста томатная', 'Мякоть томатов', 'Соусы (майонез, соевый и др.)',
-    'Приправа для курицы', 'Чеснок сушеный', 'Лук сушеный', 'Сок лимона (концентрат)'
-  ]},
-  { num: 7, icon: '🥖', name: 'Хлеб и выпечка', keys: ['хлеб', 'выпечка'], items: [
-    'Хлеб', 'Хлебцы', 'Батон нарезной', 'Багет', 'Булочка французская',
-    'Тесто дрожжевое', 'Тарталетки', 'Торт бисквитный', 'Баранки', 'Крекер'
-  ]},
-  { num: 8, icon: '🍫', name: 'Снеки и сладости', keys: ['снеки', 'сладости', 'сладкое'], items: [
-    'Чипсы', 'Кукурузные палочки', 'Жевательная резинка', 'Жевательные конфеты',
-    'Шоколад', 'Шоколадные батончики', 'Печенье', 'Пряники',
-    'Кексы / Слойки', 'Семечки', 'Смесь орехов и сухофруктов'
-  ]},
-  { num: 9, icon: '🥤', name: 'Напитки', keys: ['напитки'], items: [
-    'Газированные напитки', 'Сок', 'Чай черный', 'Детские безалкогольные напитки'
-  ]},
-  { num: 10, icon: '🥗', name: 'Готовая еда', keys: ['готовая еда', 'готовое'], items: [
-    'Салат', 'Шоти-пури (лепешка)', 'Супы быстрого приготовления',
-    'Лапша быстрого приготовления', 'Брускетта'
-  ]},
-  { num: 11, icon: '🐱', name: 'Зоотовары', keys: ['зоотовары', 'зоо', 'кошка', 'коту'], items: [
-    'Корм для кошек', 'Лакомство для кошек'
-  ]},
-  { num: 12, icon: '🧻', name: 'Бытовая химия и гигиена', keys: ['бытовое', 'химия', 'гигиена', 'бытовая химия'], items: [
-    'Туалетная бумага', 'Бумажные полотенца', 'Пакеты-майки (фасовочные)',
-    'Средство для чистки сантехники', 'Прокладки женские', 'Детские пеленки',
-    'Вкладыши для груди', 'Вилки одноразовые'
-  ]}
+ { num: 1, icon: '🥛', name: 'Молочные продукты и яйца', keys: ['молочка', 'молочные', 'молоко и яйца'], items: [
+ 'Молоко', 'Сливки', 'Творог', 'Творожки', 'Йогурты', 'Кефир', 'Ряженка',
+ 'Сыр', 'Сыр творожный', 'Молоко сгущенное', 'Пудинг', 'Яйца куриные'
+ ]},
+ { num: 2, icon: '🥩', name: 'Мясо, птица и колбасы', keys: ['мясо', 'птица', 'колбасы', 'колбаса'], items: [
+ 'Куриное филе', 'Говядина', 'Стейк из говядины', 'Свинина', 'Ветчина',
+ 'Колбаса вареная', 'Колбаса сырокопченая', 'Колбаски', 'Куриный рулет',
+ 'Куриное карпаччо', 'Мясное ассорти'
+ ]},
+ { num: 3, icon: '🐟', name: 'Рыба и морепродукты', keys: ['рыба', 'морепродукты'], items: [
+ 'Форель', 'Паштет из лосося', 'Крабовые палочки'
+ ]},
+ { num: 4, icon: '🥬', name: 'Овощи, фрукты, зелень', keys: ['овощи', 'фрукты', 'зелень'], items: [
+ 'Картофель', 'Огурцы', 'Томаты', 'Лук репчатый', 'Морковь',
+ 'Бананы', 'Яблоки', 'Виноград', 'Авокадо', 'Розмарин свежий'
+ ]},
+ { num: 5, icon: '🌾', name: 'Бакалея, крупы и макароны', keys: ['бакалея', 'крупы', 'макароны'], items: [
+ 'Рис', 'Гречка', 'Хлопья овсяные', 'Макароны', 'Мука пшеничная',
+ 'Сахар', 'Соль', 'Масло подсолнечное', 'Кукуруза консервированная', 'Сухари панировочные'
+ ]},
+ { num: 6, icon: '🥫', name: 'Соусы, приправы и специи', keys: ['соусы', 'приправы', 'специи'], items: [
+ 'Кетчуп', 'Паста томатная', 'Мякоть томатов', 'Соусы (майонез, соевый и др.)',
+ 'Приправа для курицы', 'Чеснок сушеный', 'Лук сушеный', 'Сок лимона (концентрат)'
+ ]},
+ { num: 7, icon: '🥖', name: 'Хлеб и выпечка', keys: ['хлеб', 'выпечка'], items: [
+ 'Хлеб', 'Хлебцы', 'Батон нарезной', 'Багет', 'Булочка французская',
+ 'Тесто дрожжевое', 'Тарталетки', 'Торт бисквитный', 'Баранки', 'Крекер'
+ ]},
+ { num: 8, icon: '🍫', name: 'Снеки и сладости', keys: ['снеки', 'сладости', 'сладкое'], items: [
+ 'Чипсы', 'Кукурузные палочки', 'Жевательная резинка', 'Жевательные конфеты',
+ 'Шоколад', 'Шоколадные батончики', 'Печенье', 'Пряники',
+ 'Кексы / Слойки', 'Семечки', 'Смесь орехов и сухофруктов'
+ ]},
+ { num: 9, icon: '🥤', name: 'Напитки', keys: ['напитки'], items: [
+ 'Газированные напитки', 'Сок', 'Чай черный', 'Детские безалкогольные напитки'
+ ]},
+ { num: 10, icon: '🥗', name: 'Готовая еда', keys: ['готовая еда', 'готовое'], items: [
+ 'Салат', 'Шоти-пури (лепешка)', 'Супы быстрого приготовления',
+ 'Лапша быстрого приготовления', 'Брускетта'
+ ]},
+ { num: 11, icon: '🐱', name: 'Зоотовары', keys: ['зоотовары', 'зоо', 'кошка', 'коту'], items: [
+ 'Корм для кошек', 'Лакомство для кошек'
+ ]},
+ { num: 12, icon: '🧻', name: 'Бытовая химия и гигиена', keys: ['бытовое', 'химия', 'гигиена', 'бытовая химия'], items: [
+ 'Туалетная бумага', 'Бумажные полотенца', 'Пакеты-майки (фасовочные)',
+ 'Средство для чистки сантехники', 'Прокладки женские', 'Детские пеленки',
+ 'Вкладыши для груди', 'Вилки одноразовые'
+ ]}
 ];
 
 function getShoppingList_() {
-  try {
-    const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_LIST');
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) { return []; }
+ try {
+ const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_LIST');
+ const arr = raw ? JSON.parse(raw) : [];
+ return Array.isArray(arr) ? arr : [];
+ } catch (e) { return []; }
 }
 
 function saveShoppingList_(list) {
-  PropertiesService.getScriptProperties().setProperty('SHOPPING_LIST', JSON.stringify(list));
+ PropertiesService.getScriptProperties().setProperty('SHOPPING_LIST', JSON.stringify(list));
 }
 
 function findCatalogCategory_(cmd) {
-  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
-    const c = PRODUCT_CATALOG[i];
-    if (c.keys.indexOf(cmd) >= 0) return c;
-  }
-  return null;
+ for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+ const c = PRODUCT_CATALOG[i];
+ if (c.keys.indexOf(cmd) >= 0) return c;
+ }
+ return null;
 }
 
 function detectItemCategory_(itemName) {
-  const base = String(itemName || '').split(' — ')[0].trim().toLowerCase();
-  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
-    const c = PRODUCT_CATALOG[i];
-    for (let j = 0; j < c.items.length; j++) {
-      if (c.items[j].toLowerCase() === base) return c.icon + ' ' + c.name;
-    }
-  }
-  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
-    const c = PRODUCT_CATALOG[i];
-    for (let j = 0; j < c.items.length; j++) {
-      const ci = c.items[j].toLowerCase();
-      if (ci.indexOf(base) >= 0 || base.indexOf(ci) >= 0) return c.icon + ' ' + c.name;
-    }
-  }
-  return '📝 Дополнительно';
+ const base = String(itemName || '').split(' — ')[0].trim().toLowerCase();
+ for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+ const c = PRODUCT_CATALOG[i];
+ for (let j = 0; j < c.items.length; j++) {
+ if (c.items[j].toLowerCase() === base) return c.icon + ' ' + c.name;
+ }
+ }
+ for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+ const c = PRODUCT_CATALOG[i];
+ for (let j = 0; j < c.items.length; j++) {
+ const ci = c.items[j].toLowerCase();
+ if (ci.indexOf(base) >= 0 || base.indexOf(ci) >= 0) return c.icon + ' ' + c.name;
+ }
+ }
+ return '📝 Дополнительно';
 }
 
 function resolveCatalogCode_(token) {
-  const m = String(token || '').trim().match(/^(\d{1,2})\.(\d{1,2})$/);
-  if (!m) return null;
-  const cat = PRODUCT_CATALOG[Number(m[1]) - 1];
-  if (!cat) return null;
-  const item = cat.items[Number(m[2]) - 1];
-  return item || null;
+ const m = String(token || '').trim().match(/^(\d{1,2})\.(\d{1,2})$/);
+ if (!m) return null;
+ const cat = PRODUCT_CATALOG[Number(m[1]) - 1];
+ if (!cat) return null;
+ const item = cat.items[Number(m[2]) - 1];
+ return item || null;
 }
 
 function shoppingCatalog_() {
-  const lines = ['🗂 Ваши обычные покупки по отделам:', ''];
-  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
-    const c = PRODUCT_CATALOG[i];
-    lines.push(c.num + '. ' + c.icon + ' ' + c.name + ' (' + c.items.length + ')');
-  }
-  lines.push('');
-  lines.push('Откройте отдел: «каталог 1» или просто «молочка», «мясо», «овощи»');
-  lines.push('Добавить в список: «купить 1.1, 1.8, 4.6, салфетки»');
-  return lines.join('\n');
+ const lines = ['🗂 Ваши обычные покупки по отделам:', ''];
+ for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+ const c = PRODUCT_CATALOG[i];
+ lines.push(c.num + '. ' + c.icon + ' ' + c.name + ' (' + c.items.length + ')');
+ }
+ lines.push('');
+ lines.push('Откройте отдел: «каталог 1» или просто «молочка», «мясо», «овощи»');
+ lines.push('Добавить в список: «купить 1.1, 1.8, 4.6, салфетки»');
+ return lines.join('\n');
 }
 
-function shoppingCategoryByNum_(num) {
-  const c = PRODUCT_CATALOG[num - 1];
-  if (!c) return 'Отдела №' + num + ' нет. Напишите «каталог» чтобы увидеть все 12 отделов.';
-  const lines = [c.icon + ' ' + c.name + ':', ''];
-  for (let i = 0; i < c.items.length; i++) {
-    lines.push(c.num + '.' + (i + 1) + ' — ' + c.items[i]);
-  }
-  lines.push('');
-  lines.push('➕ Добавить: «купить ' + c.num + '.1, ' + c.num + '.2» или словами');
-  return lines.join('\n');
+function shoppingCategoryByNum_(num) 
+ const c = PRODUCT_CATALOG[num - 1];
+ if (!c) return 'Отдела №' + num + ' нет. Напишите «каталог» чтобы увидеть все 12 отделов.';
+ const lines = [c.icon + ' ' + c.name + ':', ''];
+ for (let i = 0; i < c.items.length; i++) {
+ lines.push(c.num + '.' + (i + 1) + ' — ' + c.items[i]);
+ }
+ lines.push('');
+ lines.push('➕ Добавить: «купить ' + c.num + '.1, ' + c.num + '.2» или словами');
+ return lines.join('\n');
 }
 
 function catRank_(label) {
-  for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
-    if (label === PRODUCT_CATALOG[i].icon + ' ' + PRODUCT_CATALOG[i].name) return i;
-  }
-  return 99; // «Дополнительно» — в конце
+ for (let i = 0; i < PRODUCT_CATALOG.length; i++) {
+ if (label === PRODUCT_CATALOG[i].icon + ' ' + PRODUCT_CATALOG[i].name) return i;
+ }
+ return 99; // «Дополнительно» — в конце
 }
 
 function sortedByCategory_(list) {
-  return list.map(function (x, i) { return { x: x, i: i, r: catRank_(detectItemCategory_(x)) }; })
-    .sort(function (a, b) { return a.r - b.r || a.i - b.i; })
-    .map(function (o) { return o.x; });
+ return list.map(function (x, i) { return { x: x, i: i, r: catRank_(detectItemCategory_(x)) }; })
+ .sort(function (a, b) { return a.r - b.r || a.i - b.i; })
+ .map(function (o) { return o.x; });
 }
 
 /** Устойчивый короткий ключ позиции: кнопки не «съезжают», если список изменили после отправки. */
 function itemKey_(s) {
-  const t = String(s || '').toLowerCase();
-  let h = 5381;
-  for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
-  return h.toString(36);
+ const t = String(s || '').toLowerCase();
+ let h = 5381;
+ for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0;
+ return h.toString(36);
 }
 
 function formatGroupedList_(list, header, forSend) {
-  if (!list.length) {
-    return '🛒 Список покупок пока пуст.\nНапишите «каталог» чтобы выбрать из обычных покупок, или сразу «купить молоко, хлеб».';
-  }
-  const groups = {};
-  const order = [];
-  sortedByCategory_(list).forEach(function (item) {
-    const cat = detectItemCategory_(item);
-    if (!groups[cat]) { groups[cat] = []; order.push(cat); }
-    groups[cat].push(item);
-  });
-  const lines = [header || '🛒 Список покупок:'];
-  order.forEach(function (cat) {
-    lines.push('');
-    lines.push(cat + ':');
-    groups[cat].forEach(function (it) { lines.push('☐ ' + it); });
-  });
-  if (!forSend) {
-    lines.push('');
-    lines.push('➕ Дописать: «купить молоко 2 л, 1.1» · ➖ «убрать молоко»');
-    lines.push('📨 Отправить: «отправить антону» · 🗂 «каталог»');
-  }
-  return lines.join('\n');
+ if (!list.length) {
+ return '🛒 Список покупок пока пуст.\nНапишите «каталог» чтобы выбрать из обычных покупок, или сразу «купить молоко, хлеб».';
+ }
+ const groups = {};
+ const order = [];
+ sortedByCategory_(list).forEach(function (item) {
+ const cat = detectItemCategory_(item);
+ if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+ groups[cat].push(item);
+ });
+ const lines = [header || '🛒 Список покупок:'];
+ order.forEach(function (cat) {
+ lines.push('');
+ lines.push(cat + ':');
+ groups[cat].forEach(function (it) { lines.push('☐ ' + it); });
+ });
+ if (!forSend) {
+ lines.push('');
+ lines.push('➕ Дописать: «купить молоко 2 л, 1.1» · ➖ «убрать молоко»');
+ lines.push('📨 Отправить: «отправить антону» · 🗂 «каталог»');
+ }
+ return lines.join('\n');
 }
 
 function shoppingShow_() {
-  return formatGroupedList_(getShoppingList_(), '🛒 Текущий список покупок:', false);
+ return formatGroupedList_(getShoppingList_(), '🛒 Текущий список покупок:', false);
 }
 
 /** «молоко 2 л» → {name:'молоко', qty:'2 л'} */
 function splitQty_(part) {
-  const m = String(part).trim().match(/^(.*?)\s*[—–-]?\s*(\d+(?:[.,]\d+)?\s*(?:кг|гр|г|мл|л|шт|уп|упак\S*|пач\S*|бут\S*|пак\S*|банк\S*))$/i);
-  if (m && m[1].trim()) return { name: m[1].trim(), qty: m[2].replace(/\s+/g, ' ').trim() };
-  return { name: String(part).trim(), qty: '' };
+ const m = String(part).trim().match(/^(.*?)\s*[—–-]?\s*(\d+(?:[.,]\d+)?\s*(?:кг|гр|г|мл|л|шт|уп|упак\S*|пач\S*|бут\S*|пак\S*|банк\S*))$/i);
+ if (m && m[1].trim()) return { name: m[1].trim(), qty: m[2].replace(/\s+/g, ' ').trim() };
+ return { name: String(part).trim(), qty: '' };
 }
 
 function shoppingAdd_(rawText) {
-  let body = rawText.trim().replace(/^(купить|дописать|\+список)\s+/i, '');
-  body = body.replace(/(\d),(\d+)(?=\s*(?:кг|гр|г|мл|л)(?![а-яa-z]))/gi, '$1.$2'); // «1,5 л» не разрезаем запятой
-  const parts = body.split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
-  if (!parts.length) return 'Напишите, что добавить, например: «купить 1.1, 4.6, кофе» или «купить молоко 2 л»';
-  const list = getShoppingList_();
-  for (let i = 0; i < parts.length; i++) {
-    const code = resolveCatalogCode_(parts[i]);
-    let name, qty = '';
-    if (code) {
-      name = code;
-    } else {
-      const q = splitQty_(parts[i]);
-      name = q.name.charAt(0).toUpperCase() + q.name.slice(1);
-      qty = q.qty;
-    }
-    if (!name) continue;
-    const entry = qty ? name + ' — ' + qty : name;
-    const pos = findItemInList_(list, name);
-    if (pos < 0) list.push(entry);
-    else if (qty) list[pos] = entry; // та же позиция с новым количеством: обновляем, а не дублируем
-  }
-  saveShoppingList_(list);
-  return formatGroupedList_(list, '✅ Добавил в список:', false);
+ let body = rawText.trim().replace(/^(купить|дописать|\+список)\s+/i, '');
+ body = body.replace(/(\d),(\d+)(?=\s*(?:кг|гр|г|мл|л)(?![а-яa-z]))/gi, '$1.$2'); // «1,5 л» не разрезаем запятой
+ const parts = body.split(/[,;\n]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+ if (!parts.length) return 'Напишите, что добавить, например: «купить 1.1, 4.6, кофе» или «купить молоко 2 л»';
+ const list = getShoppingList_();
+ for (let i = 0; i < parts.length; i++) {
+ const code = resolveCatalogCode_(parts[i]);
+ let name, qty = '';
+ if (code) {
+ name = code;
+ } else {
+ const q = splitQty_(parts[i]);
+ name = q.name.charAt(0).toUpperCase() + q.name.slice(1);
+ qty = q.qty;
+ }
+ if (!name) continue;
+ const entry = qty ? name + ' — ' + qty : name;
+ const pos = findItemInList_(list, name);
+ if (pos < 0) list.push(entry);
+ else if (qty) list[pos] = entry; // та же позиция с новым количеством: обновляем, а не дублируем
+ }
+ saveShoppingList_(list);
+ return formatGroupedList_(list, '✅ Добавил в список:', false);
 }
 
 function shoppingRemove_(rawText) {
-  const arg = rawText.trim().replace(/^(убрать|-список)\s+/i, '').trim();
-  const list = getShoppingList_();
-  if (!list.length) return 'Список и так пуст.';
-  const resolved = resolveCatalogCode_(arg);
-  const q = (resolved || arg).toLowerCase();
-  for (let i = list.length - 1; i >= 0; i--) {
-    if (list[i].toLowerCase().indexOf(q) >= 0) list.splice(i, 1);
-  }
-  saveShoppingList_(list);
-  return formatGroupedList_(list, '🗑 Обновил список:', false);
+ const arg = rawText.trim().replace(/^(убрать|-список)\s+/i, '').trim();
+ const list = getShoppingList_();
+ if (!list.length) return 'Список и так пуст.';
+ const resolved = resolveCatalogCode_(arg);
+ const q = (resolved || arg).toLowerCase();
+ for (let i = list.length - 1; i >= 0; i--) {
+ if (list[i].toLowerCase().indexOf(q) >= 0) list.splice(i, 1);
+ }
+ saveShoppingList_(list);
+ return formatGroupedList_(list, '🗑 Обновил список:', false);
 }
 
 function shoppingClear_() {
-  saveShoppingList_([]);
-  return '🧹 Список покупок очищен.';
+ saveShoppingList_([]);
+ return '🧹 Список покупок очищен.';
 }
 
 function shoppingSend_(ctx) {
-  const list = getShoppingList_();
-  if (!list.length) return 'Список пуст — сначала выберите продукты кнопками или напишите «купить ...».';
-  saveBoughtKeys_([]);
-  const props = PropertiesService.getScriptProperties();
-  props.setProperty('SHOPPING_SENDER_KEY', ctx.who.key);
-  const out = buildAntonChecklistOut_(list, [], ctx.who.nick, 0);
-  const antonVk = (PEOPLE.anton && PEOPLE.anton.vk) || props.getProperty('LAST_VK_PEER_anton');
-  if (antonVk && isConfigured_(VK_TOKEN)) {
-    sendVk_(antonVk, out.text, { vkInline: out.vkInline });
-    return '📨 Готово! Интерактивный чек-лист по отделам (' + list.length + ' поз.) отправлен Антону в VK.';
-  }
-  const antonTg = PEOPLE.anton && PEOPLE.anton.tg;
-  if (antonTg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
-    sendTg_(antonTg, out.text, { tgInline: out.tgInline });
-    return '📨 Список отправлен Антону в Telegram (чтобы приходило в VK — Антону достаточно 1 раз написать боту в VK).';
-  }
-  return 'Не удалось отправить: Антону нужно 1 раз написать боту в VK (или указать PEOPLE.anton.vk).';
+ const list = getShoppingList_();
+ if (!list.length) return 'Список пуст — сначала выберите продукты кнопками или напишите «купить ...».';
+ saveBoughtKeys_([]);
+ const props = PropertiesService.getScriptProperties();
+ props.setProperty('SHOPPING_SENDER_KEY', ctx.who.key);
+ const out = buildAntonChecklistOut_(list, [], ctx.who.nick, 0);
+ const antonVk = (PEOPLE.anton && PEOPLE.anton.vk) || props.getProperty('LAST_VK_PEER_anton');
+ if (antonVk && isConfigured_(VK_TOKEN)) {
+ sendVk_(antonVk, out.text, { vkInline: out.vkInline });
+ return '📨 Готово! Интерактивный чек-лист по отделам (' + list.length + ' поз.) отправлен Антону в VK.';
+ }
+ const antonTg = PEOPLE.anton && PEOPLE.anton.tg;
+ if (antonTg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
+ sendTg_(antonTg, out.text, { tgInline: out.tgInline });
+ return '📨 Список отправлен Антону в Telegram (чтобы приходило в VK — Антону достаточно 1 раз написать боту в VK).';
+ }
+ return 'Не удалось отправить: Антону нужно 1 раз написать боту в VK (или указать PEOPLE.anton.vk).';
 }
 
 function getBoughtKeys_() {
-  try {
-    const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_BOUGHT');
-    const arr = raw ? JSON.parse(raw) : [];
-    return Array.isArray(arr) ? arr.filter(function (k) { return typeof k === 'string'; }) : [];
-  } catch (e) { return []; }
+ try {
+ const raw = PropertiesService.getScriptProperties().getProperty('SHOPPING_BOUGHT');
+ const arr = raw ? JSON.parse(raw) : [];
+ return Array.isArray(arr) ? arr.filter(function (k) { return typeof k === 'string'; }) : [];
+ } catch (e) { return []; }
 }
 
 function saveBoughtKeys_(arr) {
-  PropertiesService.getScriptProperties().setProperty('SHOPPING_BOUGHT', JSON.stringify(arr));
+ PropertiesService.getScriptProperties().setProperty('SHOPPING_BOUGHT', JSON.stringify(arr));
 }
 
 function buildAntonChecklistOut_(list, bought, fromNick, page) {
-  const sorted = sortedByCategory_(list);
-  const isDone = function (x) { return bought.indexOf(itemKey_(x)) >= 0; };
-  const doneCount = sorted.filter(isDone).length;
-  const header = '🛒 Список покупок' + (fromNick ? ' (от ' + fromNick + ')' : '') + ' — отмечай купленное:';
-  const lines = [header];
-  const groups = {};
-  const order = [];
-  sorted.forEach(function (x) {
-    const cat = detectItemCategory_(x);
-    if (!groups[cat]) { groups[cat] = []; order.push(cat); }
-    groups[cat].push(x);
-  });
-  order.forEach(function (cat) {
-    lines.push('');
-    lines.push(cat + ':');
-    groups[cat].forEach(function (x) { lines.push((isDone(x) ? '✅ ' : '☐ ') + x); });
-  });
-  const tgRows = [];
-  for (let i = 0; i < sorted.length; i += 2) {
-    const row = [];
-    for (let j = i; j < Math.min(sorted.length, i + 2); j++) {
-      row.push(tgBtn_((isDone(sorted[j]) ? '✅ ' : '☐ ') + sorted[j], 'buy:' + itemKey_(sorted[j]) + ':0'));
-    }
-    tgRows.push(row);
-  }
-  tgRows.push([tgBtn_('✅ Всё купил (' + doneCount + '/' + sorted.length + ')', 'done')]);
+ const sorted = sortedByCategory_(list);
+ const isDone = function (x) { return bought.indexOf(itemKey_(x)) >= 0; };
+ const doneCount = sorted.filter(isDone).length;
+ const header = '🛒 Список покупок' + (fromNick ? ' (от ' + fromNick + ')' : '') + ' — отмечай купленное:';
+ const lines = [header];
+ const groups = {};
+ const order = [];
+ sorted.forEach(function (x) {
+ const cat = detectItemCategory_(x);
+ if (!groups[cat]) { groups[cat] = []; order.push(cat); }
+ groups[cat].push(x);
+ });
+ order.forEach(function (cat) {
+ lines.push('');
+ lines.push(cat + ':');
+ groups[cat].forEach(function (x) { lines.push((isDone(x) ? '✅ ' : '☐ ') + x); });
+ });
+ const tgRows = [];
+ for (let i = 0; i < sorted.length; i += 2) {
+ const row = [];
+ for (let j = i; j < Math.min(sorted.length, i + 2); j++) {
+ row.push(tgBtn_((isDone(sorted[j]) ? '✅ ' : '☐ ') + sorted[j], 'buy:' + itemKey_(sorted[j]) + ':0'));
+ }
+ tgRows.push(row);
+ }
+ tgRows.push([tgBtn_('✅ Всё купил (' + doneCount + '/' + sorted.length + ')', 'done')]);
 
-  // VK inline: максимум 10 кнопок (6 товаров на страницу + навигация + «Всё купил»)
-  const perPage = 6;
-  const maxPage = Math.max(0, Math.ceil(sorted.length / perPage) - 1);
-  const p = Math.min(Math.max(0, page || 0), maxPage);
-  const start = p * perPage;
-  const end = Math.min(sorted.length, start + perPage);
-  const vkRows = [];
-  for (let i = start; i < end; i += 2) {
-    const row = [];
-    for (let j = i; j < Math.min(end, i + 2); j++) {
-      const done = isDone(sorted[j]);
-      row.push(vkBtn_((done ? '✅ ' : '☐ ') + sorted[j], done ? 'positive' : 'secondary', 'buy:' + itemKey_(sorted[j]) + ':' + p));
-    }
-    vkRows.push(row);
-  }
-  const footer = [vkBtn_('✅ Всё купил (' + doneCount + '/' + sorted.length + ')', 'positive', 'done')];
-  if (p < maxPage) footer.push(vkBtn_('Ещё ➡️', 'primary', 'bpage:' + (p + 1)));
-  else if (p > 0) footer.push(vkBtn_('⬅️ Назад', 'primary', 'bpage:' + (p - 1)));
-  vkRows.push(footer);
+ // VK inline: максимум 10 кнопок (6 товаров на страницу + навигация + «Всё купил»)
+ const perPage = 6;
+ const maxPage = Math.max(0, Math.ceil(sorted.length / perPage) - 1);
+ const p = Math.min(Math.max(0, page || 0), maxPage);
+ const start = p * perPage;
+ const end = Math.min(sorted.length, start + perPage);
+ const vkRows = [];
+ for (let i = start; i < end; i += 2) {
+ const row = [];
+ for (let j = i; j < Math.min(end, i + 2); j++) {
+ const done = isDone(sorted[j]);
+ row.push(vkBtn_((done ? '✅ ' : '☐ ') + sorted[j], done ? 'positive' : 'secondary', 'buy:' + itemKey_(sorted[j]) + ':' + p));
+ }
+ vkRows.push(row);
+ }
+ const footer = [vkBtn_('✅ Всё купил (' + doneCount + '/' + sorted.length + ')', 'positive', 'done')];
+ if (p < maxPage) footer.push(vkBtn_('Ещё ➡️', 'primary', 'bpage:' + (p + 1)));
+ else if (p > 0) footer.push(vkBtn_('⬅️ Назад', 'primary', 'bpage:' + (p - 1)));
+ vkRows.push(footer);
 
-  return { text: lines.join('\n'), tgInline: tgRows, vkInline: vkRows };
+ return { text: lines.join('\n'), tgInline: tgRows, vkInline: vkRows };
 }
 
 const RECEIPT_REMIND_AFTER_MIN = 30;
 
 /** Разовый таймер: если чек не прислали, бот напомнит один раз. Нужны права на триггеры (см. инструкцию). */
 function scheduleReceiptReminder_(minutes) {
-  try {
-    ScriptApp.newTrigger('receiptReminderTick_').timeBased().after(minutes * 60 * 1000).create();
-  } catch (err) { console.error('Напоминание о чеке не запланировано: ' + err); }
+ try {
+ ScriptApp.newTrigger('receiptReminderTick_').timeBased().after(minutes * 60 * 1000).create();
+ } catch (err) { console.error('Напоминание о чеке не запланировано: ' + err); }
 }
 
 function receiptReminderTick_() {
-  try {
-    withLock_(20, function () {
-      const props = PropertiesService.getScriptProperties();
-      const all = props.getProperties();
-      let pending = false;
-      Object.keys(all).forEach(function (k) {
-        if (k.indexOf('AWAIT_RECEIPT_') !== 0) return;
-        let info;
-        try { info = JSON.parse(all[k]); } catch (e) { props.deleteProperty(k); return; }
-        if (!info || info.reminded) return;
-        if ((Date.now() - (info.ts || 0)) / 60000 >= RECEIPT_REMIND_AFTER_MIN - 2) {
-          const person = PEOPLE[k.slice('AWAIT_RECEIPT_'.length)];
-          if (person) notifyPerson_(person, '💳 ' + person.nick + ', напомню про чек: пришли сумму покупок по списку (например 3450) или напиши «нет».');
-          info.reminded = true;
-          props.setProperty(k, JSON.stringify(info));
-        } else {
-          pending = true;
-        }
-      });
-      ScriptApp.getProjectTriggers().forEach(function (t) {
-        if (t.getHandlerFunction() === 'receiptReminderTick_') ScriptApp.deleteTrigger(t);
-      });
-      if (pending) scheduleReceiptReminder_(5);
-    });
-  } catch (err) { console.error(err); }
+ try {
+ withLock_(20, function () {
+ const props = PropertiesService.getScriptProperties();
+ const all = props.getProperties();
+ let pending = false;
+ Object.keys(all).forEach(function (k) {
+ if (k.indexOf('AWAIT_RECEIPT_') !== 0) return;
+ let info;
+ try { info = JSON.parse(all[k]); } catch (e) { props.deleteProperty(k); return; }
+ if (!info || info.reminded) return;
+ if ((Date.now() - (info.ts || 0)) / 60000 >= RECEIPT_REMIND_AFTER_MIN - 2) {
+ const person = PEOPLE[k.slice('AWAIT_RECEIPT_'.length)];
+ if (person) notifyPerson_(person, '💳 ' + person.nick + ', напомню про чек: пришли сумму покупок по списку (например 3450) или напиши «нет».');
+ info.reminded = true;
+ props.setProperty(k, JSON.stringify(info));
+ } else {
+ pending = true;
+ }
+ });
+ ScriptApp.getProjectTriggers().forEach(function (t) {
+ if (t.getHandlerFunction() === 'receiptReminderTick_') ScriptApp.deleteTrigger(t);
+ });
+ if (pending) scheduleReceiptReminder_(5);
+ });
+ } catch (err) { console.error(err); }
 }
 
 function cancelReceipt_(ctx) {
-  const props = PropertiesService.getScriptProperties();
-  const k = 'AWAIT_RECEIPT_' + ctx.who.key;
-  if (!props.getProperty(k)) return null;
-  props.deleteProperty(k);
-  return ctx.who.key === 'dasha' ? 'Хорошо, чек не записываю 🙂' : 'Ок, чек не записываю.';
+ const props = PropertiesService.getScriptProperties();
+ const k = 'AWAIT_RECEIPT_' + ctx.who.key;
+ if (!props.getProperty(k)) return null;
+ props.deleteProperty(k);
+ return ctx.who.key === 'dasha' ? 'Хорошо, чек не записываю 🙂' : 'Ок, чек не записываю.';
 }
 
 function checkReceiptReply_(ctx, rawText) {
-  const m = String(rawText || '').trim().match(/^(\d+(?:[.,]\d{1,2})?)\s*(?:₽|р|руб\.?)?$/i);
-  if (!m) return null;
-  const props = PropertiesService.getScriptProperties();
-  const raw = props.getProperty('AWAIT_RECEIPT_' + ctx.who.key);
-  if (!raw) return null;
-  try {
-    const info = JSON.parse(raw);
-    if (!info || Date.now() - (info.ts || 0) > 3 * 3600000) {
-      props.deleteProperty('AWAIT_RECEIPT_' + ctx.who.key);
-      return null;
-    }
-    const amount = Number(m[1].replace(',', '.'));
-    if (!Number.isFinite(amount) || amount <= 0) return null;
-    props.deleteProperty('AWAIT_RECEIPT_' + ctx.who.key);
-    return saveAndReply_(ctx, {
-      type: 'Расход', amount: amount, category: 'Продукты', group: 'food',
-      comment: info.comment || 'Покупки по списку', account: DEFAULT_ACCOUNT, dayOffset: 0
-    });
-  } catch (e) { return null; }
+ const m = String(rawText || '').trim().match(/^(\d+(?:[.,]\d{1,2})?)\s*(?:₽|р|руб\.?)?$/i);
+ if (!m) return null;
+ const props = PropertiesService.getScriptProperties();
+ const raw = props.getProperty('AWAIT_RECEIPT_' + ctx.who.key);
+ if (!raw) return null;
+ try {
+ const info = JSON.parse(raw);
+ if (!info || Date.now() - (info.ts || 0) > 3 * 3600000) {
+ props.deleteProperty('AWAIT_RECEIPT_' + ctx.who.key);
+ return null;
+ }
+ const amount = Number(m[1].replace(',', '.'));
+ if (!Number.isFinite(amount) || amount <= 0) return null;
+ props.deleteProperty('AWAIT_RECEIPT_' + ctx.who.key);
+ return saveAndReply_(ctx, {
+ type: 'Расход', amount: amount, category: 'Продукты', group: 'food',
+ comment: info.comment || 'Покупки по списку', account: DEFAULT_ACCOUNT, dayOffset: 0
+ });
+ } catch (e) { return null; }
 }
 
 // ── Интерактивные кнопки выбора продуктов (VK inline + Telegram inline) ──
 function vkBtn_(label, color, shopAct) {
-  return { action: { type: 'text', label: String(label).slice(0, 40), payload: JSON.stringify({ shop: shopAct }) }, color: color };
+ return { action: { type: 'text', label: String(label).slice(0, 40), payload: JSON.stringify({ shop: shopAct }) }, color: color };
 }
 function tgBtn_(label, shopAct) {
-  return { text: String(label).slice(0, 40), callback_data: 'shop:' + shopAct };
+ return { text: String(label).slice(0, 40), callback_data: 'shop:' + shopAct };
 }
 
 function shopMenuOut_(page) {
-  const p = page ? 1 : 0; // 0 = отделы 1..6, 1 = отделы 7..12 (чтобы влезало в лимит 10 кнопок VK inline)
-  const slice = PRODUCT_CATALOG.slice(p * 6, p * 6 + 6);
-  const list = getShoppingList_();
-  const vkRows = [];
-  const tgRows = [];
-  for (let i = 0; i < slice.length; i += 2) {
-    const a = slice[i], b = slice[i + 1];
+ const p = page ? 1 : 0; // 0 = отделы 1..6, 1 = отделы 7..12 (чтобы влезало в лимит 10 кнопок VK inline)
+ const slice = PRODUCT_CATALOG.slice(p * 6, p * 6 + 6);
+ const list = getShoppingList_();
+ const vkRows = [];
+ const tgRows = [];
+ for (let i = 0; i < slice.length; i += 2) {
+ const a = slice[i], b = slice[i + 1];
     const vRow = [vkBtn_(a.icon + ' ' + a.name.split(',')[0], 'primary', 'cat:' + a.num + ':0')];
     const tRow = [tgBtn_(a.icon + ' ' + a.name.split(',')[0], 'cat:' + a.num + ':0')];
     if (b) {
