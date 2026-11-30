@@ -275,7 +275,12 @@ async function sendOrEditVk(token, peerId, out, isEdit) {
 
 async function handleFastShop(token, peerId, act, text) {
   if (!act && /^(список|список покупок|создать список|каталог|продукты)$/i.test(text)) {
-    await sendOrEditVk(token, peerId, menuOut(0), false);
+    const oldCmid = SHOP_CMID[peerId];
+    const tasks = [sendOrEditVk(token, peerId, menuOut(0), false)];
+    if (oldCmid) {
+      tasks.push(vkApi(token, 'messages.delete', { peer_id: String(peerId), cmids: String(oldCmid), delete_for_all: '1' }));
+    }
+    await Promise.all(tasks);
     return true;
   }
   if (!act && /^(купить|дописать)\s+/i.test(text)) {
