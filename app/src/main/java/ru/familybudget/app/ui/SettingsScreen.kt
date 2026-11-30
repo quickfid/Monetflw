@@ -1115,7 +1115,7 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
     var wasOnVacation by remember { mutableStateOf(false) }
     var companyPlanDone by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
 
-    val turnoverCents = Fmt.parseMoney(turnoverText) ?: 0L
+    val turnoverCents = Fmt.parseCents(turnoverText) ?: 0L
     val turnoverRub = turnoverCents.toDouble() / 100.0
 
     val rawPersonalCoeff = when {
@@ -1138,9 +1138,9 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
     }
 
     fun saveAll(overrideExpected: Long? = null) {
-        val sal = Fmt.parseMoney(salaryText) ?: 0L
-        val allw = Fmt.parseMoney(allowanceText) ?: 0L
-        val exp = overrideExpected ?: (Fmt.parseMoney(expectedText) ?: 0L)
+        val sal = Fmt.parseCents(salaryText) ?: 0L
+        val allw = Fmt.parseCents(allowanceText) ?: 0L
+        val exp = overrideExpected ?: (Fmt.parseCents(expectedText) ?: 0L)
         vm.saveSalaryAndBonus(sal, allw, exp, turnoverCents, personalCoeff.toFloat(), companyPlanDone)
     }
 
@@ -1249,13 +1249,13 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
                 }
                 Button(
                     onClick = {
-                        val cents = Fmt.parseMoney(expectedText) ?: settings.expectedBonus
+                        val cents = Fmt.parseCents(expectedText) ?: settings.expectedBonus
                         if (cents > 0L) {
                             vm.confirmExpectedBonus(cents)
                             expectedText = ""
                         }
                     },
-                    enabled = (Fmt.parseMoney(expectedText) ?: settings.expectedBonus) > 0L,
+                    enabled = (Fmt.parseCents(expectedText) ?: settings.expectedBonus) > 0L,
                     modifier = Modifier.weight(1.2f)
                 ) {
                     Text("✓ В доход (15-е)")
