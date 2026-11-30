@@ -382,7 +382,9 @@ function closeCart() { document.getElementById('cartModal').classList.remove('op
 function copyCart() {
   if (!list.length) return;
   const txt = '🛒 Список покупок:\\n' + list.map(x => '☐ ' + x).join('\\n');
-  navigator.clipboard?.writeText(txt).then(() => toast('📋 Скопировано!')).catch(() => {});
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(() => toast('📋 Скопировано!')).catch(() => {});
+  }
 }
 
 async function sendToAnton() {
@@ -411,23 +413,19 @@ async function sendToAnton() {
   btn.disabled = list.length === 0; btn.textContent = '📨 Отправить Антону';
 }
 
-// Мгновенный старт из localStorage (0 мс) + фоновая синхронизация с SHOP_KV
+// Мгновенный старт: данные уже вшиты в HTML с сервера (0 лишних запросов, без белого экрана!)
 buildOnce();
-try {
-  const cached = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
-  if (cached) {
-    if (Array.isArray(cached.list)) list = cached.list;
-    if (Array.isArray(cached.lastSent)) lastSent = cached.lastSent;
-    syncAll();
-  }
-} catch (e) {}
-
-fetch('/api/shop').then(r => r.json()).then(d => {
-  if (Array.isArray(d.list)) list = d.list;
-  if (Array.isArray(d.lastSent)) lastSent = d.lastSent;
-  syncAll();
-  try { localStorage.setItem(LS_KEY, JSON.stringify({ list, lastSent })); } catch (e) {}
-}).catch(() => {});
+list = ${initListJson};
+lastSent = ${initLastJson};
+if (!list.length) {
+  try {
+    const cached = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (cached && Array.isArray(cached.list) && cached.list.length) list = cached.list;
+    if (cached && Array.isArray(cached.lastSent) && !lastSent.length) lastSent = cached.lastSent;
+  } catch (e) {}
+}
+syncAll();
+try { localStorage.setItem(LS_KEY, JSON.stringify({ list, lastSent })); } catch (e) {}
 </script>
 </body>
 </html>`;
