@@ -425,8 +425,8 @@ function handleTgCallback_(cb) {
 function handleVkUpdate_(data) {
   try {
     if (VK_SECRET && data.secret !== VK_SECRET) return ContentService.createTextOutput('ok');
-    const msg = data.object && data.object.message;
-    if (!msg) return ContentService.createTextOutput('ok');
+    const msg = data.object && (data.object.message || data.object);
+    if (!msg || !msg.peer_id) return ContentService.createTextOutput('ok');
     const fromId = String(msg.from_id || msg.peer_id);
     const who = personByVk_(fromId);
     if (!who) {
@@ -534,11 +534,22 @@ function sendVk_(peerId, text, opts) {
     });
   }
   try {
-    UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
+    const resp = UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
       method: 'post',
       payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: clip_(text), keyboard: keyboard, access_token: VK_TOKEN, v: '5.199' },
       muteHttpExceptions: true
     });
+    const j = JSON.parse(resp.getContentText() || '{}');
+    if (j.error) {
+      console.error('VK sendVk_ error:', resp.getContentText());
+      if (j.error.error_code === 911 || j.error.error_code === 912) {
+        UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
+          method: 'post',
+          payload: { peer_id: peerId, random_id: Math.floor(Math.random() * 1e9), message: clip_(text), access_token: VK_TOKEN, v: '5.199' },
+          muteHttpExceptions: true
+        });
+      }
+    }
   } catch (err) { console.error(err); }
 }
 
