@@ -460,7 +460,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
 
-                    if (planBudget > 0 && f.isCurrent) {
+                    if (planBudget > 0 && f.daysLeft > 0) {
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
                             color = Color.White.copy(alpha = 0.22f)
@@ -471,7 +471,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    "Можно в день",
+                                    "Можно в день (${f.daysLeft} дн.)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.78f)
                                 )
@@ -498,17 +498,19 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
 
-                    val totalArrived = settings.monthlyIncome + settings.fixedAllowance + md.summary.income
-                    if (totalArrived > 0L || settings.expectedBonus > 0L) {
+                    val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
+                    val monthTotalIncome = maxOf(plannedIncome, md.summary.income)
+                    if (monthTotalIncome > 0L || settings.expectedBonus > 0L) {
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
                             color = Color.White.copy(alpha = 0.18f)
                         )
-                        if (totalArrived > 0L) {
+                        if (monthTotalIncome > 0L) {
                             Text(
-                                "Пришло: ${money(totalArrived, false)}",
+                                "Общий доход в этом месяце: ${money(monthTotalIncome, false)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.82f)
+                                color = Color.White.copy(alpha = 0.88f),
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         if (settings.expectedBonus > 0L) {
