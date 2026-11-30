@@ -304,8 +304,29 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 2. Главная акцентная карточка баланса (полупрозрачное стекло со световой кромкой)
+        // 2. Главная акцентная карточка плана на месяц (вместо баланса на карте)
         item(key = "hero_balance") {
+            val planBudget = md.budget
+            val planSpent = f.spent
+            val planLeft = planBudget - planSpent
+            val daysLeft = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+            val planDaily = if (planBudget > 0) planLeft.coerceAtLeast(0L) / daysLeft else 0L
+            val planWeekly = planDaily * minOf(7, daysLeft)
+            val usedPct = if (planBudget > 0) ((planSpent * 100L) / planBudget).toInt().coerceIn(0, 999) else 0
+            val progress = if (planBudget > 0) (planSpent.toFloat() / planBudget.toFloat()).coerceIn(0f, 1f) else 0f
+            val statusColor = when {
+                planBudget <= 0L -> Color.White.copy(alpha = 0.85f)
+                planLeft < 0L -> Color(0xFFFCA5A5)
+                usedPct >= 85 -> Color(0xFFFDE68A)
+                else -> Color(0xFF9EEAC2)
+            }
+            val statusLabel = when {
+                planBudget <= 0L -> "Задайте план"
+                planLeft < 0L -> "⚠️ Перерасход"
+                usedPct >= 85 -> "⚡ На грани ($usedPct%)"
+                else -> "✓ Укладываемся ($usedPct%)"
+            }
+
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = Color.Transparent,
@@ -317,7 +338,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         .fillMaxWidth()
                         .background(AppColors.heroBrush())
                 ) {
-                    val isCalm = LocalUiStyle.current == "modern"
                     if (f.cumulative.size >= 2 && f.spent > 0) {
                         HeroSpendingSparkline(
                             points = f.cumulative,
@@ -327,80 +347,112 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     }
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (isCalm) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                modifier = Modifier.size(46.dp),
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.White.copy(alpha = 0.14f),
-                                border = BorderStroke(1.dp, Sheet.glassBorderBrush())
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    CategoryBadge("Зарплата", settings.categoryIcons, size = 34.dp)
-                                }
-                            }
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    "На счетах сейчас",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White.copy(alpha = 0.85f)
-                                )
-                                val animatedBalance by animateFloatAsState(
-                                    targetValue = balance.toFloat(),
-                                    animationSpec = tween(720, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                                    label = "heroBalance"
-                                )
-                                Text(
-                                    money(animatedBalance.toLong()),
-                                    style = MaterialTheme.typography.headlineMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                                if (expectedInterest > 0L) {
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = incomeColor.copy(alpha = 0.22f),
-                                        border = BorderStroke(0.8.dp, incomeColor.copy(alpha = 0.45f))
-                                    ) {
-                                        Text(
-                                            "↗ +${money(expectedInterest, false)}/мес",
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color(0xFF9EEAC2)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
-                            "На счетах сейчас (свободно)",
+                            if (planBudget > 0) "Осталось по плану" else "План на месяц",
                             style = MaterialTheme.typography.labelLarge,
                             color = Color.White.copy(alpha = 0.85f)
                         )
-                        val animatedBalance by animateFloatAsState(
-                            targetValue = balance.toFloat(),
-                            animationSpec = tween(720, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                            label = "heroBalance"
-                        )
-                        Text(
-                            money(animatedBalance.toLong()),
-                            style = MaterialTheme.typography.headlineMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
-                        )
-                    }
-                    if (depositInfos.isNotEmpty()) {
-                        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = statusColor.copy(alpha = 0.2f),
+                            border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.5f))
+                        ) {
                             Text(
-                                "🏦 На вкладах: ${money(savings, false)}",
+                                statusLabel,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = statusColor
+                            )
+                        }
+                    }
+
+                    val animatedLeft by animateFloatAsState(
+                        targetValue = if (planBudget > 0) planLeft.toFloat() else planSpent.toFloat(),
+                        animationSpec = tween(720, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        label = "heroPlanLeft"
+                    )
+                    Text(
+                        if (planBudget > 0) money(animatedLeft.toLong(), false)
+                        else "Потрачено: ${money(animatedLeft.toLong(), false)}",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (planBudget > 0 && planLeft < 0L) Color(0xFFFCA5A5) else Color.White
+                    )
+
+                    if (planBudget > 0) {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                            color = statusColor,
+                            trackColor = Color.White.copy(alpha = 0.2f)
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "Потрачено: ${money(planSpent, false)} из ${money(planBudget, false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                            if (settings.monthlyIncome > 0L) {
+                                Text(
+                                    "💼 ЗП: ${money(settings.monthlyIncome, false)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFA7F3D0),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    if (planBudget > 0 && f.isCurrent) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = Color.White.copy(alpha = 0.22f)
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "Можно в день",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                                Text(
+                                    money(planDaily, false),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFFA7F3D0)
+                                )
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "Можно в неделю",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                                Text(
+                                    money(planWeekly, false),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF93C5FD)
+                                )
+                            }
+                        }
+                    }
+
+                    if (depositInfos.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "🏦 Накопительные: ${money(savings, false)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFFDE68A),
                                 fontWeight = FontWeight.SemiBold
@@ -413,36 +465,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     fontWeight = FontWeight.Medium
                                 )
                             }
-                        }
-                    }
-                    if (f.isCurrent && (md.budget > 0 || f.safeDaily > 0)) {
-                        val daysLeft = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
-                        val realFreeDaily = if (balance > 0) {
-                            ((balance - md.summary.mandatoryUnpaid).coerceAtLeast(0L)) / daysLeft
-                        } else {
-                            f.safeDaily
-                        }
-                        val smartSafeDaily = if (f.safeDaily > 0 && realFreeDaily > 0) {
-                            minOf(f.safeDaily, realFreeDaily)
-                        } else {
-                            maxOf(f.safeDaily, realFreeDaily)
-                        }
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 6.dp),
-                            color = Color.White.copy(alpha = 0.22f)
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(
-                                "Можно потратить сегодня",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color.White.copy(alpha = 0.85f)
-                            )
-                            Text(
-                                money(smartSafeDaily, false),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFA7F3D0)
-                            )
                         }
                     }
                 }
