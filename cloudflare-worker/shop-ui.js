@@ -1,7 +1,9 @@
 // Оптимизированная мобильная полноэкранная страница списка покупок (GET /shop)
-export function renderShopHtml(catalog, basicPack) {
+export function renderShopHtml(catalog, basicPack, initialList = [], initialLastSent = []) {
   const catJson = JSON.stringify(catalog);
   const basicJson = JSON.stringify(basicPack);
+  const initListJson = JSON.stringify(initialList);
+  const initLastJson = JSON.stringify(initialLastSent);
   return `<!DOCTYPE html>
 <html lang="ru">
 <head>
