@@ -1112,13 +1112,11 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
     var turnoverText by remember(settings.bonusBase) {
         mutableStateOf(if (settings.bonusBase > 0L) (settings.bonusBase / 100L).toString() else "")
     }
-    var mentorText by remember { mutableStateOf("") }
     var wasOnVacation by remember { mutableStateOf(false) }
     var companyPlanDone by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
 
     val turnoverCents = Fmt.parseMoney(turnoverText) ?: 0L
     val turnoverRub = turnoverCents.toDouble() / 100.0
-    val mentorCents = Fmt.parseMoney(mentorText) ?: 0L
 
     val rawPersonalCoeff = when {
         turnoverRub < 2_000_000.0 -> 0.5
@@ -1134,9 +1132,9 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
     val personalCoeff = if (wasOnVacation && rawPersonalCoeff < 1.0) 1.0 else rawPersonalCoeff
     val companyCoeff = if (companyPlanDone) 1.1 else 1.0
     val calcBonusCents = if (turnoverCents > 0L) {
-        (turnoverCents.toDouble() * 0.005 * personalCoeff * companyCoeff).toLong() + mentorCents
+        (turnoverCents.toDouble() * 0.005 * personalCoeff * companyCoeff).toLong()
     } else {
-        mentorCents
+        0L
     }
 
     fun saveAll(overrideExpected: Long? = null) {
@@ -1171,7 +1169,7 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
 
         Section("🎁 Калькулятор премии (KPI)") {
             Text(
-                "Личный оборот × 0,5% × коэфф. личн. продаж × коэфф. плана компании + наставничество.",
+                "Личный оборот × 0,5% × коэфф. личн. продаж × коэфф. плана компании.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -1206,7 +1204,6 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
                 }
                 Switch(checked = wasOnVacation, onCheckedChange = { wasOnVacation = it })
             }
-            TextField2(mentorText, { mentorText = it }, "Бонус за наставничество (если есть), $cur", numeric = true)
 
             if (calcBonusCents > 0L) {
                 Surface(
