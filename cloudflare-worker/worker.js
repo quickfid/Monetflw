@@ -638,20 +638,24 @@ export default {
           LAST_SENT_LIST = SHOP_LIST.slice();
           const sender = Number(body.peerId) || 0;
           if (sender) LAST_PEER.sender = sender;
+          const target = LAST_PEER.anton || sender || LAST_PEER.any || 0;
           await saveState(env);
-          const target = LAST_PEER.anton || sender;
           if (target) {
-            await sendOrEditVk(env.VK_TOKEN, target, checklistOut(0), false);
-            if (sender && target !== sender) {
-              await sendOrEditVk(env.VK_TOKEN, sender, { text: `📨 Список (${SHOP_LIST.length} поз.) отправлен Антону!` }, false);
-            }
+            ctx.waitUntil((async () => {
+              try {
+                await sendOrEditVk(env.VK_TOKEN, target, checklistOut(0), false);
+                if (sender && target !== sender) {
+                  await sendOrEditVk(env.VK_TOKEN, sender, { text: `📨 Список (${SHOP_LIST.length} поз.) отправлен Антону!` }, false);
+                }
+              } catch (e) {}
+            })());
           }
-          return new Response(JSON.stringify({ ok: true, sent: true }), { headers: { 'Content-Type': 'application/json' } });
+          return new Response(JSON.stringify({ ok: true, sent: true, target }), { headers: { 'Content-Type': 'application/json' } });
         }
         await saveState(env);
         return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+        return new Response(JSON.stringify({ ok: false, error: String(e) }), { status: 400, headers: { 'Content-Type': 'application/json' } });
       }
     }
 
