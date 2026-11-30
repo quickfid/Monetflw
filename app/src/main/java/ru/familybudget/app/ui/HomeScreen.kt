@@ -350,10 +350,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
         // 2. Главная акцентная карточка плана на месяц (вместо баланса на карте)
         item(key = "hero_balance") {
-            val planBudget = md.budget
+            val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
+            val planBudget = if (plannedIncome > 0L) plannedIncome else md.budget
             val planSpent = f.spent
             val planLeft = planBudget - planSpent
-            val daysLeft = (ym.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+            val daysLeft = if (f.daysLeft > 0) f.daysLeft else ym.lengthOfMonth().coerceAtLeast(1)
             val planDaily = if (planBudget > 0) planLeft.coerceAtLeast(0L) / daysLeft else 0L
             val planWeekly = planDaily * minOf(7, daysLeft)
             val usedPct = if (planBudget > 0) ((planSpent * 100L) / planBudget).toInt().coerceIn(0, 999) else 0
