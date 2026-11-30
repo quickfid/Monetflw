@@ -146,7 +146,8 @@ const PRODUCT_CATALOG = [
   ]}
 ];
 
-// Быстрое состояние с сохранением в Cloudflare KV (если привязан SHOP_KV) или caches.default (между изолятами)
+// Быстрое состояние: в памяти изолята (0 мс) + синхронизация с Cloudflare KV (SHOP_KV)
+let STATE_LOADED = false;
 let SHOP_LIST = [];
 let SHOP_BOUGHT = [];
 const SHOP_CMID = {};
@@ -154,6 +155,7 @@ const LAST_PEER = {};
 const STATE_CACHE_URL = 'https://shop-state.monetflw.internal/v1';
 
 async function loadState(env) {
+  if (STATE_LOADED) return;
   try {
     if (env && env.SHOP_KV) {
       const raw = await env.SHOP_KV.get('state');
@@ -163,8 +165,9 @@ async function loadState(env) {
         SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
         Object.assign(SHOP_CMID, s.cmid || {});
         Object.assign(LAST_PEER, s.peer || {});
-        return;
       }
+      STATE_LOADED = true;
+      return;
     }
     const cached = await caches.default.match(STATE_CACHE_URL);
     if (cached) {
@@ -174,14 +177,16 @@ async function loadState(env) {
       Object.assign(SHOP_CMID, s.cmid || {});
       Object.assign(LAST_PEER, s.peer || {});
     }
+    STATE_LOADED = true;
   } catch (e) {}
 }
 
 async function saveState(env) {
+  STATE_LOADED = true;
   const payload = JSON.stringify({ list: SHOP_LIST, bought: SHOP_BOUGHT, cmid: SHOP_CMID, peer: LAST_PEER });
   try {
+    if (env && env.SHOP_KV) { await env.SHOP_KV.put('state', payload); return; }
     await caches.default.put(STATE_CACHE_URL, new Response(payload, { headers: { 'Cache-Control': 'max-age=86400' } }));
-    if (env && env.SHOP_KV) await env.SHOP_KV.put('state', payload);
   } catch (e) {}
 }
 
@@ -373,7 +378,7 @@ async function handleFastShop(env, peerId, act, text) {
     const cat = PRODUCT_CATALOG[Number(c) - 1], itemObj = cat && cat.items[Number(i)];
     if (!itemObj) return true;
     const pos = findInList(itemObj.n);
-    if (pos >= 0) { SHOP_LIST.splice(pos, 1); await saveState(env); await sendOrEditVk(token, peerId, catOut(Number(c), Number(p) || 0), true); }
+    if (pos >= 0) { SHOP_LIST.splice(pos, 1); await Promise.all([sendOrEditVk(token, peerId, catOut(Number(c), Number(p) || 0), true), saveState(env)]); }
     else { await sendOrEditVk(token, peerId, qtyOut(Number(c), Number(i), Number(p) || 0), true); }
     return true;
   }
@@ -383,18 +388,16 @@ async function handleFastShop(env, peerId, act, text) {
     if (itemObj) {
       const entry = q ? `${itemObj.n} — ${q}` : itemObj.n, pos = findInList(itemObj.n);
       if (pos >= 0) SHOP_LIST[pos] = entry; else SHOP_LIST.push(entry);
-      await saveState(env);
     }
-    await sendOrEditVk(token, peerId, catOut(c, p), true);
+    await Promise.all([sendOrEditVk(token, peerId, catOut(c, p), true), saveState(env)]);
     return true;
   }
   if (act === 'basic') {
     for (const x of BASIC_WEEKLY_PACK) if (findInList(x.split(' — ')[0]) < 0) SHOP_LIST.push(x);
-    await saveState(env);
-    await sendOrEditVk(token, peerId, menuOut(0), true);
+    await Promise.all([sendOrEditVk(token, peerId, menuOut(0), true), saveState(env)]);
     return true;
   }
-  if (act === 'clear') { SHOP_LIST = []; SHOP_BOUGHT = []; await saveState(env); await sendOrEditVk(token, peerId, menuOut(0), true); return true; }
+  if (act === 'clear') { SHOP_LIST = []; SHOP_BOUGHT = []; await Promise.all([sendOrEditVk(token, peerId, menuOut(0), true), saveState(env)]); return true; }
   if (act === 'show') {
     await sendOrEditVk(token, peerId, {
       text: formatGrouped('🛒 Текущий список покупок:'),
