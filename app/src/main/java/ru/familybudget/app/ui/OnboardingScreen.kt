@@ -70,6 +70,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var depName by remember { mutableStateOf("") }
     var depAmount by remember { mutableStateOf("") }
     var depRate by remember { mutableStateOf("18") }
+    var depPayoutDay by remember { mutableStateOf("1") }
     var depWithdraw by remember { mutableStateOf(false) } // true = снимаю в доход, false = капитализация
 
     val baseIncomeCents = (Fmt.parseCents(salary) ?: 0L) + (Fmt.parseCents(allowance) ?: 0L)
@@ -497,6 +498,11 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     )
                                 }
                             }
+                            TextField2(
+                                value = depPayoutDay,
+                                onChange = { s -> depPayoutDay = s.filter { it.isDigit() }.take(2) },
+                                label = "День начисления процентов (1–31)"
+                            )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -522,7 +528,8 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                                 principalCents = amt,
                                                 ratePercent = rate,
                                                 compound = !depWithdraw,
-                                                isSavings = depIsSavings
+                                                isSavings = depIsSavings,
+                                                payoutDay = (depPayoutDay.toIntOrNull() ?: 1).coerceIn(1, 31)
                                             )
                                         )
                                         depName = ""
