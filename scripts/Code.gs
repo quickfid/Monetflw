@@ -459,7 +459,13 @@ function handleVkUpdate_(data) {
       }
       return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
     });
-    deliver_(out, function (t, o) { sendVk_(msg.peer_id, t, o); });
+    deliver_(out, function (t, o) {
+      if (shopAct && o && o.vkInline && editVkShopMsg_(msg.peer_id, t, o.vkInline)) return;
+      const cmid = sendVk_(msg.peer_id, t, o);
+      if (cmid && o && o.vkInline) {
+        try { CacheService.getScriptCache().put('vk_shop_cmid_' + msg.peer_id, String(cmid), 21600); } catch (e) {}
+      }
+    });
   } catch (err) {
     console.error(err);
   }
@@ -505,12 +511,65 @@ function clearTgChat_(chatId, lastMsgId) {
 function clearVkChat_(peerId) {
   if (!isConfigured_(VK_TOKEN)) return;
   try {
+    const cache = CacheService.getScriptCache();
+    const raw = cache.get('vk_bot_cmids_' + peerId);
+    const cmids = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(cmids) && cmids.length > 0) {
+      UrlFetchApp.fetch('https://api.vk.com/method/messages.delete', {
+        method: 'post',
+        payload: {
+          peer_id: String(peerId),
+          cmids: cmids.join(','),
+          delete_for_all: '1',
+          access_token: VK_TOKEN,
+          v: '5.199'
+        },
+        muteHttpExceptions: true
+      });
+      cache.remove('vk_bot_cmids_' + peerId);
+      cache.remove('vk_shop_cmid_' + peerId);
+    }
     UrlFetchApp.fetch('https://api.vk.com/method/messages.deleteConversation', {
       method: 'post',
       payload: { peer_id: String(peerId), access_token: VK_TOKEN, v: '5.199' },
       muteHttpExceptions: true
     });
   } catch (e) { console.error(e); }
+}
+
+function trackVkBotCmid_(peerId, cmid) {
+  if (!cmid) return;
+  try {
+    const cache = CacheService.getScriptCache();
+    const key = 'vk_bot_cmids_' + peerId;
+    const raw = cache.get(key);
+    const arr = raw ? JSON.parse(raw) : [];
+    arr.push(Number(cmid));
+    while (arr.length > 35) arr.shift();
+    cache.put(key, JSON.stringify(arr), 21600);
+  } catch (e) {}
+}
+
+function editVkShopMsg_(peerId, text, vkInline) {
+  if (!isConfigured_(VK_TOKEN)) return false;
+  try {
+    const cmid = CacheService.getScriptCache().get('vk_shop_cmid_' + peerId);
+    if (!cmid) return false;
+    const resp = UrlFetchApp.fetch('https://api.vk.com/method/messages.edit', {
+      method: 'post',
+      payload: {
+        peer_id: String(peerId),
+        conversation_message_id: String(cmid),
+        message: clip_(text),
+        keyboard: JSON.stringify({ inline: true, buttons: vkInline }),
+        access_token: VK_TOKEN,
+        v: '5.199'
+      },
+      muteHttpExceptions: true
+    });
+    const j = JSON.parse(resp.getContentText() || '{}');
+    return j && j.response === 1;
+  } catch (e) { return false; }
 }
 
 function isConfigured_(t) { return !!t && String(t).indexOf('ВСТАВЬТЕ') !== 0; }
@@ -563,7 +622,7 @@ function sendVk_(peerId, text, opts) {
   }
   try {
     const basePayload = {
-      peer_id: String(peerId),
+      peer_ids: String(peerId),
       random_id: String(Math.floor(Math.random() * 1e9)),
       message: clip_(text),
       access_token: VK_TOKEN,
@@ -584,8 +643,12 @@ function sendVk_(peerId, text, opts) {
           muteHttpExceptions: true
         });
       }
+      return 0;
     }
-  } catch (err) { console.error(err); }
+    const cmid = (j.response && j.response[0] && j.response[0].conversation_message_id) || 0;
+    if (cmid) trackVkBotCmid_(peerId, cmid);
+    return cmid;
+  } catch (err) { console.error(err); return 0; }
 }
 
 /** Запустить один раз из редактора. */
@@ -1872,16 +1935,23 @@ function pollVkUpdates() {
     groupId = String(g.id);
     props.setProperty('VK_GROUP_ID', groupId);
   }
-  const lpResp = UrlFetchApp.fetch(
-    'https://api.vk.com/method/groups.getLongPollServer?group_id=' + encodeURIComponent(groupId) +
-    '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
-    { muteHttpExceptions: true }
-  );
-  const lpj = JSON.parse(lpResp.getContentText() || '{}');
-  if (!lpj.response || !lpj.response.server) throw new Error('VK getLongPollServer failed: ' + lpResp.getContentText());
-  const server = lpj.response.server;
-  const key = lpj.response.key;
-  let ts = props.getProperty('VK_LP_TS') || String(lpj.response.ts);
+  const cache = CacheService.getScriptCache();
+  let lpInfo = null;
+  try { const cached = cache.get('vk_lp_srv'); if (cached) lpInfo = JSON.parse(cached); } catch (e) {}
+  if (!lpInfo || !lpInfo.server) {
+    const lpResp = UrlFetchApp.fetch(
+      'https://api.vk.com/method/groups.getLongPollServer?group_id=' + encodeURIComponent(groupId) +
+      '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
+      { muteHttpExceptions: true }
+    );
+    const lpj = JSON.parse(lpResp.getContentText() || '{}');
+    if (!lpj.response || !lpj.response.server) throw new Error('VK getLongPollServer failed: ' + lpResp.getContentText());
+    lpInfo = { server: lpj.response.server, key: lpj.response.key, ts: String(lpj.response.ts) };
+    cache.put('vk_lp_srv', JSON.stringify(lpInfo), 1800);
+  }
+  const server = lpInfo.server;
+  const key = lpInfo.key;
+  let ts = props.getProperty('VK_LP_TS') || lpInfo.ts;
   // Умный режим: в покое 1 быстрый опрос (~2 сек, экономит квоту),
   // а если в последние 3 минуты был диалог — держим Long Poll 52 сек для мгновенных ответов!
   const lastAct = Number(props.getProperty('VK_LAST_ACTIVE')) || 0;
