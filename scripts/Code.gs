@@ -101,12 +101,44 @@ function addOperations_(data) {
 }
 
 function clearAll_() {
-  const sheet = ensureOperationsSheet_();
-  const lastRow = sheet.getLastRow();
-  if (lastRow > 1) {
-    sheet.deleteRows(2, lastRow - 1);
-  }
-  return json_({ ok: true, cleared: Math.max(0, lastRow - 1) });
+  return withLock_(25, function () {
+    const ss = openSpreadsheet_();
+    let clearedOps = 0;
+
+    // 1. Очищаем лист операций (оставляя заголовок)
+    const opSheet = ss.getSheetByName(OPERATIONS_SHEET);
+    if (opSheet && opSheet.getLastRow() > 1) {
+      clearedOps = opSheet.getLastRow() - 1;
+      opSheet.deleteRows(2, clearedOps);
+    }
+
+    // 2. Очищаем служебный лист _requests (история синхронизации)
+    const reqSheet = ss.getSheetByName('_requests');
+    if (reqSheet && reqSheet.getLastRow() > 1) {
+      reqSheet.deleteRows(2, reqSheet.getLastRow() - 1);
+    }
+
+    // 3. Очищаем листы отчётов, лимитов и бюджетов, если они есть
+    ['Отчёт', 'Отчет', 'Лимиты', 'Бюджет', 'Итоги'].forEach(function (name) {
+      const sh = ss.getSheetByName(name);
+      if (sh && sh.getLastRow() > 1) {
+        sh.deleteRows(2, sh.getLastRow() - 1);
+      }
+    });
+
+    // 4. Сбрасываем кэш и лимиты/состояния ботов (не трогая токены и ID чатов)
+    try {
+      const props = PropertiesService.getScriptProperties();
+      const all = props.getProperties();
+      Object.keys(all).forEach(function (k) {
+        if (/^(limit|budget|spent|daily|month|report|plan|balance|bot_|state_|shop_|last_)/i.test(k)) {
+          props.deleteProperty(k);
+        }
+      });
+    } catch (_) {}
+
+    return json_({ ok: true, cleared: clearedOps });
+  });
 }
 
 function deleteOperation_(data) {

@@ -855,6 +855,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     onboarded = false,
                     monthlyIncome = 0L,
                     monthlyBudget = 0L,
+                    fixedAllowance = 0L,
+                    expectedBonus = 0L,
+                    bonusBase = 0L,
+                    lastPullAt = 0L,
                     fixedPromptYm = "",
                     goals = emptyList(),
                     activeStrategy = ""
@@ -862,7 +866,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             }
             editing = null
             planEditing = null
-            message = "Данные сброшены — можно заполнить всё заново"
+            message = "Данные сброшены" + cloudNote
         }
     }
     fun setStrategy(id: String) { store.update { it.copy(activeStrategy = id) } }
