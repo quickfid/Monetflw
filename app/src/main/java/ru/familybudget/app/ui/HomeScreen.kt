@@ -567,6 +567,90 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
+        // 2б. Таймлайн месяца (Вариант В: ближайшие сплиты, обязательные платежи и начисления процентов)
+        if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
+            item {
+                val upcomingBills = remember(mandatory, md.paid) {
+                    mandatory.sortedBy { it.day }.take(5)
+                }
+                val interestEvents = remember(depositInfos) {
+                    depositInfos.filter { it.expectedMonthly > 0L }.take(3)
+                }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = Sheet.glass(),
+                    border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Таймлайн месяца",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        upcomingBills.forEach { m ->
+                            val isPaid = m.id in md.paid
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "${m.day}-го",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isPaid) Positive else Brand,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        if (isPaid) "✓ ${m.name}" else m.name,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    "−${money(m.amountCents, false)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else expenseColor
+                                )
+                            }
+                        }
+                        interestEvents.forEach { info ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "📈 % «${info.deposit.name}» (${if (info.deposit.compound) "на счёт" else "в доход"})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    "+${money(info.expectedMonthly, false)}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Positive
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 3. Практичные быстрые кнопки-капсулы в стиле Liquid Glass
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

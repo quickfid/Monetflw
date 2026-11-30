@@ -45,7 +45,8 @@ data class OnboardingDeposit(
     val name: String,
     val principalCents: Long,
     val ratePercent: Double,
-    val compound: Boolean = true
+    val compound: Boolean = true,
+    val isSavings: Boolean = false
 )
 
 /** Всё, что человек ввёл на экране первоначальной настройки. */
@@ -68,7 +69,9 @@ data class OnboardingData(
     /** Настроить план сразу на следующий месяц (если сейчас 28–31 число). */
     val forNextMonth: Boolean = false,
     /** Общий план трат на месяц (в копейках), заданный вручную. */
-    val monthlyBudgetCents: Long = 0L
+    val monthlyBudgetCents: Long = 0L,
+    /** Сплиты, рассрочки и обязательные платежи с датой списания. */
+    val splits: List<Mandatory> = emptyList()
 )
 
 class BudgetViewModel(app: Application) : AndroidViewModel(app) {
@@ -337,14 +340,21 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             // Сначала сохраняем план (он создаёт обязательные платежи).
             savePlanInternal(nowYm, d.plan, d.incomeCents)
 
-            // Сохраняем вклады, добавленные на стартовом экране.
+            // Сохраняем сплиты и рассрочки, добавленные на стартовом экране.
+            for (sp in d.splits) {
+                if (sp.name.isNotBlank() && sp.amountCents > 0) {
+                    dao.insertMandatory(sp)
+                }
+            }
+
+            // Сохраняем вклады и накопительные счета, добавленные на стартовом экране.
             val baselineYm = nowYm.toString()
             for (dep in d.initialDeposits) {
                 if (dep.name.isNotBlank() && dep.principalCents > 0) {
                     dao.insertDeposit(
                         Deposit(
                             name = dep.name.trim(),
-                            kind = "Вклад",
+                            kind = if (dep.isSavings) "Накопительный" else "Вклад",
                             principalCents = dep.principalCents,
                             baselineYm = baselineYm,
                             ratePercent = dep.ratePercent,
