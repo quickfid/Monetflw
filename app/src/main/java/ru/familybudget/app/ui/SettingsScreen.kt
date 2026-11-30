@@ -1157,8 +1157,8 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextField2(salaryText, { salaryText = it }, "Зарплата (фикс, без премии), $cur", numeric = true)
-            TextField2(allowanceText, { allowanceText = it }, "Пособие (ежемесячно), $cur", numeric = true)
+            MoneyField(salaryText, { salaryText = it }, "Зарплата (фикс, без премии), $cur")
+            MoneyField(allowanceText, { allowanceText = it }, "Пособие (ежемесячно), $cur")
             Button(
                 onClick = { saveAll() },
                 modifier = Modifier.fillMaxWidth()
@@ -1173,7 +1173,7 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            TextField2(turnoverText, { turnoverText = it }, "Личный оборот за месяц, $cur", numeric = true)
+            MoneyField(turnoverText, { turnoverText = it }, "Личный оборот за месяц, $cur")
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1239,7 +1239,7 @@ private fun BonusCalculatorPage(vm: BudgetViewModel) {
         }
 
         Section("Ожидаемая премия (15-е число)") {
-            TextField2(expectedText, { expectedText = it }, "Ожидаемая премия вручную, $cur", numeric = true)
+            MoneyField(expectedText, { expectedText = it }, "Ожидаемая премия вручную, $cur")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     onClick = { saveAll() },
