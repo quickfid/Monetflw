@@ -643,7 +643,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    "📈 % «${info.deposit.name}» (${if (info.deposit.compound) "на счёт" else "в доход"})",
+                                    "${info.deposit.payoutDay}-го 📈 % «${info.deposit.name}» (${if (info.deposit.compound) "на счёт" else "в доход"})",
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                     maxLines = 1,

@@ -46,7 +46,8 @@ data class OnboardingDeposit(
     val principalCents: Long,
     val ratePercent: Double,
     val compound: Boolean = true,
-    val isSavings: Boolean = false
+    val isSavings: Boolean = false,
+    val payoutDay: Int = 1
 )
 
 /** Всё, что человек ввёл на экране первоначальной настройки. */
@@ -361,7 +362,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                             baselineYm = baselineYm,
                             ratePercent = dep.ratePercent,
                             ratePeriod = 0,
-                            compound = dep.compound
+                            compound = dep.compound,
+                            payoutDay = dep.payoutDay.coerceIn(1, 31)
                         )
                     )
                 }

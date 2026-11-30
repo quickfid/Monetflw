@@ -81,7 +81,9 @@ data class Deposit(
     /** 0 — ставка годовая, 1 — ставка в месяц. */
     val ratePeriod: Int = 0,
     /** true — проценты прибавляются к сумме и сами приносят проценты. */
-    val compound: Boolean = true
+    val compound: Boolean = true,
+    /** День месяца (1–31), когда начисляются проценты по вкладу/счёту. */
+    val payoutDay: Int = 1
 )
 
 /** Проценты, пришедшие по вкладу за месяц. manual = true, если сумму поправил человек. */
@@ -316,7 +318,7 @@ interface BudgetDao {
         Category::class, Account::class, Mandatory::class, Operation::class, PlanItem::class,
         Deposit::class, InterestEntry::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class BudgetDb : RoomDatabase() {
@@ -330,7 +332,7 @@ abstract class BudgetDb : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, BudgetDb::class.java, "budget.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .build().also { instance = it }
             }
     }
@@ -434,5 +436,12 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("DROP TABLE `accounts`")
         db.execSQL("ALTER TABLE `accounts_new` RENAME TO `accounts`")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_accounts_name` ON `accounts` (`name`)")
+    }
+}
+
+/** Версия 5 → 6: добавлен день начисления процентов (payoutDay) в deposits. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `deposits` ADD COLUMN `payoutDay` INTEGER NOT NULL DEFAULT 1")
     }
 }

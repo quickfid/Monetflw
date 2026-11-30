@@ -359,11 +359,14 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         var rate by remember(d) { mutableStateOf(if (d.ratePercent > 0) d.ratePercent.toString().replace('.', ',') else "") }
         var period by remember(d) { mutableStateOf(if (d.ratePeriod == 1) "в месяц" else "в год") }
         var compound by remember(d) { mutableStateOf(d.compound) }
+        var payoutDay by remember(d) { mutableStateOf(d.payoutDay.coerceIn(1, 31).toString()) }
         val balanceCents = Fmt.parseCents(balance) ?: 0L
         val rateValue = rate.replace(',', '.').toDoubleOrNull() ?: 0.0
+        val payoutDayInt = (payoutDay.toIntOrNull() ?: 1).coerceIn(1, 31)
         val draft = d.copy(
             name = name.trim(), kind = kind, ratePercent = rateValue,
-            ratePeriod = if (period == "в месяц") 1 else 0, compound = compound
+            ratePeriod = if (period == "в месяц") 1 else 0, compound = compound,
+            payoutDay = payoutDayInt
         )
         val preview = Math.round(balanceCents * Deposits.monthlyRate(draft))
         FormDialog(
@@ -389,6 +392,14 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                 modifier = Modifier.fillMaxWidth()
             )
             ChipPicker("Ставка", period, listOf("в год", "в месяц"), { period = it })
+            OutlinedTextField(
+                value = payoutDay,
+                onValueChange = { v -> payoutDay = v.filter { it.isDigit() }.take(2) },
+                label = { Text("День начисления процентов (1–31)") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth()
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = compound, onCheckedChange = { compound = it })
                 Text("Проценты прибавляются к сумме", Modifier.weight(1f), fontSize = 13.sp)
