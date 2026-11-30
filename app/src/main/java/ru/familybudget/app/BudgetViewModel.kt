@@ -66,7 +66,9 @@ data class OnboardingData(
     /** Вклады и накопительные счета, введённые на старте. */
     val initialDeposits: List<OnboardingDeposit> = emptyList(),
     /** Настроить план сразу на следующий месяц (если сейчас 28–31 число). */
-    val forNextMonth: Boolean = false
+    val forNextMonth: Boolean = false,
+    /** Общий план трат на месяц (в копейках), заданный вручную. */
+    val monthlyBudgetCents: Long = 0L
 )
 
 class BudgetViewModel(app: Application) : AndroidViewModel(app) {
@@ -318,6 +320,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     persons = if (people.isEmpty()) st.persons else people,
                     currency = d.currency.ifBlank { "₽" },
                     monthlyIncome = d.incomeCents,
+                    monthlyBudget = if (d.monthlyBudgetCents > 0L) d.monthlyBudgetCents else d.plan.values.sum(),
                     savingsPercent = d.savingsPercent,
                     fixedPromptYm = nowYm.toString(),
                     onboarded = true

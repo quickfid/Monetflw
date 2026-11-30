@@ -54,7 +54,7 @@ object Plans {
         val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, mandatory, paid)
         val limits = limitsFor(plans, categories, ym)
         val planTotal = limits.values.sum()
-        val budget = if (planTotal > 0) planTotal else settings.monthlyBudget
+        val budget = if (settings.monthlyBudget > 0L) settings.monthlyBudget else planTotal
         val spent = monthOps.filter { it.type == OpType.EXPENSE }
             .groupBy { it.category.ifBlank { "Без категории" } }
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
