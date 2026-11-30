@@ -284,7 +284,20 @@ function checklistOut(page) {
   if (p < maxP) foot.push(vkBtn('Ещё ➡️', 'primary', `bpage:${p + 1}`));
   else if (p > 0) foot.push(vkBtn('⬅️ Назад', 'primary', `bpage:${p - 1}`));
   rows.push(foot);
-  return { text: formatGrouped('🛒 Список покупок — отмечай купленное:'), vkInline: rows };
+
+  // В тексте тоже отмечаем купленные позиции галочкой ✅
+  const groups = new Map();
+  for (let i = 0; i < SHOP_LIST.length; i++) {
+    const k = detectCat(SHOP_LIST[i]);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push({ text: SHOP_LIST[i], done: SHOP_BOUGHT.includes(i) });
+  }
+  const lines = ['🛒 Список покупок — отмечай купленное:'];
+  for (const [cat, items] of groups) {
+    lines.push('', `${cat}:`);
+    for (const it of items) lines.push(`${it.done ? '✅' : '☐'} ${it.text}`);
+  }
+  return { text: lines.join('\n'), vkInline: rows };
 }
 
 async function vkApi(token, method, params) {
