@@ -612,10 +612,11 @@ export default {
     const url = new URL(request.url);
     WORKER_ORIGIN = url.origin;
 
-    // Полноэкранная мобильная страница списка покупок (GET /shop)
+    // Полноэкранная мобильная страница списка покупок (GET /shop) — данные вшиваются сразу в HTML!
     if (request.method === 'GET' && url.pathname === '/shop') {
-      return new Response(renderShopHtml(PRODUCT_CATALOG, BASIC_WEEKLY_PACK), {
-        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
+      await loadState(env, true);
+      return new Response(renderShopHtml(PRODUCT_CATALOG, BASIC_WEEKLY_PACK, SHOP_LIST, LAST_SENT_LIST), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
       });
     }
 
