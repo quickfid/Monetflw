@@ -647,7 +647,7 @@ export default {
           LAST_SENT_LIST = SHOP_LIST.slice();
           const sender = Number(body.peerId) || 0;
           if (sender) LAST_PEER.sender = sender;
-          const ANTON_VK_ID = 202600178;
+          const ANTON_VK_ID = 202608178;
           const target = LAST_PEER.anton || ANTON_VK_ID || sender || LAST_PEER.any || 0;
           await saveState(env);
           if (target) {
