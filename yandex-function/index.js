@@ -33,7 +33,7 @@ module.exports.handler = async function (event, context) {
   const env = {
     VK_TOKEN: process.env.VK_TOKEN || '',
     VK_SECRET: process.env.VK_SECRET || '',
-    YC_FUNC_URL: `https://${host}${basePath}`
+    YC_FUNC_URL: `https://functions.yandexcloud.net/${funcId || 'd4edva9rhuc7mcsqvaqg'}`
   };
 
   const resp = await worker.fetch(req, env, ctx);
