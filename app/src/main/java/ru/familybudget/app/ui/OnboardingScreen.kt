@@ -69,10 +69,10 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     var depWithdraw by remember { mutableStateOf(false) } // true = снимаю в доход, false = капитализация
 
     val baseIncomeCents = (Fmt.parseCents(salary) ?: 0L) + (Fmt.parseCents(allowance) ?: 0L)
-    val withdrawnInterestCents = deposits
-        .filter { !it.compound }
+    val depositsMonthlyInterestCents = deposits
         .sumOf { (it.principalCents * (it.ratePercent / 100.0) / 12.0).roundToLong() }
-    val totalIncomeCents = baseIncomeCents + withdrawnInterestCents
+    // Доход по вкладам и накопительным счетам — это накопление, в доход месяца на траты не включаем.
+    val totalIncomeCents = baseIncomeCents
 
     val planMap: Map<String, Long> = ONBOARD_CATS
         .filter { selectedCats[it] == true }
@@ -84,7 +84,12 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     val freeToSpendCents = (totalIncomeCents - totalCommittedCents).coerceAtLeast(0L)
 
     val targetYm = if (forNextMonth) YearMonth.now().plusMonths(1) else YearMonth.now()
-    val daysInTarget = targetYm.lengthOfMonth().coerceAtLeast(1)
+    val remainingCurrentDays = (today.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
+    val daysInTarget = if (forNextMonth && isEndOfMonth) {
+        remainingCurrentDays + targetYm.lengthOfMonth()
+    } else {
+        targetYm.lengthOfMonth().coerceAtLeast(1)
+    }
     val perDayCents = freeToSpendCents / daysInTarget
 
     val stepTitles = listOf(
@@ -496,9 +501,9 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                 Text("Общий доход в этом месяце", style = MaterialTheme.typography.bodyLarge)
                                 Text(Fmt.money(totalIncomeCents, cur), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
-                            if (withdrawnInterestCents > 0L) {
+                            if (depositsMonthlyInterestCents > 0L) {
                                 Text(
-                                    "в т.ч. снимаемые проценты: +${Fmt.money(withdrawnInterestCents, cur)}",
+                                    "Накопления (проценты по вкладам, не в тратах): +${Fmt.money(depositsMonthlyInterestCents, cur)}/мес",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = AppColors.income()
                                 )
