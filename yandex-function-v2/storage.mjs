@@ -1,0 +1,185 @@
+// Абстракция постоянного хранилища с контролем версий (optimistic locking)
+// Поддерживает:
+// - YDB (STORAGE_BACKEND=ydb, через ydb-sdk + таблица app_state / нормализованные таблицы)
+// - Google Apps Script PropertiesService (STORAGE_BACKEND=gas)
+// - Memory (STORAGE_BACKEND=memory, для автотестов)
+
+export function createInitialState() {
+  return {
+    version: 1,
+    activeList: {
+      id: 'list-initial',
+      status: 'created', // created | sent | shopping | partial | completed
+      authorId: 0,
+      recipientId: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      items: [] // [{ id, name, qty, status: 'pending'|'bought', updatedAt, updatedBy, qtyUpdatedAt, statusUpdatedAt }]
+    },
+    lastSentItems: [],
+    history: [],           // [{ ts, actorId, action, details }]
+    processedEvents: {},   // { eventId: expiresAtMs }
+    pendingNotifications: [], // [{ id, targetVkId, text, createdAt, attempts }]
+    userStates: {},        // { vkId: { mode: 'await_custom'|'await_sum', expiresAt, cmid } }
+    frequentItems: {}      // { normalizedName: count }
+  };
+}
+
+export class MemoryStorage {
+  constructor(initial = null) {
+    this._state = initial ? structuredClone(initial) : createInitialState();
+    this.unavailable = false;
+  }
+  async load() {
+    if (this.unavailable) throw new Error('Storage temporarily unavailable');
+    return structuredClone(this._state);
+  }
+  async compareAndSwap(expectedVersion, nextState) {
+    if (this.unavailable) throw new Error('Storage temporarily unavailable');
+    if (this._state.version !== expectedVersion) {
+      return { ok: false, conflict: true, current: structuredClone(this._state) };
+    }
+    const saved = structuredClone({ ...nextState, version: expectedVersion + 1 });
+    this._state = saved;
+    return { ok: true, state: structuredClone(saved) };
+  }
+}
+
+export class GasStorage {
+  constructor(cfg, fetchImpl = globalThis.fetch) {
+    this.cfg = cfg;
+    this.fetchImpl = fetchImpl;
+  }
+  async load() {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    try {
+      const resp = await this.fetchImpl(this.cfg.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'getShopState', token: this.cfg.gasToken }),
+        redirect: 'follow',
+        signal: ac.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error(`GAS HTTP ${resp.status}`);
+      const j = await resp.json();
+      if (!j || !j.ok) throw new Error(`GAS error: ${j && j.error}`);
+      if (!j.state) return createInitialState();
+      const parsed = JSON.parse(j.state);
+      return { ...createInitialState(), ...parsed };
+    } catch (e) {
+      clearTimeout(timer);
+      throw e;
+    }
+  }
+  async compareAndSwap(expectedVersion, nextState) {
+    const current = await this.load();
+    if (current.version !== expectedVersion) {
+      return { ok: false, conflict: true, current };
+    }
+    const saved = { ...nextState, version: expectedVersion + 1 };
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 8000);
+    try {
+      const resp = await this.fetchImpl(this.cfg.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'setShopState', token: this.cfg.gasToken, state: JSON.stringify(saved) }),
+        redirect: 'follow',
+        signal: ac.signal
+      });
+      clearTimeout(timer);
+      if (!resp.ok) throw new Error(`GAS HTTP ${resp.status}`);
+      const j = await resp.json();
+      if (!j || !j.ok) throw new Error(`GAS save error: ${j && j.error}`);
+      return { ok: true, state: saved };
+    } catch (e) {
+      clearTimeout(timer);
+      throw e;
+    }
+  }
+}
+
+export class YdbStorage {
+  constructor(cfg) {
+    this.cfg = cfg;
+    this._driver = null;
+  }
+  async _getDriver() {
+    if (this._driver) return this._driver;
+    let ydb;
+    try {
+      ydb = await import('ydb-sdk');
+    } catch {
+      throw new Error('ydb-sdk is not installed. Run npm install ydb-sdk or set STORAGE_BACKEND=gas');
+    }
+    const authService = ydb.getCredentialsFromEnv();
+    const driver = new ydb.Driver({
+      endpoint: this.cfg.ydbEndpoint,
+      database: this.cfg.ydbDatabase,
+      authService
+    });
+    if (!(await driver.ready(5000))) {
+      throw new Error('YDB driver did not become ready within 5000ms');
+    }
+    this._driver = driver;
+    return driver;
+  }
+  async load() {
+    const driver = await this._getDriver();
+    return driver.tableClient.withSession(async (session) => {
+      const query = `SELECT state_json, version FROM Settings WHERE key = 'app_state';`;
+      const { resultSets } = await session.executeQuery(query);
+      const rows = resultSets[0] && resultSets[0].rows;
+      if (!rows || !rows.length) return createInitialState();
+      const jsonStr = rows[0].items[0].textValue;
+      const ver = Number(rows[0].items[1].uint64Value || 1);
+      const parsed = jsonStr ? JSON.parse(jsonStr) : {};
+      return { ...createInitialState(), ...parsed, version: ver };
+    });
+  }
+  async compareAndSwap(expectedVersion, nextState) {
+    const driver = await this._getDriver();
+    const nextVer = expectedVersion + 1;
+    const saved = { ...nextState, version: nextVer };
+    const payload = JSON.stringify(saved);
+
+    return driver.tableClient.withSession(async (session) => {
+      const { TypedValues } = await import('ydb-sdk');
+      const txSettings = { serializableReadWrite: {} };
+      const { resultSets } = await session.executeQuery(
+        `DECLARE $key AS Utf8;
+         SELECT version, state_json FROM Settings WHERE key = $key;`,
+        { '$key': TypedValues.utf8('app_state') },
+        txSettings
+      );
+      const rows = resultSets[0] && resultSets[0].rows;
+      const curVer = rows && rows.length ? Number(rows[0].items[0].uint64Value || 1) : 1;
+      if (curVer !== expectedVersion) {
+        const curJson = rows && rows.length ? rows[0].items[1].textValue : '';
+        return { ok: false, conflict: true, current: { ...createInitialState(), ...(curJson ? JSON.parse(curJson) : {}), version: curVer } };
+      }
+      await session.executeQuery(
+        `DECLARE $key AS Utf8;
+         DECLARE $ver AS Uint64;
+         DECLARE $val AS Utf8;
+         UPSERT INTO Settings (key, version, state_json, updated_at)
+         VALUES ($key, $ver, $val, CurrentUtcTimestamp());`,
+        {
+          '$key': TypedValues.utf8('app_state'),
+          '$ver': TypedValues.uint64(nextVer),
+          '$val': TypedValues.utf8(payload)
+        },
+        { beginTx: txSettings, commitTx: true }
+      );
+      return { ok: true, state: saved };
+    });
+  }
+}
+
+export function createStorage(cfg, fetchImpl) {
+  if (cfg.storageBackend === 'ydb') return new YdbStorage(cfg);
+  if (cfg.storageBackend === 'gas' && cfg.gasUrl) return new GasStorage(cfg, fetchImpl);
+  return new MemoryStorage();
+}
