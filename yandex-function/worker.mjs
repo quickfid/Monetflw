@@ -747,7 +747,7 @@ export default {
           await loadState(env);
           const isCustomMode = !!AWAIT_CUSTOM[msg.peer_id] && !/^(сегодня|месяц|отмена|помощь|список|список покупок|очистить чат)$/i.test(cleanText);
           const isSumMode = !!AWAIT_SUM[msg.peer_id] && /^\d+([.,]\d{1,2})?$/.test(cleanText.replace(/\s+/g, ''));
-          if (act || isCustomMode || isSumMode || /^(список|список покупок|создать список|каталог|продукты|купить\s+|дописать\s+)/i.test(cleanText)) {
+          if (act || isCustomMode || isSumMode || /^(список|список покупок|создать список|каталог|продукты)$/i.test(cleanText) || /^(купить|дописать)\s+/i.test(cleanText)) {
             ctx.waitUntil(handleFastShop(env, msg.peer_id, act, cleanText));
             return new Response('ok', { status: 200 });
           }
