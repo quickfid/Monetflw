@@ -252,8 +252,8 @@ function packButtons(items, maxRows) {
 }
 
 function menuOut(page) {
-  // По 1 широкой кнопке отдела в ряд (4 отдела на страницу, 3 страницы) + Назад / Вперёд снизу
-  const per = 4, maxP = Math.ceil(PRODUCT_CATALOG.length / per) - 1;
+  // 3 широких отдела на страницу (4 страницы) + 3 ряда по 2 широкие кнопки — НИ ОДНОЙ узкой кнопки!
+  const per = 3, maxP = Math.ceil(PRODUCT_CATALOG.length / per) - 1;
   const p = Math.min(Math.max(0, Number(page) || 0), maxP);
   const slice = PRODUCT_CATALOG.slice(p * per, (p + 1) * per);
   const rows = slice.map(c => [vkBtn(`${c.icon} ${c.name}`, 'primary', `cat:${c.num}:0`)]);
@@ -263,26 +263,21 @@ function menuOut(page) {
     vkBtn('⬅️ Назад', 'secondary', `menu:${prevP}`),
     vkBtn('Вперёд ➡️', 'secondary', `menu:${nextP}`)
   ]);
-  if (SHOP_LIST.length > 0) {
-    rows.push([
-      vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'),
-      vkBtn('✏️ Дописать', 'primary', 'custom'),
-      vkBtn('📨 Антону', 'positive', 'send')
-    ]);
-  } else {
-    rows.push([
-      vkBtn('⭐ Базовый', 'primary', 'basic'),
-      vkBtn('✏️ Дописать', 'primary', 'custom'),
-      vkBtn('🗑 Сброс', 'negative', 'clear')
-    ]);
-  }
+  rows.push([
+    vkBtn('⭐ Базовый набор', 'primary', 'basic'),
+    vkBtn('✏️ Дописать', 'primary', 'custom')
+  ]);
+  rows.push([
+    vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'),
+    SHOP_LIST.length > 0 ? vkBtn('📨 Антону', 'positive', 'send') : vkBtn('🗑 Сброс', 'negative', 'clear')
+  ]);
   return { text: `🛒 Отделы (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length} поз.`, vkInline: rows };
 }
 
 function catOut(catNum, page) {
   const c = PRODUCT_CATALOG[catNum - 1];
   if (!c) return menuOut(0);
-  // По 1 широкой кнопке товара в ряд (4 товара на страницу) + Назад / Вперёд снизу
+  // По 1 широкой кнопке товара в ряд (4 товара на страницу) + по 2 широкие кнопки навигации снизу
   const per = 4, maxP = Math.max(0, Math.ceil(c.items.length / per) - 1);
   const p = Math.min(Math.max(0, page || 0), maxP);
   const rows = c.items.slice(p * per, (p + 1) * per).map((it, idx) => {
@@ -290,7 +285,7 @@ function catOut(catNum, page) {
     const on = findInList(it.n) >= 0;
     return [vkBtn(`${on ? '✅ ' : '☐ '}${it.n}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:${p}`)];
   });
-  const menuPage = Math.floor((catNum - 1) / 4);
+  const menuPage = Math.floor((catNum - 1) / 3);
   if (maxP > 0) {
     const prevP = p > 0 ? p - 1 : maxP;
     const nextP = p < maxP ? p + 1 : 0;
@@ -301,8 +296,7 @@ function catOut(catNum, page) {
   }
   rows.push([
     vkBtn('🗂 Отделы', 'secondary', `menu:${menuPage}`),
-    vkBtn(`📋 (${SHOP_LIST.length})`, 'secondary', 'show'),
-    vkBtn('📨 Антону', 'positive', 'send')
+    vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show')
   ]);
   return { text: `${c.icon} ${c.name} (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length}:`, vkInline: rows };
 }
