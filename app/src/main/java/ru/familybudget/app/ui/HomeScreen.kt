@@ -6,9 +6,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,7 +91,49 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         if (hidden) "•••• $cur" else Fmt.money(cents, cur, showCents)
 
     var showQuickExpense by remember { mutableStateOf(false) }
+    var showEditHeroDialog by remember { mutableStateOf(false) }
     var quickPreselectedCat by remember { mutableStateOf<String?>(null) }
+
+    if (showEditHeroDialog) {
+        var budgetTxt by remember(settings.monthlyBudget) {
+            mutableStateOf(if (settings.monthlyBudget > 0L) (settings.monthlyBudget / 100L).toString() else "")
+        }
+        var salTxt by remember(settings.monthlyIncome) {
+            mutableStateOf(if (settings.monthlyIncome > 0L) (settings.monthlyIncome / 100L).toString() else "")
+        }
+        var allwTxt by remember(settings.fixedAllowance) {
+            mutableStateOf(if (settings.fixedAllowance > 0L) (settings.fixedAllowance / 100L).toString() else "")
+        }
+        var bonusTxt by remember(settings.expectedBonus) {
+            mutableStateOf(if (settings.expectedBonus > 0L) (settings.expectedBonus / 100L).toString() else "")
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { showEditHeroDialog = false },
+            title = { Text("План и ожидаемый доход") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoneyField(budgetTxt, { budgetTxt = it }, "План трат на месяц ($cur)")
+                    MoneyField(salTxt, { salTxt = it }, "Зарплата без премий ($cur)")
+                    MoneyField(allwTxt, { allwTxt = it }, "Пособие ($cur)")
+                    MoneyField(bonusTxt, { bonusTxt = it }, "Ожидаемая премия ($cur)")
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    val b = Fmt.parseCents(budgetTxt) ?: settings.monthlyBudget
+                    val s = Fmt.parseCents(salTxt) ?: 0L
+                    val a = Fmt.parseCents(allwTxt) ?: 0L
+                    val e = Fmt.parseCents(bonusTxt) ?: 0L
+                    vm.saveProfile(settings.userName, s, b)
+                    vm.saveSalaryAndBonus(s, a, e, settings.bonusBase, settings.bonusPercent, settings.bonusDeductNdfl)
+                    showEditHeroDialog = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditHeroDialog = false }) { Text("Отмена") }
+            }
+        )
+    }
     val expenseCats = remember(categories) { Plans.orderedExpenseCategories(categories) }
     val topCats = remember {
         listOf("Продукты", "Транспорт", "Прочие расходы", "Маркетплейсы", "Сплит и рассрочки")
@@ -331,7 +375,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 shape = RoundedCornerShape(24.dp),
                 color = Color.Transparent,
                 border = BorderStroke(1.4.dp, Sheet.glassBorderBrush()),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = { showEditHeroDialog = true }
+                    )
             ) {
                 Box(
                     Modifier
