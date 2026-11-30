@@ -1,5 +1,8 @@
+import { renderShopHtml } from './shop-ui.js';
+
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbzVYPJTTEU3JSgtWtaNbEZlUexxo0NL183--537a5objGmKqFZv9fLvOI-Hq7WgNqHQ/exec';
 const VK_CONFIRMATION = '17bffcde';
+let WORKER_ORIGIN = '';
 
 const BASIC_WEEKLY_PACK = [
   'Молоко — 2 л',
@@ -311,7 +314,7 @@ function removeOut(page) {
   return { text: `➖ Нажмите на позицию, чтобы удалить её (${p + 1}/${maxP + 1}):`, vkInline: rows };
 }
 
-function menuOut(page) {
+function menuOut(page, peerId) {
   // 3 широких отдела на страницу (4 страницы) + 3 ряда по 2 широкие кнопки — НИ ОДНОЙ узкой кнопки!
   const per = 3, maxP = Math.ceil(PRODUCT_CATALOG.length / per) - 1;
   const p = Math.min(Math.max(0, Number(page) || 0), maxP);
@@ -323,13 +326,16 @@ function menuOut(page) {
     vkBtn('⬅️ Назад', 'secondary', `menu:${prevP}`),
     vkBtn('Вперёд ➡️', 'secondary', `menu:${nextP}`)
   ]);
+  const fullScreenBtn = WORKER_ORIGIN
+    ? { action: { type: 'open_link', link: `${WORKER_ORIGIN}/shop?peer=${peerId || ''}`, label: '📱 На весь экран' } }
+    : vkBtn('✏️ Дописать', 'primary', 'custom');
   rows.push([
-    vkBtn('⭐ Базовый набор', 'primary', 'basic'),
-    vkBtn('✏️ Дописать', 'primary', 'custom')
+    fullScreenBtn,
+    vkBtn('⭐ Базовый набор', 'primary', 'basic')
   ]);
   rows.push([
     vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'),
-    SHOP_LIST.length > 0 ? vkBtn('📨 Антону', 'positive', 'send') : vkBtn('🗑 Сброс', 'negative', 'clear')
+    SHOP_LIST.length > 0 ? vkBtn('📨 Антону', 'positive', 'send') : vkBtn('✏️ Дописать', 'primary', 'custom')
   ]);
   return { text: `🛒 Отделы (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length} поз.`, vkInline: rows };
 }
@@ -458,7 +464,7 @@ async function handleFastShop(env, peerId, act, text) {
   if (!act && /^(список|список покупок|создать список|каталог|продукты)$/i.test(text)) {
     delete AWAIT_SUM[peerId];
     const oldCmid = SHOP_CMID[peerId];
-    const tasks = [sendOrEditVk(token, peerId, menuOut(0), false)];
+    const tasks = [sendOrEditVk(token, peerId, menuOut(0, peerId), false)];
     if (oldCmid) {
       tasks.push(vkApi(token, 'messages.delete', { peer_id: String(peerId), cmids: String(oldCmid), delete_for_all: '1' }));
     }
@@ -501,7 +507,7 @@ async function handleFastShop(env, peerId, act, text) {
   }
   if (AWAIT_CUSTOM[peerId]) delete AWAIT_CUSTOM[peerId];
 
-  if (act.startsWith('menu:')) { await sendOrEditVk(token, peerId, menuOut(Number(act.split(':')[1]) || 0), true); return true; }
+  if (act.startsWith('menu:')) { await sendOrEditVk(token, peerId, menuOut(Number(act.split(':')[1]) || 0, peerId), true); return true; }
   if (act.startsWith('cat:')) { const [, c, p] = act.split(':'); await sendOrEditVk(token, peerId, catOut(Number(c), Number(p) || 0), true); return true; }
   if (act.startsWith('tog:')) {
     const [, c, i, p] = act.split(':');
@@ -602,6 +608,52 @@ async function handleFastShop(env, peerId, act, text) {
 
 export default {
   async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    WORKER_ORIGIN = url.origin;
+
+    // Полноэкранная мобильная страница списка покупок (GET /shop)
+    if (request.method === 'GET' && url.pathname === '/shop') {
+      return new Response(renderShopHtml(PRODUCT_CATALOG, BASIC_WEEKLY_PACK), {
+        headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' }
+      });
+    }
+
+    // API для мобильной страницы: получить актуальный список из SHOP_KV
+    if (request.method === 'GET' && url.pathname === '/api/shop') {
+      await loadState(env, true);
+      return new Response(JSON.stringify({ list: SHOP_LIST, lastSent: LAST_SENT_LIST }), {
+        headers: { 'Content-Type': 'application/json; charset=utf-8' }
+      });
+    }
+
+    // API для мобильной страницы: сохранить список или отправить Антону в VK
+    if (request.method === 'POST' && url.pathname === '/api/shop') {
+      try {
+        const body = await request.json();
+        await loadState(env, true);
+        if (Array.isArray(body.list)) SHOP_LIST = body.list.map(x => String(x).trim()).filter(Boolean);
+        if (body.action === 'send' && SHOP_LIST.length > 0 && env && env.VK_TOKEN) {
+          SHOP_BOUGHT = [];
+          LAST_SENT_LIST = SHOP_LIST.slice();
+          const sender = Number(body.peerId) || 0;
+          if (sender) LAST_PEER.sender = sender;
+          await saveState(env);
+          const target = LAST_PEER.anton || sender;
+          if (target) {
+            await sendOrEditVk(env.VK_TOKEN, target, checklistOut(0), false);
+            if (sender && target !== sender) {
+              await sendOrEditVk(env.VK_TOKEN, sender, { text: `📨 Список (${SHOP_LIST.length} поз.) отправлен Антону!` }, false);
+            }
+          }
+          return new Response(JSON.stringify({ ok: true, sent: true }), { headers: { 'Content-Type': 'application/json' } });
+        }
+        await saveState(env);
+        return new Response(JSON.stringify({ ok: true }), { headers: { 'Content-Type': 'application/json' } });
+      } catch (e) {
+        return new Response(JSON.stringify({ ok: false }), { status: 400, headers: { 'Content-Type': 'application/json' } });
+      }
+    }
+
     if (request.method !== 'POST') return new Response('ok');
     const body = await request.text();
     try {
