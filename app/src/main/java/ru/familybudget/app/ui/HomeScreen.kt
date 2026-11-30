@@ -669,8 +669,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 accounts.map { it to ru.familybudget.app.logic.Stats.accountBalance(it, ops) }
             }
             val cardsTotal = accBalances.sumOf { it.second }
-            val depositsOnlyTotal = depositInfos.filter { it.deposit.kind != "Накопительный" }.sumOf { it.balance }
-            val savingsAccTotal = depositInfos.filter { it.deposit.kind == "Накопительный" }.sumOf { it.balance }
+            val depositsOnlyTotal = depositInfos.filter { !it.deposit.kind.startsWith("Накопительный") }.sumOf { it.balance }
+            val savingsAccTotal = depositInfos.filter { it.deposit.kind.startsWith("Накопительный") }.sumOf { it.balance }
             val grandTotal = cardsTotal + savings
 
             if (showAdjustDialog) {
@@ -1158,7 +1158,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
             val title = when {
                 f.isPast -> "Итоги месяца"
-                !f.isCurrent -> "Будущий месяц"
+                !f.isCurrent -> "План по тратам"
                 f.verdict == Verdict.GOOD -> "Бюджет в порядке"
                 f.verdict == Verdict.WARN -> "Близко к лимиту"
                 f.verdict == Verdict.BAD -> "Риск перерасхода"
