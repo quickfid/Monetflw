@@ -227,8 +227,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         bonusPercent: Float,
         bonusDeductNdfl: Boolean
     ) {
-        val s = settings.value
-        store.save(
+        store.update { s ->
             s.copy(
                 monthlyIncome = monthlyIncomeCents.coerceAtLeast(0L),
                 fixedAllowance = fixedAllowanceCents.coerceAtLeast(0L),
@@ -237,7 +236,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 bonusPercent = bonusPercent.coerceAtLeast(0f),
                 bonusDeductNdfl = bonusDeductNdfl
             )
-        )
+        }
         message = "Сохранено"
     }
 
@@ -250,7 +249,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         val person = s.persons.firstOrNull() ?: "Я"
         saveOperation(
             Operation(
-                date = java.time.LocalDate.now().toString(),
+                date = java.time.LocalDate.now().toEpochDay(),
                 type = OpType.INCOME,
                 amountCents = amount,
                 category = "Премия",
@@ -259,7 +258,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 comment = "Премия (зафиксирована)"
             )
         )
-        store.save(s.copy(expectedBonus = 0L))
+        store.update { it.copy(expectedBonus = 0L) }
         message = "Премия зафиксирована в доход!"
     }
 
