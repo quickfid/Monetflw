@@ -214,19 +214,48 @@ function formatGrouped(header) {
   return lines.join('\n');
 }
 
+function shortDeptName(c) {
+  const map = {
+    1: 'Овощи/фрукты', 2: 'Молочка', 3: 'Мясо/колбасы', 4: 'Рыба',
+    5: 'Хлеб/выпечка', 6: 'Бакалея', 7: 'Соусы/специи', 8: 'Сладости',
+    9: 'Напитки', 10: 'Готовая еда', 11: 'Зоотовары', 12: 'Бытовое'
+  };
+  return `${c.icon} ${map[c.num] || c.name.split(',')[0]}`;
+}
+
+function packButtons(items, maxRows) {
+  // Короткие названия (≤14 симв.) — по 2 в ряд, длинные — на всю ширину (1 в ряд), чтобы текст не обрезался!
+  const rows = [];
+  let pending = null;
+  for (const btn of items) {
+    const isLong = btn.action.label.length > 14;
+    if (isLong) {
+      if (pending) { rows.push([pending]); pending = null; }
+      rows.push([btn]);
+    } else if (pending) {
+      rows.push([pending, btn]);
+      pending = null;
+    } else {
+      pending = btn;
+    }
+  }
+  if (pending) rows.push([pending]);
+  return maxRows ? rows.slice(0, maxRows) : rows;
+}
+
 function menuOut(page) {
   const p = page ? 1 : 0;
   const slice = PRODUCT_CATALOG.slice(p * 6, p * 6 + 6);
   const rows = [];
   for (let i = 0; i < slice.length; i += 2) {
     const a = slice[i], b = slice[i + 1];
-    const r = [vkBtn(`${a.icon} ${a.name.split(',')[0]}`, 'primary', `cat:${a.num}:0`)];
-    if (b) r.push(vkBtn(`${b.icon} ${b.name.split(',')[0]}`, 'primary', `cat:${b.num}:0`));
+    const r = [vkBtn(shortDeptName(a), 'primary', `cat:${a.num}:0`)];
+    if (b) r.push(vkBtn(shortDeptName(b), 'primary', `cat:${b.num}:0`));
     rows.push(r);
   }
   rows.push([
-    vkBtn(p === 0 ? 'Ещё отделы ➡️' : '⬅️ Первые отделы', 'secondary', `menu:${1 - p}`),
-    SHOP_LIST.length > 0 ? vkBtn('📨 Отправить Антону', 'positive', 'send') : vkBtn('⭐ Базовый набор', 'primary', 'basic')
+    vkBtn(p === 0 ? 'Ещё отделы ➡️' : '⬅️ Первые 6', 'secondary', `menu:${1 - p}`),
+    SHOP_LIST.length > 0 ? vkBtn('📨 Антону', 'positive', 'send') : vkBtn('⭐ Базовый', 'primary', 'basic')
   ]);
   rows.push([vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'), vkBtn('🗑 Сброс', 'negative', 'clear')]);
   return { text: `🛒 Выберите отдел (в списке: ${SHOP_LIST.length} поз.)\nИли допишите текстом: «купить кофе, салфетки»`, vkInline: rows };
@@ -235,17 +264,17 @@ function menuOut(page) {
 function catOut(catNum, page) {
   const c = PRODUCT_CATALOG[catNum - 1];
   if (!c) return menuOut(0);
-  const per = 6, maxP = Math.max(0, Math.ceil(c.items.length / per) - 1);
+  const allBtns = c.items.map((it, j) => {
+    const on = findInList(it.n) >= 0;
+    return vkBtn(`${on ? '✅ ' : '☐ '}${it.n}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:PAGE`);
+  });
+  const allRows = packButtons(allBtns);
+  const perPageRows = 3; // макс. 6 кнопок товаров + 2 навигации + 2 нижних = ≤10 кнопок и ≤5 рядов (строго в лимите VK!)
+  const maxP = Math.max(0, Math.ceil(allRows.length / perPageRows) - 1);
   const p = Math.min(Math.max(0, page || 0), maxP);
-  const rows = [];
-  for (let i = p * per; i < Math.min(c.items.length, (p + 1) * per); i += 2) {
-    const r = [];
-    for (let j = i; j < Math.min(c.items.length, (p + 1) * per, i + 2); j++) {
-      const name = c.items[j].n, on = findInList(name) >= 0;
-      r.push(vkBtn(`${on ? '✅ ' : '☐ '}${name}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:${p}`));
-    }
-    rows.push(r);
-  }
+  const rows = allRows.slice(p * perPageRows, (p + 1) * perPageRows).map(r =>
+    r.map(b => ({ ...b, action: { ...b.action, payload: b.action.payload.replace(':PAGE', `:${p}`) } }))
+  );
   const nav = [vkBtn('⬅️ Отделы', 'secondary', `menu:${catNum > 6 ? 1 : 0}`)];
   if (p < maxP) nav.push(vkBtn('Ещё ➡️', 'primary', `cat:${catNum}:${p + 1}`));
   else if (p > 0) nav.push(vkBtn('⬅️ Назад', 'primary', `cat:${catNum}:${p - 1}`));
@@ -269,16 +298,13 @@ function qtyOut(catNum, idx, page) {
 }
 
 function checklistOut(page) {
-  const per = 6, maxP = Math.max(0, Math.ceil(SHOP_LIST.length / per) - 1);
+  // В чек-листе товары с количеством — ставим по 1 в ряд (5 товаров + нижняя строка = 6 рядов), чтобы текст влезал полностью!
+  const per = 5, maxP = Math.max(0, Math.ceil(SHOP_LIST.length / per) - 1);
   const p = Math.min(Math.max(0, page || 0), maxP);
   const rows = [];
-  for (let i = p * per; i < Math.min(SHOP_LIST.length, (p + 1) * per); i += 2) {
-    const r = [];
-    for (let j = i; j < Math.min(SHOP_LIST.length, (p + 1) * per, i + 2); j++) {
-      const done = SHOP_BOUGHT.includes(j);
-      r.push(vkBtn(`${done ? '✅ ' : '☐ '}${SHOP_LIST[j]}`, done ? 'positive' : 'secondary', `buy:${j}:${p}`));
-    }
-    rows.push(r);
+  for (let i = p * per; i < Math.min(SHOP_LIST.length, (p + 1) * per); i++) {
+    const done = SHOP_BOUGHT.includes(i);
+    rows.push([vkBtn(`${done ? '✅ ' : '☐ '}${SHOP_LIST[i]}`, done ? 'positive' : 'secondary', `buy:${i}:${p}`)]);
   }
   const foot = [vkBtn(`✅ Всё купил (${SHOP_BOUGHT.length}/${SHOP_LIST.length})`, 'positive', 'done')];
   if (p < maxP) foot.push(vkBtn('Ещё ➡️', 'primary', `bpage:${p + 1}`));
