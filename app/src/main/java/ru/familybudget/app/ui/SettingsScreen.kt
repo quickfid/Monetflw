@@ -71,7 +71,7 @@ import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.logic.Fmt
 import java.time.LocalDate
 
-private enum class Page { MENU, PROFILE, CATEGORIES, MANDATORY, ACCOUNTS, PEOPLE, NOTIFICATIONS, APPEARANCE, SYNC, REPORTS }
+private enum class Page { MENU, PROFILE, BONUS_CALC, CATEGORIES, MANDATORY, ACCOUNTS, PEOPLE, NOTIFICATIONS, APPEARANCE, SYNC, REPORTS }
 
 private data class Quad(val title: String, val sub: String, val iconKey: String, val page: Page)
 
@@ -89,6 +89,7 @@ fun SettingsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 Text(
                     when (page) {
                         Page.PROFILE -> "Профиль и бюджет"
+                        Page.BONUS_CALC -> "Зарплата и премия"
                         Page.CATEGORIES -> "Категории и лимиты"
                         Page.MANDATORY -> "Обязательные платежи"
                         Page.ACCOUNTS -> "Счета"
@@ -105,6 +106,7 @@ fun SettingsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         when (page) {
             Page.MENU -> MenuPage(vm) { page = it }
             Page.PROFILE -> ProfilePage(vm)
+            Page.BONUS_CALC -> BonusCalculatorPage(vm)
             Page.CATEGORIES -> CategoriesPage(vm)
             Page.MANDATORY -> MandatoryPage(vm)
             Page.ACCOUNTS -> AccountsPage(vm)
@@ -211,6 +213,16 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
         // 1. Профиль и данные
         MenuGroup("ПРОФИЛЬ И ДАННЫЕ") {
             MenuItem("Профиль", profileSub, "family") { open(Page.PROFILE) }
+            HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+            val bonusSub = buildString {
+                if (settings.monthlyIncome > 0L) append("ЗП ${Fmt.money(settings.monthlyIncome, settings.currency, false)}")
+                if (settings.expectedBonus > 0L) {
+                    if (isNotEmpty()) append(" · ")
+                    append("Премия ${Fmt.money(settings.expectedBonus, settings.currency, false)}")
+                }
+                if (isEmpty()) append("Зарплата, пособие и расчёт премии")
+            }
+            MenuItem("Зарплата и премия", bonusSub, "savings") { open(Page.BONUS_CALC) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
             MenuItem("Счета", "${accounts.size} шт.", "income") { open(Page.ACCOUNTS) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
@@ -1078,6 +1090,144 @@ private fun NotifCard(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BonusCalculatorPage(vm: BudgetViewModel) {
+    val settings by vm.settings.collectAsState()
+    val cur = settings.currency
+
+    var salaryText by remember(settings.monthlyIncome) {
+        mutableStateOf(if (settings.monthlyIncome > 0L) (settings.monthlyIncome / 100L).toString() else "")
+    }
+    var allowanceText by remember(settings.fixedAllowance) {
+        mutableStateOf(if (settings.fixedAllowance > 0L) (settings.fixedAllowance / 100L).toString() else "")
+    }
+    var expectedText by remember(settings.expectedBonus) {
+        mutableStateOf(if (settings.expectedBonus > 0L) (settings.expectedBonus / 100L).toString() else "")
+    }
+    var baseText by remember(settings.bonusBase) {
+        mutableStateOf(
+            when {
+                settings.bonusBase > 0L -> (settings.bonusBase / 100L).toString()
+                settings.monthlyIncome > 0L -> (settings.monthlyIncome / 100L).toString()
+                else -> ""
+            }
+        )
+    }
+    var pctText by remember(settings.bonusPercent) {
+        mutableStateOf(if (settings.bonusPercent > 0f) settings.bonusPercent.toInt().toString() else "")
+    }
+    var deductNdfl by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
+
+    val baseCents = Fmt.parseMoney(baseText) ?: 0L
+    val pctVal = pctText.replace(",", ".").toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+    val grossBonusCents = ((baseCents.toDouble() * pctVal) / 100.0).toLong()
+    val netBonusCents = if (deductNdfl) (grossBonusCents * 87L) / 100L else grossBonusCents
+
+    fun saveAll(overrideExpected: Long? = null) {
+        val sal = Fmt.parseMoney(salaryText) ?: 0L
+        val allw = Fmt.parseMoney(allowanceText) ?: 0L
+        val exp = overrideExpected ?: (Fmt.parseMoney(expectedText) ?: 0L)
+        vm.saveSalaryAndBonus(sal, allw, exp, baseCents, pctVal.toFloat(), deductNdfl)
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Section("Фиксированный доход") {
+            Text(
+                "Укажите постоянную зарплату (без премии) и пособие — они автоматически учитываются в строке «Пришло» на главном экране.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextField2(salaryText, { salaryText = it }, "Зарплата (фикс, без премии), $cur", numeric = true)
+            TextField2(allowanceText, { allowanceText = it }, "Пособие (ежемесячно), $cur", numeric = true)
+            Button(
+                onClick = { saveAll() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Сохранить зарплату и пособие")
+            }
+        }
+
+        Section("🎁 Калькулятор премии") {
+            Text(
+                "Рассчитайте ожидаемую премию и сохраните её на главный экран. 15-го числа одним нажатием зафиксируйте её в основной доход.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            TextField2(baseText, { baseText = it }, "База / оклад для расчёта, $cur", numeric = true)
+            TextField2(pctText, { pctText = it }, "Процент премии (%)", numeric = true)
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Вычесть НДФЛ 13%", style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = deductNdfl, onCheckedChange = { deductNdfl = it })
+            }
+            if (netBonusCents > 0L) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Расчётная премия на руки:", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            Fmt.money(netBonusCents, cur, false),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+                Button(
+                    onClick = {
+                        expectedText = (netBonusCents / 100L).toString()
+                        saveAll(overrideExpected = netBonusCents)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("💾 Сохранить в ожидаемую премию")
+                }
+            }
+        }
+
+        Section("Ожидаемая премия (15-е число)") {
+            TextField2(expectedText, { expectedText = it }, "Ожидаемая премия вручную, $cur", numeric = true)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(
+                    onClick = { saveAll() },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("Сохранить")
+                }
+                Button(
+                    onClick = {
+                        val cents = Fmt.parseMoney(expectedText) ?: settings.expectedBonus
+                        if (cents > 0L) {
+                            vm.confirmExpectedBonus(cents)
+                            expectedText = ""
+                        }
+                    },
+                    enabled = (Fmt.parseMoney(expectedText) ?: settings.expectedBonus) > 0L,
+                    modifier = Modifier.weight(1.2f)
+                ) {
+                    Text("✓ В доход (15-е)")
+                }
+            }
+            if (vm.message.isNotEmpty()) {
+                Text(vm.message, color = MaterialTheme.colorScheme.primary)
             }
         }
     }

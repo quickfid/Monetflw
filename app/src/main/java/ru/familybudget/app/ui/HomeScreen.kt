@@ -449,6 +449,52 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
 
+                    val totalArrived = settings.monthlyIncome + settings.fixedAllowance + md.summary.income
+                    if (totalArrived > 0L || settings.expectedBonus > 0L) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = Color.White.copy(alpha = 0.18f)
+                        )
+                        if (totalArrived > 0L) {
+                            Text(
+                                "Пришло: ${money(totalArrived, false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.82f)
+                            )
+                        }
+                        if (settings.expectedBonus > 0L) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "🎁 Ожид. премия: +${money(settings.expectedBonus, false)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFFDE68A),
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (today.dayOfMonth >= 15) Color(0xFF22C55E).copy(alpha = 0.32f) else Color.White.copy(alpha = 0.16f),
+                                    border = BorderStroke(
+                                        0.8.dp,
+                                        if (today.dayOfMonth >= 15) Color(0xFF86EFAC) else Color.White.copy(alpha = 0.35f)
+                                    ),
+                                    modifier = Modifier.bouncyClickable { vm.confirmExpectedBonus() }
+                                ) {
+                                    Text(
+                                        if (today.dayOfMonth >= 15) "✓ Зафиксировать (15-е)" else "✓ В доход",
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     if (depositInfos.isNotEmpty()) {
                         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(

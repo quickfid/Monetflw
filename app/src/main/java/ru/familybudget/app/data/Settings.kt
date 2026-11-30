@@ -102,7 +102,15 @@ data class AppSettings(
     val bankAutoTrackEnabled: Boolean = false,
     /** Состояние сворачиваемых блоков на Главной. */
     val homeBillsExpanded: Boolean = true,
-    val homeQuestsExpanded: Boolean = false
+    val homeQuestsExpanded: Boolean = false,
+    /** Ежемесячное пособие (фикс), в копейках. */
+    val fixedAllowance: Long = 0L,
+    /** Ожидаемая премия на текущий месяц, в копейках (15-го фиксируется в основной доход). */
+    val expectedBonus: Long = 0L,
+    /** Параметры калькулятора премии (база в копейках, %, вычет НДФЛ 13%). */
+    val bonusBase: Long = 0L,
+    val bonusPercent: Float = 0f,
+    val bonusDeductNdfl: Boolean = true
 )
 
 /** Простое хранилище настроек. URL и токен вводятся в приложении, пересобирать APK не нужно. */
@@ -166,7 +174,12 @@ class SettingsStore(context: Context) {
             installments = parseInstallments(prefs.getString("installments_json", "").orEmpty()),
             bankAutoTrackEnabled = prefs.getBoolean("bankAutoTrackEnabled", false),
             homeBillsExpanded = prefs.getBoolean("homeBillsExpanded", true),
-            homeQuestsExpanded = prefs.getBoolean("homeQuestsExpanded", false)
+            homeQuestsExpanded = prefs.getBoolean("homeQuestsExpanded", false),
+            fixedAllowance = prefs.getLong("fixedAllowance", 0L).coerceAtLeast(0L),
+            expectedBonus = prefs.getLong("expectedBonus", 0L).coerceAtLeast(0L),
+            bonusBase = prefs.getLong("bonusBase", 0L).coerceAtLeast(0L),
+            bonusPercent = prefs.getFloat("bonusPercent", 0f).coerceAtLeast(0f),
+            bonusDeductNdfl = prefs.getBoolean("bonusDeductNdfl", true)
         )
     }
 
@@ -319,6 +332,11 @@ class SettingsStore(context: Context) {
             .putBoolean("bankAutoTrackEnabled", next.bankAutoTrackEnabled)
             .putBoolean("homeBillsExpanded", next.homeBillsExpanded)
             .putBoolean("homeQuestsExpanded", next.homeQuestsExpanded)
+            .putLong("fixedAllowance", next.fixedAllowance.coerceAtLeast(0L))
+            .putLong("expectedBonus", next.expectedBonus.coerceAtLeast(0L))
+            .putLong("bonusBase", next.bonusBase.coerceAtLeast(0L))
+            .putFloat("bonusPercent", next.bonusPercent.coerceAtLeast(0f))
+            .putBoolean("bonusDeductNdfl", next.bonusDeductNdfl)
             .apply()
         state.value = next
     }
