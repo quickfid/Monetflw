@@ -152,6 +152,7 @@ let SHOP_LIST = [];
 let SHOP_BOUGHT = [];
 const SHOP_CMID = {};
 const LAST_PEER = {};
+const AWAIT_CUSTOM = {};
 const STATE_CACHE_URL = 'https://shop-state.monetflw.internal/v1';
 
 async function loadState(env) {
@@ -165,6 +166,7 @@ async function loadState(env) {
         SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
         Object.assign(SHOP_CMID, s.cmid || {});
         Object.assign(LAST_PEER, s.peer || {});
+        Object.assign(AWAIT_CUSTOM, s.custom || {});
       }
       STATE_LOADED = true;
       return;
@@ -176,6 +178,7 @@ async function loadState(env) {
       SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
       Object.assign(SHOP_CMID, s.cmid || {});
       Object.assign(LAST_PEER, s.peer || {});
+      Object.assign(AWAIT_CUSTOM, s.custom || {});
     }
     STATE_LOADED = true;
   } catch (e) {}
@@ -183,7 +186,7 @@ async function loadState(env) {
 
 async function saveState(env) {
   STATE_LOADED = true;
-  const payload = JSON.stringify({ list: SHOP_LIST, bought: SHOP_BOUGHT, cmid: SHOP_CMID, peer: LAST_PEER });
+  const payload = JSON.stringify({ list: SHOP_LIST, bought: SHOP_BOUGHT, cmid: SHOP_CMID, peer: LAST_PEER, custom: AWAIT_CUSTOM });
   try {
     if (env && env.SHOP_KV) { await env.SHOP_KV.put('state', payload); return; }
     await caches.default.put(STATE_CACHE_URL, new Response(payload, { headers: { 'Cache-Control': 'max-age=86400' } }));
@@ -249,25 +252,37 @@ function packButtons(items, maxRows) {
 }
 
 function menuOut(page) {
-  // По 1 широкой кнопке отдела в ряд (4 отдела на страницу, 3 страницы) — весь текст влезает целиком!
+  // По 1 широкой кнопке отдела в ряд (4 отдела на страницу, 3 страницы) + Назад / Вперёд снизу
   const per = 4, maxP = Math.ceil(PRODUCT_CATALOG.length / per) - 1;
   const p = Math.min(Math.max(0, Number(page) || 0), maxP);
   const slice = PRODUCT_CATALOG.slice(p * per, (p + 1) * per);
   const rows = slice.map(c => [vkBtn(`${c.icon} ${c.name}`, 'primary', `cat:${c.num}:0`)]);
+  const prevP = p > 0 ? p - 1 : maxP;
   const nextP = p < maxP ? p + 1 : 0;
-  const navLabel = p < maxP ? `Ещё отделы (${p + 2}/${maxP + 1}) ➡️` : '⬅️ В начало';
   rows.push([
-    vkBtn(navLabel, 'secondary', `menu:${nextP}`),
-    SHOP_LIST.length > 0 ? vkBtn('📨 Антону', 'positive', 'send') : vkBtn('⭐ Базовый', 'primary', 'basic')
+    vkBtn('⬅️ Назад', 'secondary', `menu:${prevP}`),
+    vkBtn('Вперёд ➡️', 'secondary', `menu:${nextP}`)
   ]);
-  rows.push([vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'), vkBtn('🗑 Сброс', 'negative', 'clear')]);
-  return { text: `🛒 Выберите отдел (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length} поз.\nИли допишите текстом: «купить кофе, салфетки»`, vkInline: rows };
+  if (SHOP_LIST.length > 0) {
+    rows.push([
+      vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'),
+      vkBtn('✏️ Дописать', 'primary', 'custom'),
+      vkBtn('📨 Антону', 'positive', 'send')
+    ]);
+  } else {
+    rows.push([
+      vkBtn('⭐ Базовый', 'primary', 'basic'),
+      vkBtn('✏️ Дописать', 'primary', 'custom'),
+      vkBtn('🗑 Сброс', 'negative', 'clear')
+    ]);
+  }
+  return { text: `🛒 Отделы (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length} поз.`, vkInline: rows };
 }
 
 function catOut(catNum, page) {
   const c = PRODUCT_CATALOG[catNum - 1];
   if (!c) return menuOut(0);
-  // По 1 широкой кнопке товара в ряд (4 товара на страницу + 2 служебных ряда = 6 рядов) — ничего не обрезается!
+  // По 1 широкой кнопке товара в ряд (4 товара на страницу) + Назад / Вперёд снизу
   const per = 4, maxP = Math.max(0, Math.ceil(c.items.length / per) - 1);
   const p = Math.min(Math.max(0, page || 0), maxP);
   const rows = c.items.slice(p * per, (p + 1) * per).map((it, idx) => {
@@ -276,11 +291,19 @@ function catOut(catNum, page) {
     return [vkBtn(`${on ? '✅ ' : '☐ '}${it.n}`, on ? 'positive' : 'secondary', `tog:${catNum}:${j}:${p}`)];
   });
   const menuPage = Math.floor((catNum - 1) / 4);
-  const nav = [vkBtn('⬅️ Отделы', 'secondary', `menu:${menuPage}`)];
-  if (p < maxP) nav.push(vkBtn(`Ещё (${p + 2}/${maxP + 1}) ➡️`, 'primary', `cat:${catNum}:${p + 1}`));
-  else if (p > 0) nav.push(vkBtn('⬅️ Назад', 'primary', `cat:${catNum}:${p - 1}`));
-  rows.push(nav);
-  rows.push([vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show'), vkBtn('📨 Антону', 'positive', 'send')]);
+  if (maxP > 0) {
+    const prevP = p > 0 ? p - 1 : maxP;
+    const nextP = p < maxP ? p + 1 : 0;
+    rows.push([
+      vkBtn('⬅️ Назад', 'secondary', `cat:${catNum}:${prevP}`),
+      vkBtn('Вперёд ➡️', 'secondary', `cat:${catNum}:${nextP}`)
+    ]);
+  }
+  rows.push([
+    vkBtn('🗂 Отделы', 'secondary', `menu:${menuPage}`),
+    vkBtn(`📋 (${SHOP_LIST.length})`, 'secondary', 'show'),
+    vkBtn('📨 Антону', 'positive', 'send')
+  ]);
   return { text: `${c.icon} ${c.name} (${p + 1}/${maxP + 1}) · в списке: ${SHOP_LIST.length}:`, vkInline: rows };
 }
 
@@ -359,17 +382,40 @@ async function handleFastShop(env, peerId, act, text) {
     await saveState(env);
     return true;
   }
-  if (!act && /^(купить|дописать)\s+/i.test(text)) {
-    const parts = text.replace(/^(купить|дописать)\s+/i, '').split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  if (!act && (AWAIT_CUSTOM[peerId] || /^(купить|дописать)\s+/i.test(text))) {
+    const body = text.replace(/^(купить|дописать)\s+/i, '');
+    const parts = body.split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
     for (const raw of parts) {
       const item = raw.charAt(0).toUpperCase() + raw.slice(1);
       if (findInList(item.split(' — ')[0]) < 0) SHOP_LIST.push(item);
     }
-    await sendOrEditVk(token, peerId, { text: formatGrouped('✅ Добавил в список:'), vkInline: [[vkBtn('➕ Выбрать ещё', 'primary', 'menu:0'), vkBtn('📨 Отправить Антону', 'positive', 'send')]] }, false);
-    await saveState(env);
+    const out = {
+      text: formatGrouped('✅ Добавлено! Можете писать ещё позиции (сколько угодно раз):'),
+      vkInline: [
+        [vkBtn('✅ Готово (к отделам)', 'positive', 'custom_done'), vkBtn('📨 Антону', 'primary', 'send')],
+        [vkBtn('🗑 Сброс', 'negative', 'clear')]
+      ]
+    };
+    await Promise.all([sendOrEditVk(token, peerId, out, true), saveState(env)]);
     return true;
   }
   if (!act) return false;
+
+  if (act === 'custom') {
+    AWAIT_CUSTOM[peerId] = true;
+    const out = {
+      text: `✏️ Напишите любые позиции (через запятую или по одной, сколько угодно раз) — они сразу добавятся в список (${SHOP_LIST.length} поз.):`,
+      vkInline: [[vkBtn('✅ Готово (к отделам)', 'positive', 'custom_done'), vkBtn(`📋 Список (${SHOP_LIST.length})`, 'secondary', 'show')]]
+    };
+    await Promise.all([sendOrEditVk(token, peerId, out, true), saveState(env)]);
+    return true;
+  }
+  if (act === 'custom_done') {
+    delete AWAIT_CUSTOM[peerId];
+    await Promise.all([sendOrEditVk(token, peerId, menuOut(0), true), saveState(env)]);
+    return true;
+  }
+  if (AWAIT_CUSTOM[peerId]) delete AWAIT_CUSTOM[peerId];
 
   if (act.startsWith('menu:')) { await sendOrEditVk(token, peerId, menuOut(Number(act.split(':')[1]) || 0), true); return true; }
   if (act.startsWith('cat:')) { const [, c, p] = act.split(':'); await sendOrEditVk(token, peerId, catOut(Number(c), Number(p) || 0), true); return true; }
@@ -466,7 +512,9 @@ export default {
           let act = '';
           try { const pl = msg.payload ? JSON.parse(msg.payload) : null; if (pl && pl.shop) act = String(pl.shop); } catch (e) {}
           const cleanText = String(msg.text || '').replace(/[^a-zа-яё0-9 ,.;-]+/gi, '').trim();
-          if (act || /^(список|список покупок|создать список|каталог|продукты|купить\s+|дописать\s+)/i.test(cleanText)) {
+          await loadState(env);
+          const isCustomMode = !!AWAIT_CUSTOM[msg.peer_id] && !/^(сегодня|месяц|отмена|помощь|список|список покупок|очистить чат)$/i.test(cleanText);
+          if (act || isCustomMode || /^(список|список покупок|создать список|каталог|продукты|купить\s+|дописать\s+)/i.test(cleanText)) {
             ctx.waitUntil(handleFastShop(env, msg.peer_id, act, cleanText));
             return new Response('ok', { status: 200 });
           }
