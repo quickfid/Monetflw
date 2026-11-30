@@ -1,3 +1,7 @@
-name = "vk-budget-proxy"
+name = "monetflw"
 main = "worker.js"
 compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "SHOP_KV"
+id = "96b24d9160fd4e6299ef06611a0fdbd4"
