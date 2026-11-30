@@ -606,7 +606,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     Text(
                                         "${m.day}-го",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = if (isPaid) Positive else Brand,
+                                        color = if (isPaid) incomeColor else MaterialTheme.colorScheme.primary,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
@@ -642,7 +642,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     "+${money(info.expectedMonthly, false)}",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Positive
+                                    color = incomeColor
                                 )
                             }
                         }
