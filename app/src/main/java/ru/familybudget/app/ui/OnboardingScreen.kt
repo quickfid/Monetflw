@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.OnboardingData
 import ru.familybudget.app.OnboardingDeposit
 import ru.familybudget.app.data.Mandatory
@@ -32,16 +33,15 @@ private val ONBOARD_CATS = listOf(
     "Кредит"
 )
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun OnboardingScreen(
-    initialCurrency: String,
-    initialName: String,
-    initialPartner: String,
-    onFinish: (OnboardingData) -> Unit,
-    onSkip: () -> Unit
-) {
-    val cur = initialCurrency.ifBlank { "₽" }
+fun OnboardingScreen(vm: BudgetViewModel) {
+    val settings by vm.settings.collectAsState()
+    val cur = settings.currency.ifBlank { "₽" }
+    val initialName = settings.userName
+    val initialPartner = settings.persons.getOrNull(1).orEmpty()
+    val onFinish: (OnboardingData) -> Unit = { vm.completeOnboarding(it) }
+    val onSkip: () -> Unit = { vm.skipOnboarding() }
     val today = remember { LocalDate.now() }
     val isEndOfMonth = today.dayOfMonth >= 28
 
