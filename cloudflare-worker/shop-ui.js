@@ -131,6 +131,7 @@ export function renderShopHtml(catalog, basicPack, initialList = [], initialLast
 const CATALOG = ${catJson};
 const BASIC = ${basicJson};
 const peerId = new URLSearchParams(location.search).get('peer') || '';
+const API_URL = location.pathname.endsWith('/shop') ? '/api/shop' : (location.pathname + '?api=shop');
 const LS_KEY = 'monetflw_shop_v1';
 let list = [];
 let lastSent = [];
@@ -159,7 +160,7 @@ function scheduleSave() {
   try { localStorage.setItem(LS_KEY, JSON.stringify({ list, lastSent })); } catch (e) {}
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    fetch('/api/shop', {
+    fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'save', list, peerId })
@@ -397,7 +398,7 @@ async function sendToAnton() {
   const ac = new AbortController();
   const tm = setTimeout(() => ac.abort(), 8000);
   try {
-    const r = await fetch('/api/shop', {
+    const r = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ action: 'send', list, peerId }),
