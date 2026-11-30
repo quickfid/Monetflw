@@ -151,13 +151,25 @@ const PRODUCT_CATALOG = [
 let STATE_LOADED = false;
 let SHOP_LIST = [];
 let SHOP_BOUGHT = [];
+let LAST_SENT_LIST = [];
 const SHOP_CMID = {};
 const LAST_PEER = {};
 const AWAIT_CUSTOM = {};
+const AWAIT_SUM = {};
+const SEEN_EVENTS = new Map(); // Защита от двойных нажатий (TTL 30 сек)
 const STATE_CACHE_URL = 'https://shop-state.monetflw.internal/v1';
 
-async function loadState(env) {
-  if (STATE_LOADED) return;
+function isDupEvent(eventId) {
+  if (!eventId) return false;
+  const now = Date.now();
+  for (const [k, ts] of SEEN_EVENTS) if (now - ts > 30000) SEEN_EVENTS.delete(k);
+  if (SEEN_EVENTS.has(eventId)) return true;
+  SEEN_EVENTS.set(eventId, now);
+  return false;
+}
+
+async function loadState(env, forceFresh) {
+  if (STATE_LOADED && !forceFresh) return;
   try {
     if (env && env.SHOP_KV) {
       const raw = await env.SHOP_KV.get('state');
@@ -165,9 +177,11 @@ async function loadState(env) {
         const s = JSON.parse(raw);
         SHOP_LIST = Array.isArray(s.list) ? s.list : [];
         SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
+        LAST_SENT_LIST = Array.isArray(s.lastSent) ? s.lastSent : [];
         Object.assign(SHOP_CMID, s.cmid || {});
         Object.assign(LAST_PEER, s.peer || {});
         Object.assign(AWAIT_CUSTOM, s.custom || {});
+        Object.assign(AWAIT_SUM, s.sum || {});
       }
       STATE_LOADED = true;
       return;
@@ -177,9 +191,11 @@ async function loadState(env) {
       const s = await cached.json();
       SHOP_LIST = Array.isArray(s.list) ? s.list : [];
       SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
+      LAST_SENT_LIST = Array.isArray(s.lastSent) ? s.lastSent : [];
       Object.assign(SHOP_CMID, s.cmid || {});
       Object.assign(LAST_PEER, s.peer || {});
       Object.assign(AWAIT_CUSTOM, s.custom || {});
+      Object.assign(AWAIT_SUM, s.sum || {});
     }
     STATE_LOADED = true;
   } catch (e) {}
@@ -187,7 +203,10 @@ async function loadState(env) {
 
 async function saveState(env) {
   STATE_LOADED = true;
-  const payload = JSON.stringify({ list: SHOP_LIST, bought: SHOP_BOUGHT, cmid: SHOP_CMID, peer: LAST_PEER, custom: AWAIT_CUSTOM });
+  const payload = JSON.stringify({
+    list: SHOP_LIST, bought: SHOP_BOUGHT, lastSent: LAST_SENT_LIST,
+    cmid: SHOP_CMID, peer: LAST_PEER, custom: AWAIT_CUSTOM, sum: AWAIT_SUM
+  });
   try {
     if (env && env.SHOP_KV) { await env.SHOP_KV.put('state', payload); return; }
     await caches.default.put(STATE_CACHE_URL, new Response(payload, { headers: { 'Cache-Control': 'max-age=86400' } }));
@@ -201,11 +220,32 @@ function findInList(baseName) {
   const low = baseName.toLowerCase();
   return SHOP_LIST.findIndex(x => { const e = x.toLowerCase(); return e === low || e.startsWith(low + ' — '); });
 }
+const DEPT_KEYWORDS = [
+  [1, /(яблок|груш|манго|киви|лимон|апельсин|мандарин|клубник|малин|ягод|зелен|укроп|петрушк|салат|капуст|перец|кабач|баклаж|чеснок|свекл|тыкв|редис|шампиньон|гриб)/i],
+  [2, /(молок|кефир|ряженк|йогурт|творог|сметан|сливк|сыр|масл|яйц|маргарин)/i],
+  [3, /(мяс|куриц|индейк|говядин|свинин|фарш|колбас|сосиск|сардельк|бекон|ветчин|карпачч|рулет|стейк|шашлык)/i],
+  [4, /(рыб|форел|сёмг|семг|лосос|креветк|кальмар|миди|икр|сельд|тунец|краб|морепродукт)/i],
+  [5, /(хлеб|батон|багет|булочк|лаваш|круассан|пирож|тест|сухар|сушк|баранк|крекер|тортиль)/i],
+  [6, /(рис|гречк|макарон|спагетт|круп|овсян|мук|сахар|соль|горох|фасол|чечевиц|кускус|булгур|хлопь)/i],
+  [7, /(соус|кетчуп|майонез|горчиц|уксус|масло олив|масло подсол|спец|приправ|перец мол|кориц|паприк|томатн|песто|соев)/i],
+  [8, /(шоколад|конфет|печень|вафл|торт|пирожн|зефир|мармелад|пастил|халв|морожен|орех|сухофрукт|чипс|снек)/i],
+  [9, /(вод|сок|морс|компот|чай|кофе|какао|лимонад|кол|энергетик|пиво|вино|напиток|квас)/i],
+  [10, /(салат готов|пицц|ролл|суши|блин|сырник|пельмен|вареник|котлет|шаурм|сэндвич)/i],
+  [11, /(корм|наполнител|кошк|кот|собак|лакомств|зоо)/i],
+  [12, /(бумаг|салфетк|полотенц|порошок|гел|мыл|шампун|паст|щётк|щетк|губк|мешк|пакет|фольг|плёнк|пленк|батарейк|лампочк|средств|таблетк|кондиционер|отбеливат)/i]
+];
+
 function detectCat(item) {
   const base = item.split(' — ')[0].trim().toLowerCase();
   for (const c of PRODUCT_CATALOG) if (c.items.some(i => i.n.toLowerCase() === base)) return `${c.icon} ${c.name}`;
   for (const c of PRODUCT_CATALOG) if (c.items.some(i => i.n.toLowerCase().includes(base) || base.includes(i.n.toLowerCase()))) return `${c.icon} ${c.name}`;
-  return '📝 Дополнительно';
+  for (const [num, re] of DEPT_KEYWORDS) {
+    if (re.test(base)) {
+      const c = PRODUCT_CATALOG[num - 1];
+      if (c) return `${c.icon} ${c.name}`;
+    }
+  }
+  return '📦 Дополнительно';
 }
 function formatGrouped(header) {
   if (!SHOP_LIST.length) return '🛒 Список покупок пока пуст.';
@@ -223,33 +263,20 @@ function formatGrouped(header) {
   return lines.join('\n');
 }
 
-function shortDeptName(c) {
-  const map = {
-    1: 'Овощи/фрукты', 2: 'Молочка', 3: 'Мясо/колбасы', 4: 'Рыба',
-    5: 'Хлеб/выпечка', 6: 'Бакалея', 7: 'Соусы/специи', 8: 'Сладости',
-    9: 'Напитки', 10: 'Готовая еда', 11: 'Зоотовары', 12: 'Бытовое'
-  };
-  return `${c.icon} ${map[c.num] || c.name.split(',')[0]}`;
-}
-
-function packButtons(items, maxRows) {
-  // Короткие названия (≤14 симв.) — по 2 в ряд, длинные — на всю ширину (1 в ряд), чтобы текст не обрезался!
-  const rows = [];
-  let pending = null;
-  for (const btn of items) {
-    const isLong = btn.action.label.length > 14;
-    if (isLong) {
-      if (pending) { rows.push([pending]); pending = null; }
-      rows.push([btn]);
-    } else if (pending) {
-      rows.push([pending, btn]);
-      pending = null;
-    } else {
-      pending = btn;
-    }
+function removeOut(page) {
+  if (!SHOP_LIST.length) return menuOut(0);
+  const per = 4, maxP = Math.max(0, Math.ceil(SHOP_LIST.length / per) - 1);
+  const p = Math.min(Math.max(0, Number(page) || 0), maxP);
+  const rows = SHOP_LIST.slice(p * per, (p + 1) * per).map((item, idx) => [
+    vkBtn(`❌ ${item}`, 'negative', `rm:${p * per + idx}:${p}`)
+  ]);
+  if (maxP > 0) {
+    const prevP = p > 0 ? p - 1 : maxP;
+    const nextP = p < maxP ? p + 1 : 0;
+    rows.push([vkBtn('⬅️ Назад', 'secondary', `rmlist:${prevP}`), vkBtn('Вперёд ➡️', 'secondary', `rmlist:${nextP}`)]);
   }
-  if (pending) rows.push([pending]);
-  return maxRows ? rows.slice(0, maxRows) : rows;
+  rows.push([vkBtn('📋 К списку', 'secondary', 'show'), vkBtn('🗂 Отделы', 'primary', 'menu:0')]);
+  return { text: `➖ Нажмите на позицию, чтобы удалить её (${p + 1}/${maxP + 1}):`, vkInline: rows };
 }
 
 function menuOut(page) {
@@ -364,10 +391,40 @@ async function sendOrEditVk(token, peerId, out, isEdit) {
   if (cmid && kb) SHOP_CMID[peerId] = cmid;
 }
 
+function snackbarFor(act) {
+  if (act === 'basic') return '⭐ Добавлен базовый набор';
+  if (act === 'repeat') return '🔁 Прошлый список восстановлен';
+  if (act === 'clear') return '🗑 Список очищен';
+  if (act === 'send') return '📨 Список отправлен Антону!';
+  if (act === 'done') return '✅ Покупки завершены!';
+  if (act.startsWith('rm:')) return '➖ Позиция удалена';
+  if (act.startsWith('qty:')) return '✅ Добавлено в список';
+  return '';
+}
+
 async function handleFastShop(env, peerId, act, text) {
   const token = env.VK_TOKEN;
-  await loadState(env);
+  const needFresh = !act || /^(show|send|done|repeat)$/.test(act) || /^(buy|bpage|rm|rmlist):/.test(act);
+  await loadState(env, needFresh);
+
+  // Автозапись суммы чека в бюджет после нажатия «✅ Всё купил»
+  if (!act && AWAIT_SUM[peerId] && /^\d+([.,]\d{1,2})?$/.test(text.replace(/\s+/g, ''))) {
+    const sum = text.replace(/\s+/g, '').replace(',', '.');
+    delete AWAIT_SUM[peerId];
+    const gasBody = JSON.stringify({
+      type: 'message_new',
+      object: { message: { peer_id: peerId, from_id: peerId, text: `Продукты ${sum} Магазин` } }
+    });
+    await Promise.all([
+      saveState(env),
+      fetch(GAS_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: gasBody, redirect: 'follow' }),
+      sendOrEditVk(token, peerId, { text: `💳 Записал в бюджет: Продукты — ${sum} ₽ (Магазин)!` }, false)
+    ]);
+    return true;
+  }
+
   if (!act && /^(список|список покупок|создать список|каталог|продукты)$/i.test(text)) {
+    delete AWAIT_SUM[peerId];
     const oldCmid = SHOP_CMID[peerId];
     const tasks = [sendOrEditVk(token, peerId, menuOut(0), false)];
     if (oldCmid) {
@@ -439,16 +496,39 @@ async function handleFastShop(env, peerId, act, text) {
     return true;
   }
   if (act === 'clear') { SHOP_LIST = []; SHOP_BOUGHT = []; await Promise.all([sendOrEditVk(token, peerId, menuOut(0), true), saveState(env)]); return true; }
+  if (act === 'repeat') {
+    if (LAST_SENT_LIST.length) {
+      for (const x of LAST_SENT_LIST) if (findInList(x.split(' — ')[0]) < 0) SHOP_LIST.push(x);
+    }
+    await Promise.all([sendOrEditVk(token, peerId, menuOut(0), true), saveState(env)]);
+    return true;
+  }
+  if (act.startsWith('rmlist:')) {
+    await sendOrEditVk(token, peerId, removeOut(Number(act.split(':')[1]) || 0), true);
+    return true;
+  }
+  if (act.startsWith('rm:')) {
+    const [, idx, p] = act.split(':');
+    const i = Number(idx);
+    if (i >= 0 && i < SHOP_LIST.length) SHOP_LIST.splice(i, 1);
+    await Promise.all([sendOrEditVk(token, peerId, removeOut(Number(p) || 0), true), saveState(env)]);
+    return true;
+  }
   if (act === 'show') {
-    await sendOrEditVk(token, peerId, {
-      text: formatGrouped('🛒 Текущий список покупок:'),
-      vkInline: [[vkBtn('➕ Выбрать ещё', 'primary', 'menu:0'), vkBtn('📨 Отправить Антону', 'positive', 'send')], [vkBtn('🗑 Сброс', 'negative', 'clear')]]
-    }, true);
+    const showRows = [[vkBtn('➕ Выбрать ещё', 'primary', 'menu:0'), vkBtn('📨 Антону', 'positive', 'send')]];
+    if (SHOP_LIST.length > 0) {
+      showRows.push([vkBtn('➖ Убрать позицию', 'secondary', 'rmlist:0'), vkBtn('🗑 Сброс', 'negative', 'clear')]);
+    } else if (LAST_SENT_LIST.length > 0) {
+      showRows.push([vkBtn('🔁 Прошлый список', 'primary', 'repeat')]);
+    }
+    await sendOrEditVk(token, peerId, { text: formatGrouped('🛒 Текущий список покупок:'), vkInline: showRows }, true);
     return true;
   }
   if (act === 'send') {
     if (!SHOP_LIST.length) { await sendOrEditVk(token, peerId, menuOut(0), true); return true; }
     SHOP_BOUGHT = [];
+    LAST_SENT_LIST = SHOP_LIST.slice();
+    LAST_PEER.sender = peerId;
     await saveState(env);
     const cl = checklistOut(0);
     const target = LAST_PEER.anton || peerId;
@@ -461,15 +541,28 @@ async function handleFastShop(env, peerId, act, text) {
     const [, i, p] = act.split(':'), idx = Number(i);
     const pos = SHOP_BOUGHT.indexOf(idx);
     if (pos >= 0) SHOP_BOUGHT.splice(pos, 1); else SHOP_BOUGHT.push(idx);
-    await saveState(env);
-    await sendOrEditVk(token, peerId, checklistOut(Number(p) || 0), true);
+    await Promise.all([sendOrEditVk(token, peerId, checklistOut(Number(p) || 0), true), saveState(env)]);
     return true;
   }
   if (act === 'done') {
-    const cnt = SHOP_LIST.length;
+    const cnt = SHOP_LIST.length, boughtCnt = SHOP_BOUGHT.length;
+    const missing = SHOP_LIST.filter((_, idx) => !SHOP_BOUGHT.includes(idx));
+    const senderPeer = LAST_PEER.sender;
     SHOP_LIST = []; SHOP_BOUGHT = [];
-    await saveState(env);
-    await sendOrEditVk(token, peerId, { text: `✅ Отлично, список закрыт (${cnt} поз.)!\n💳 Напиши сумму чека (например: 3450 продукты), чтобы записать трату в бюджет.` }, true);
+    AWAIT_SUM[peerId] = true;
+    const tasks = [
+      saveState(env),
+      sendOrEditVk(token, peerId, {
+        text: `✅ Отлично, список закрыт (${boughtCnt}/${cnt})!\n💰 Записать поход в магазин в бюджет? Просто напиши сумму чека (например: 4850).`
+      }, true)
+    ];
+    if (senderPeer && senderPeer !== peerId) {
+      const note = missing.length
+        ? `✅ Антон закончил покупки (${boughtCnt}/${cnt})!\n⚠️ Не нашлось:\n• ${missing.join('\n• ')}`
+        : `✅ Антон всё купил по списку (${cnt}/${cnt})!`;
+      tasks.push(sendOrEditVk(token, senderPeer, { text: note }, false));
+    }
+    await Promise.all(tasks);
     return true;
   }
   return false;
@@ -482,20 +575,29 @@ export default {
     try {
       const data = JSON.parse(body);
       if (data.type === 'confirmation') return new Response(VK_CONFIRMATION, { status: 200 });
+      // Проверка секретного ключа VK Callback API (если задан env.VK_SECRET)
+      if (env && env.VK_SECRET && data.secret !== env.VK_SECRET) {
+        return new Response('forbidden', { status: 403 });
+      }
 
-      // Мгновенные callback-кнопки (message_event): без лишних сообщений в чате + параллельный ответ VK
+      // Мгновенные callback-кнопки (message_event): без лишних сообщений + snackbar + защита от дублей
       if (data.type === 'message_event' && env && env.VK_TOKEN) {
         const ev = data.object || {};
+        if (isDupEvent(ev.event_id)) return new Response('ok', { status: 200 });
         const pl = typeof ev.payload === 'string' ? JSON.parse(ev.payload || '{}') : (ev.payload || {});
         if (ev.peer_id && pl && pl.shop) {
           if (ev.conversation_message_id) SHOP_CMID[ev.peer_id] = ev.conversation_message_id;
+          const act = String(pl.shop);
+          const snack = snackbarFor(act);
+          const ansParams = {
+            event_id: String(ev.event_id || ''),
+            user_id: String(ev.user_id || ev.peer_id),
+            peer_id: String(ev.peer_id)
+          };
+          if (snack) ansParams.event_data = JSON.stringify({ type: 'show_snackbar', text: snack });
           ctx.waitUntil(Promise.all([
-            vkApi(env.VK_TOKEN, 'messages.sendMessageEventAnswer', {
-              event_id: String(ev.event_id || ''),
-              user_id: String(ev.user_id || ev.peer_id),
-              peer_id: String(ev.peer_id)
-            }),
-            handleFastShop(env, ev.peer_id, String(pl.shop), '')
+            vkApi(env.VK_TOKEN, 'messages.sendMessageEventAnswer', ansParams),
+            handleFastShop(env, ev.peer_id, act, '')
           ]));
           return new Response('ok', { status: 200 });
         }
@@ -509,7 +611,8 @@ export default {
           const cleanText = String(msg.text || '').replace(/[^a-zа-яё0-9 ,.;-]+/gi, '').trim();
           await loadState(env);
           const isCustomMode = !!AWAIT_CUSTOM[msg.peer_id] && !/^(сегодня|месяц|отмена|помощь|список|список покупок|очистить чат)$/i.test(cleanText);
-          if (act || isCustomMode || /^(список|список покупок|создать список|каталог|продукты|купить\s+|дописать\s+)/i.test(cleanText)) {
+          const isSumMode = !!AWAIT_SUM[msg.peer_id] && /^\d+([.,]\d{1,2})?$/.test(cleanText.replace(/\s+/g, ''));
+          if (act || isCustomMode || isSumMode || /^(список|список покупок|создать список|каталог|продукты|купить\s+|дописать\s+)/i.test(cleanText)) {
             ctx.waitUntil(handleFastShop(env, msg.peer_id, act, cleanText));
             return new Response('ok', { status: 200 });
           }
