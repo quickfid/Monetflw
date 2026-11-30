@@ -221,9 +221,31 @@ async function loadState(env, forceFresh) {
       STATE_LOADED = true;
       return;
     }
-    const cached = await caches.default.match(STATE_CACHE_URL);
-    if (cached) {
-      const s = await cached.json();
+    if (typeof caches !== 'undefined' && caches.default) {
+      const cached = await caches.default.match(STATE_CACHE_URL);
+      if (cached) {
+        const s = await cached.json();
+        SHOP_LIST = Array.isArray(s.list) ? s.list : [];
+        SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
+        LAST_SENT_LIST = Array.isArray(s.lastSent) ? s.lastSent : [];
+        Object.assign(SHOP_CMID, s.cmid || {});
+        Object.assign(LAST_PEER, s.peer || {});
+        Object.assign(AWAIT_CUSTOM, s.custom || {});
+        Object.assign(AWAIT_SUM, s.sum || {});
+      }
+      STATE_LOADED = true;
+      return;
+    }
+    // Постоянное хранилище для Yandex Cloud Functions через Google Apps Script (PropertiesService)
+    const r = await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'getShopState', token: 'mf9kX2pQ7vL4nR8wZ3cB6yH1jT5dN0sA4eG8' }),
+      redirect: 'follow'
+    });
+    const j = await r.json().catch(() => null);
+    if (j && j.ok && j.state) {
+      const s = JSON.parse(j.state);
       SHOP_LIST = Array.isArray(s.list) ? s.list : [];
       SHOP_BOUGHT = Array.isArray(s.bought) ? s.bought : [];
       LAST_SENT_LIST = Array.isArray(s.lastSent) ? s.lastSent : [];
@@ -244,7 +266,16 @@ async function saveState(env) {
   });
   try {
     if (env && env.SHOP_KV) { await env.SHOP_KV.put('state', payload); return; }
-    await caches.default.put(STATE_CACHE_URL, new Response(payload, { headers: { 'Cache-Control': 'max-age=86400' } }));
+    if (typeof caches !== 'undefined' && caches.default) {
+      await caches.default.put(STATE_CACHE_URL, new Response(payload, { headers: { 'Cache-Control': 'max-age=86400' } }));
+      return;
+    }
+    await fetch(GAS_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'setShopState', token: 'mf9kX2pQ7vL4nR8wZ3cB6yH1jT5dN0sA4eG8', state: payload }),
+      redirect: 'follow'
+    });
   } catch (e) {}
 }
 
