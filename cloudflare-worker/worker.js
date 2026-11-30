@@ -444,6 +444,7 @@ async function handleFastShop(env, peerId, act, text) {
   const token = env.VK_TOKEN;
   const needFresh = !act || /^(show|send|done|repeat)$/.test(act) || /^(buy|bpage|rm|rmlist):/.test(act);
   await loadState(env, needFresh);
+  if (peerId) LAST_PEER.any = peerId;
 
   // Автозапись суммы чека в бюджет после нажатия «✅ Всё купил»
   if (!act && AWAIT_SUM[peerId] && /^\d+([.,]\d{1,2})?$/.test(text.replace(/\s+/g, ''))) {
