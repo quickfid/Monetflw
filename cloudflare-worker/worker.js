@@ -153,7 +153,7 @@ const SHOP_CMID = {};
 const LAST_PEER = {};
 
 function vkBtn(label, color, shopAct) {
-  return { action: { type: 'text', label: String(label).slice(0, 40), payload: JSON.stringify({ shop: shopAct }) }, color };
+  return { action: { type: 'callback', label: String(label).slice(0, 40), payload: JSON.stringify({ shop: shopAct }) }, color };
 }
 function findInList(baseName) {
   const low = baseName.toLowerCase();
@@ -356,6 +356,24 @@ export default {
     try {
       const data = JSON.parse(body);
       if (data.type === 'confirmation') return new Response(VK_CONFIRMATION, { status: 200 });
+
+      // Мгновенные callback-кнопки (message_event): без лишних сообщений в чате + параллельный ответ VK
+      if (data.type === 'message_event' && env && env.VK_TOKEN) {
+        const ev = data.object || {};
+        const pl = typeof ev.payload === 'string' ? JSON.parse(ev.payload || '{}') : (ev.payload || {});
+        if (ev.peer_id && pl && pl.shop) {
+          if (ev.conversation_message_id) SHOP_CMID[ev.peer_id] = ev.conversation_message_id;
+          ctx.waitUntil(Promise.all([
+            vkApi(env.VK_TOKEN, 'messages.sendMessageEventAnswer', {
+              event_id: String(ev.event_id || ''),
+              user_id: String(ev.user_id || ev.peer_id),
+              peer_id: String(ev.peer_id)
+            }),
+            handleFastShop(env.VK_TOKEN, ev.peer_id, String(pl.shop), '')
+          ]));
+          return new Response('ok', { status: 200 });
+        }
+      }
 
       if (data.type === 'message_new' && env && env.VK_TOKEN) {
         const msg = data.object && (data.object.message || data.object);
