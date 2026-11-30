@@ -589,21 +589,23 @@ async function handleFastShop(env, peerId, act, text) {
     return true;
   }
   if (act === 'done') {
-    const cnt = SHOP_LIST.length, boughtCnt = SHOP_BOUGHT.length;
-    const missing = SHOP_LIST.filter((_, idx) => !SHOP_BOUGHT.includes(idx));
+    const cnt = SHOP_LIST.length;
+    const boughtCnt = SHOP_BOUGHT.length === 0 ? cnt : SHOP_BOUGHT.length;
+    const missing = SHOP_BOUGHT.length === 0 ? [] : SHOP_LIST.filter((_, idx) => !SHOP_BOUGHT.includes(idx));
     const senderPeer = LAST_PEER.sender;
     SHOP_LIST = []; SHOP_BOUGHT = [];
     AWAIT_SUM[peerId] = true;
+    const summaryText = cnt > 0 ? ` (${boughtCnt}/${cnt})` : '';
     const tasks = [
       saveState(env),
       sendOrEditVk(token, peerId, {
-        text: `✅ Отлично, список закрыт (${boughtCnt}/${cnt})!\n💰 Записать поход в магазин в бюджет? Просто напиши сумму чека (например: 4850).`
+        text: `✅ Отлично, список закрыт${summaryText}!\n💰 Записать поход в магазин в бюджет? Просто напиши сумму чека (например: 4850).`
       }, true)
     ];
     if (senderPeer && senderPeer !== peerId) {
       const note = missing.length
         ? `✅ Антон закончил покупки (${boughtCnt}/${cnt})!\n⚠️ Не нашлось:\n• ${missing.join('\n• ')}`
-        : `✅ Антон всё купил по списку (${cnt}/${cnt})!`;
+        : `✅ Антон всё купил по списку${summaryText}!`;
       tasks.push(sendOrEditVk(token, senderPeer, { text: note }, false));
     }
     await Promise.all(tasks);
