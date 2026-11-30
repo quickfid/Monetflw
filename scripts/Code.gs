@@ -380,6 +380,10 @@ function handleTelegramUpdate_(update) {
     }
     const out = withLock_(25, function () {
       if (update.update_id && seenBefore_('tg_' + update.update_id)) return null;
+      if (msg.text && /^очистить чат$/i.test(normalizeCommand_(msg.text))) {
+        clearTgChat_(chatId, msg.message_id);
+        return { text: '🧹 Чат очищен! Данные в таблице сохранены.', keyboard: true };
+      }
       return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
     });
     deliver_(out, function (t, o) { sendTg_(chatId, t, o); });
@@ -449,6 +453,10 @@ function handleVkUpdate_(data) {
     const out = withLock_(25, function () {
       if (data.event_id && seenBefore_('vk_' + data.event_id)) return null;
       if (shopAct) return handleShopAction_(who, shopAct);
+      if (msg.text && /^очистить чат$/i.test(normalizeCommand_(msg.text))) {
+        clearVkChat_(msg.peer_id);
+        return { text: '🧹 Чат очищен! Данные в таблице сохранены.' };
+      }
       return msg.text ? respond_(who, String(msg.text).trim()) : { text: say_(who, 'media', VOICE[who.key].media, { nick: who.nick }) };
     });
     deliver_(out, function (t, o) { sendVk_(msg.peer_id, t, o); });
@@ -485,6 +493,26 @@ function notifyPerson_(p, text) {
   } catch (err) { console.error(err); }
 }
 
+function clearTgChat_(chatId, lastMsgId) {
+  if (!isConfigured_(TELEGRAM_BOT_TOKEN) || !lastMsgId) return;
+  const from = Math.max(1, Number(lastMsgId) - 40);
+  const ids = [];
+  for (let id = Number(lastMsgId); id >= from; id--) ids.push(id);
+  // deleteMessages (Bot API 7.0+) удаляет пачкой до 100 сообщений одним запросом
+  tgApi_('deleteMessages', { chat_id: chatId, message_ids: ids });
+}
+
+function clearVkChat_(peerId) {
+  if (!isConfigured_(VK_TOKEN)) return;
+  try {
+    UrlFetchApp.fetch('https://api.vk.com/method/messages.deleteConversation', {
+      method: 'post',
+      payload: { peer_id: String(peerId), access_token: VK_TOKEN, v: '5.199' },
+      muteHttpExceptions: true
+    });
+  } catch (e) { console.error(e); }
+}
+
 function isConfigured_(t) { return !!t && String(t).indexOf('ВСТАВЬТЕ') !== 0; }
 
 function tgApi_(method, payload) {
@@ -505,7 +533,7 @@ function sendTg_(chatId, text, opts) {
   } else if (opts && opts.keyboard) {
     payload.reply_markup = {
       keyboard: [
-        [{ text: '🛒 Список покупок' }],
+        [{ text: '🛒 Список покупок' }, { text: '🧹 Очистить чат' }],
         [{ text: '📊 Сегодня' }, { text: '📅 Месяц' }],
         [{ text: '↩️ Отмена' }, { text: '❓ Помощь' }]
       ],
@@ -527,7 +555,7 @@ function sendVk_(peerId, text, opts) {
     keyboard = JSON.stringify({
       one_time: false,
       buttons: [
-        [btn('🛒 Список покупок', 'positive')],
+        [btn('🛒 Список покупок', 'positive'), btn('🧹 Очистить чат', 'negative')],
         [btn('📊 Сегодня', 'primary'), btn('📅 Месяц', 'primary')],
         [btn('↩️ Отмена', 'secondary'), btn('❓ Помощь', 'secondary')]
       ]
