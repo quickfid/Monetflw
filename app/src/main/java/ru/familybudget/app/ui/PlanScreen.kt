@@ -134,7 +134,13 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
             item(key = "plan_edit_btn") {
-                OutlinedButton(onClick = { vm.openPlan(ym) }, modifier = Modifier.fillMaxWidth()) { Text("✏️ Изменить план") }
+                OutlinedButton(
+                    onClick = { vm.openPlan(ym) },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.onSurface
+                    )
+                ) { Text("✏️ Изменить план") }
             }
         }
         items(plannedRows, key = { it }) { name ->
