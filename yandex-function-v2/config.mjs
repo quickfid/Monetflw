@@ -19,7 +19,7 @@ export function loadConfig(env = process.env) {
     storageBackend: String(env.STORAGE_BACKEND || (env.YDB_ENDPOINT ? 'ydb' : (env.GAS_URL ? 'gas' : 'memory'))).toLowerCase(),
     ydbEndpoint: String(env.YDB_ENDPOINT || '').trim(),
     ydbDatabase: String(env.YDB_DATABASE || '').trim(),
-    iamToken: String(env.IAM_TOKEN || '').trim(),
+    ycIamToken: String(env.YC_IAM_TOKEN || '').trim(),
     allowedUsers,
     userAVkId: userA,
     userBVkId: userB,
