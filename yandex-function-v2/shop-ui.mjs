@@ -343,7 +343,7 @@ function renderCart() {
 
     const main = document.createElement('div');
     main.className = 'item-main';
-    main.style.cursor = 'pointer';
+    main.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:12px;flex:1;min-height:44px';
     main.addEventListener('click', () => {
       const now = Date.now();
       it.status = it.status === 'bought' ? 'pending' : 'bought';
@@ -353,17 +353,24 @@ function renderCart() {
       scheduleSave();
     });
 
+    const chk = document.createElement('span');
+    chk.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid ' + (it.status === 'bought' ? '#16a34a' : '#94a3b8') + ';background:' + (it.status === 'bought' ? '#16a34a' : '#fff') + ';color:#fff;font-size:15px;font-weight:700;flex-shrink:0;transition:all .15s ease';
+    chk.textContent = it.status === 'bought' ? '✓' : '';
+    main.appendChild(chk);
+
+    const textCol = document.createElement('div');
     const nm = document.createElement('div');
     nm.className = 'item-name';
-    nm.textContent = (it.status === 'bought' ? '☑ ' : '☐ ') + it.name;
-    main.appendChild(nm);
+    nm.textContent = it.name;
+    textCol.appendChild(nm);
 
     if (it.qty) {
       const q = document.createElement('div');
       q.className = 'item-qty';
       q.textContent = it.qty;
-      main.appendChild(q);
+      textCol.appendChild(q);
     }
+    main.appendChild(textCol);
 
     const del = document.createElement('button');
     del.className = 'btn danger';

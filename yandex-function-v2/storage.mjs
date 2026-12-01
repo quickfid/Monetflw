@@ -110,13 +110,17 @@ export class GasStorage {
   }
 }
 
+let _ydbDriverSingleton = null;
+let _ydbDriverKey = '';
+
 export class YdbStorage {
   constructor(cfg) {
     this.cfg = cfg;
     this._driver = null;
   }
   async _getDriver() {
-    if (this._driver) return this._driver;
+    const key = `${this.cfg.ydbEndpoint}|${this.cfg.ydbDatabase}|${(this.cfg.ycIamToken || '').slice(0, 16)}`;
+    if (_ydbDriverSingleton && _ydbDriverKey === key) return _ydbDriverSingleton;
     let ydb;
     try {
       const mod = await import('ydb-sdk');
@@ -136,7 +140,8 @@ export class YdbStorage {
     if (!(await driver.ready(5000))) {
       throw new Error('YDB driver did not become ready within 5000ms');
     }
-    this._driver = driver;
+    _ydbDriverSingleton = driver;
+    _ydbDriverKey = key;
     return driver;
   }
   async load() {
