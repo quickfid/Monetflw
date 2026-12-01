@@ -629,11 +629,13 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 2б. Таймлайн месяца (Вариант В: ближайшие сплиты, обязательные платежи и начисления процентов)
+        // 2б. Объединённый блок: Таймлайн и обязательные платежи месяца (сворачиваемый)
         if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
-            item {
-                val upcomingBills = remember(mandatory, md.paid) {
-                    mandatory.sortedBy { it.day }.take(5)
+            item(key = "timeline_and_bills") {
+                val billsOpen = settings.homeBillsExpanded
+                val paidBillsCount = mandatory.count { it.id in md.paid }
+                val allBills = remember(mandatory, md.paid) {
+                    mandatory.sortedBy { it.day }
                 }
                 val interestEvents = remember(depositInfos) {
                     depositInfos.filter { it.expectedMonthly > 0L }.take(3)
@@ -649,78 +651,99 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().clickable { vm.setHomeBillsExpanded(!billsOpen) },
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "Таймлайн месяца",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Нажмите для оплаты",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        upcomingBills.forEach { m ->
-                            val isPaid = m.id in md.paid
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { vm.toggleMandatory(m, ym, !isPaid) }
-                                    .padding(vertical = 4.dp, horizontal = 2.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    if (mandatory.isNotEmpty()) "Таймлайн и платежи ($paidBillsCount/${mandatory.size})"
+                                    else "Таймлайн месяца",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                if (mandatory.isNotEmpty()) {
                                     Text(
-                                        "${m.day}-го",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (isPaid) incomeColor else MaterialTheme.colorScheme.primary,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        if (isPaid) "✓ ${m.name}" else m.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        if (md.summary.mandatoryUnpaid > 0) "Осталось оплатить: ${Fmt.money(md.summary.mandatoryUnpaid, cur, false)}"
+                                        else "Все платежи оплачены ✅",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (md.summary.mandatoryUnpaid > 0) AppColors.warning() else incomeColor
                                     )
                                 }
-                                Text(
-                                    "−${money(m.amountCents, false)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else expenseColor
-                                )
                             }
+                            Text(
+                                if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
-                        interestEvents.forEach { info ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    "${info.deposit.payoutDay}-го 📈 % «${info.deposit.name}» (${if (info.deposit.compound) "на счёт" else "в доход"})",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    "+${money(info.expectedMonthly, false)}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = incomeColor
-                                )
+                        androidx.compose.animation.AnimatedVisibility(visible = billsOpen) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                allBills.forEach { m ->
+                                    val isPaid = m.id in md.paid
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { vm.toggleMandatory(m, ym, !isPaid) }
+                                            .padding(vertical = 4.dp, horizontal = 2.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.CheckBadge,
+                                                contentDescription = if (isPaid) "Оплачено" else "Не оплачено",
+                                                tint = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Text(
+                                                "${m.day}-го",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (isPaid) incomeColor else MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                            Text(
+                                                m.name,
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Text(
+                                            "−${money(m.amountCents, false)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else expenseColor
+                                        )
+                                    }
+                                }
+                                interestEvents.forEach { info ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "${info.deposit.payoutDay}-го 📈 % «${info.deposit.name}» (${if (info.deposit.compound) "на счёт" else "в доход"})",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            modifier = Modifier.weight(1f),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            "+${money(info.expectedMonthly, false)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = incomeColor
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1312,77 +1335,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 7. Обязательные платежи (сворачиваемый блок с запоминанием состояния)
-        if (mandatory.isNotEmpty()) {
-            item(key = "mandatory_bills") {
-                val billsOpen = settings.homeBillsExpanded
-                val paidBillsCount = mandatory.count { it.id in md.paid }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Sheet.glass(),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.1.dp, Sheet.glassBorderBrush())
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth().clickable { vm.setHomeBillsExpanded(!billsOpen) },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Обязательные платежи ($paidBillsCount/${mandatory.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                if (!billsOpen) {
-                                    Text(
-                                        if (md.summary.mandatoryUnpaid > 0) "Осталось: ${Fmt.money(md.summary.mandatoryUnpaid, cur, false)}"
-                                        else "Все оплачены ✅",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (md.summary.mandatoryUnpaid > 0) AppColors.warning() else incomeColor
-                                    )
-                                }
-                            }
-                            Text(
-                                if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        androidx.compose.animation.AnimatedVisibility(visible = billsOpen) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                mandatory.forEach { m ->
-                                    val isPaid = m.id in md.paid
-                                    Row(
-                                        Modifier.fillMaxWidth().clickable { vm.toggleMandatory(m, ym, !isPaid) }.padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.CheckBadge,
-                                            contentDescription = if (isPaid) "Оплачено" else "Не оплачено",
-                                            tint = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                        CategoryBadge(m.category.ifBlank { m.name }, settings.categoryIcons, size = 30.dp)
-                                        Text(m.name, Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                                        Text(Fmt.money(m.amountCents, cur, false), textAlign = TextAlign.End, fontWeight = FontWeight.SemiBold)
-                                    }
-                                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
-                                }
-                                KeyValueRow(
-                                    "Осталось оплатить",
-                                    Fmt.money(md.summary.mandatoryUnpaid, cur, false),
-                                    if (md.summary.mandatoryUnpaid > 0) expenseColor else incomeColor
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        // (Обязательные платежи объединены с блоком «Таймлайн и платежи» выше)
 
         // 8. График трат по дням (в стиле «Матовое стекло» встроен фоном в карточку баланса)
         if (!isModernStyle && (f.isCurrent || f.isPast) && f.spent > 0) {
