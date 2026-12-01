@@ -49,33 +49,105 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
   const shopUrl = cfg.publicFunctionUrl ? `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}` : '';
   const pending = list.items.filter(i => i.status !== 'bought');
   const bought = list.items.filter(i => i.status === 'bought');
-  const lines = [`🛒 Список покупок (${bought.length}/${list.items.length}):`];
+  const isShopping = list.items.length > 0 && (list.status === 'sent' || list.status === 'shopping' || list.status === 'partial');
+
+  const lines = list.items.length
+    ? [`🛒 Список покупок (${bought.length}/${list.items.length}):`]
+    : ['🛒 Список покупок пуст.\nВыберите продукты по отделам или откройте полную версию:'];
   list.items.forEach(i => {
     const mark = i.status === 'bought' ? '✅' : '⬜';
     lines.push(`${mark} ${i.name}${i.qty ? ' — ' + i.qty : ''}`);
   });
 
   const buttons = [];
-  // По 2 кнопки в ряд — максимум 6 товаров + управляющие кнопки (лимит VK inline keyboard = 10 кнопок)
-  const slice = pending.slice(0, 6);
+  if (isShopping) {
+    // Режим «в магазине»: отметка купленных + кнопка «Всё купил»
+    const slice = pending.slice(0, 6);
+    for (let i = 0; i < slice.length; i += 2) {
+      const row = [];
+      for (let j = i; j < Math.min(i + 2, slice.length); j++) {
+        row.push({
+          action: { type: 'callback', label: `⬜ ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}` }) },
+          color: 'primary'
+        });
+      }
+      buttons.push(row);
+    }
+    const ctrlRow = [
+      { action: { type: 'callback', label: '✅ Всё купил', payload: JSON.stringify({ shop: 'done' }) }, color: 'positive' }
+    ];
+    if (shopUrl) {
+      ctrlRow.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
+    }
+    buttons.push(ctrlRow);
+  } else {
+    // Режим сборки списка: без «Всё купил», с отделами прямо в чате + «Полная версия»
+    const row1 = [];
+    if (shopUrl) row1.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
+    row1.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
+    buttons.push(row1);
+
+    const row2 = [
+      { action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' }
+    ];
+    if (list.items.length > 0) {
+      row2.push({ action: { type: 'callback', label: '📨 Отправить', payload: JSON.stringify({ shop: 'send' }) }, color: 'positive' });
+    }
+    buttons.push(row2);
+  }
+  return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
+}
+
+function buildCategoriesPayload(catalog, page = 0) {
+  const perPage = 6;
+  const start = page * perPage;
+  const slice = catalog.slice(start, start + perPage);
+  const buttons = [];
   for (let i = 0; i < slice.length; i += 2) {
     const row = [];
     for (let j = i; j < Math.min(i + 2, slice.length); j++) {
+      const idx = start + j;
       row.push({
-        action: { type: 'callback', label: `⬜ ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}` }) },
+        action: { type: 'callback', label: `${slice[j].icon || ''} ${slice[j].title}`.trim().slice(0, 40), payload: JSON.stringify({ shop: `cat:${idx}:0` }) },
         color: 'primary'
       });
     }
     buttons.push(row);
   }
-  const ctrlRow = [
-    { action: { type: 'callback', label: '✅ Всё купил', payload: JSON.stringify({ shop: 'done' }) }, color: 'positive' }
-  ];
-  if (shopUrl) {
-    ctrlRow.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Открыть список' } });
+  const nav = [];
+  if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️ Назад', payload: JSON.stringify({ shop: `cats:${page - 1}` }) }, color: 'secondary' });
+  if (start + perPage < catalog.length) nav.push({ action: { type: 'callback', label: 'Ещё отделы ➡️', payload: JSON.stringify({ shop: `cats:${page + 1}` }) }, color: 'secondary' });
+  nav.push({ action: { type: 'callback', label: '🛒 К списку', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
+  buttons.push(nav);
+  return { text: '📋 Выберите отдел:', keyboard: { inline: true, buttons } };
+}
+
+function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
+  const cat = catalog[catIdx] || catalog[0];
+  const perPage = 6;
+  const start = page * perPage;
+  const slice = cat.items.slice(start, start + perPage);
+  const buttons = [];
+  for (let i = 0; i < slice.length; i += 2) {
+    const row = [];
+    for (let j = i; j < Math.min(i + 2, slice.length); j++) {
+      const itemIdx = start + j;
+      const it = slice[j];
+      const name = typeof it === 'string' ? it : it.name;
+      row.push({
+        action: { type: 'callback', label: `+ ${name}`.slice(0, 40), payload: JSON.stringify({ shop: `add:${catIdx}:${itemIdx}` }) },
+        color: 'secondary'
+      });
+    }
+    buttons.push(row);
   }
-  buttons.push(ctrlRow);
-  return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
+  const nav = [];
+  if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️', payload: JSON.stringify({ shop: `cat:${catIdx}:${page - 1}` }) }, color: 'secondary' });
+  if (start + perPage < cat.items.length) nav.push({ action: { type: 'callback', label: '➡️', payload: JSON.stringify({ shop: `cat:${catIdx}:${page + 1}` }) }, color: 'secondary' });
+  nav.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
+  nav.push({ action: { type: 'callback', label: '🛒 Список', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
+  buttons.push(nav);
+  return { text: `${cat.icon || ''} ${cat.title} — нажмите, чтобы добавить:`.trim(), keyboard: { inline: true, buttons } };
 }
 
 async function createApp(env = process.env, deps = {}) {
@@ -226,6 +298,81 @@ async function createApp(env = process.env, deps = {}) {
         let pl = {};
         try { pl = typeof ev.payload === 'string' ? JSON.parse(ev.payload) : (ev.payload || {}); } catch {}
         const act = String(pl.shop || '');
+
+        if (act === 'home') {
+          const st = await service.getState();
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
+          }, vkOpts);
+          const msg = buildChecklistPayload(st.activeList, cfg, m.auth, userId);
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('cats:')) {
+          const page = Number(act.split(':')[1] || 0);
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
+          }, vkOpts);
+          const msg = buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, page);
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('cat:')) {
+          const [, ci, pg] = act.split(':');
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
+          }, vkOpts);
+          const msg = buildCategoryItemsPayload(m.catalog.PRODUCT_CATALOG, Number(ci || 0), Number(pg || 0));
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('add:')) {
+          const [, ci, ii] = act.split(':');
+          const cat = m.catalog.PRODUCT_CATALOG[Number(ci || 0)];
+          const raw = cat && cat.items[Number(ii || 0)];
+          const name = typeof raw === 'string' ? raw : (raw && raw.name);
+          const qty = typeof raw === 'object' && raw ? (raw.qty || raw.defQty || '') : '';
+          if (name) await service.addItem(userId, { name, qty, category: cat.id || 'other' });
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+            event_data: JSON.stringify({ type: 'show_snackbar', text: name ? `✅ Добавлено: ${name}` : 'Ошибка' })
+          }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act === 'basic') {
+          for (const it of m.catalog.BASIC_WEEKLY_PACK) {
+            await service.addItem(userId, { name: it.name, qty: it.qty || '', category: it.category || 'other' });
+          }
+          const st = await service.getState();
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+            event_data: JSON.stringify({ type: 'show_snackbar', text: '🧺 Базовый набор добавлен!' })
+          }, vkOpts);
+          const msg = buildChecklistPayload(st.activeList, cfg, m.auth, userId);
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act === 'send') {
+          const prep = await service.prepareSend(userId);
+          if (prep.ok && prep.partnerId) {
+            const pMsg = buildChecklistPayload(prep.state.activeList, cfg, m.auth, prep.partnerId);
+            await m.vk.sendOrEditMessage(cfg.vkToken, prep.partnerId, { ...pMsg, idempotencyKey: `send:${data.event_id}` }, vkOpts);
+          }
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+            event_data: JSON.stringify({ type: 'show_snackbar', text: prep.ok ? '📨 Список отправлен!' : 'Список пуст' })
+          }, vkOpts);
+          if (prep.ok && prep.state) {
+            const msg = buildChecklistPayload(prep.state.activeList, cfg, m.auth, userId);
+            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          }
+          return textResp(200, 'ok');
+        }
 
         if (act.startsWith('buy:')) {
           const itemId = act.slice(4);
