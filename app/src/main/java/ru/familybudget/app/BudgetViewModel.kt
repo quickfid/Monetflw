@@ -111,7 +111,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             // Убираем дубли категорий: «Коммуналка» → «Коммунальные платежи», «Развлечения и досуг» → «Развлечения»
             val dupPairs = listOf(
                 "Коммуналка" to "Коммунальные платежи",
-                "Развлечения и досуг" to "Развлечения"
+                "Развлечения и досуг" to "Развлечения",
+                "Транспорт и бензин" to "Транспорт"
             )
             val catsNow = dao.categoriesOnce()
             val mandNow = dao.mandatoryOnce()
