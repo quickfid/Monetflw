@@ -26,6 +26,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -170,17 +171,19 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                         HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
                         dayOps.forEachIndexed { idx, op ->
-                            if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
-                            SwipeableOperationRow(
-                                op = op,
-                                currency = cur,
-                                iconOverrides = settings.categoryIcons,
-                                onClick = { vm.edit(op) },
-                                onDelete = { vm.deleteOperation(op) },
-                                onRepeatToday = {
-                                    vm.saveOperation(op.copy(id = 0, date = LocalDate.now().toEpochDay()))
-                                }
-                            )
+                            key(op.id) {
+                                if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
+                                SwipeableOperationRow(
+                                    op = op,
+                                    currency = cur,
+                                    iconOverrides = settings.categoryIcons,
+                                    onClick = { vm.edit(op) },
+                                    onDelete = { vm.deleteOperation(op) },
+                                    onRepeatToday = {
+                                        vm.saveOperation(op.copy(id = 0, date = LocalDate.now().toEpochDay()))
+                                    }
+                                )
+                            }
                         }
                     }
                 }
