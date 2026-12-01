@@ -277,18 +277,24 @@ async function createApp(env = process.env, deps = {}) {
 
         const text = String(msg.text || '').trim();
         const cleanText = text.replace(/^[^\p{L}\p{N}]+/u, '').trim();
-        const state = await service.getState();
+
+        if (/^список покупок$/i.test(cleanText)) {
+          let activeList = { items: [], status: 'created' };
+          try {
+            const st = await service.getState();
+            if (st && st.activeList) activeList = st.activeList;
+          } catch {}
+          const payload = buildChecklistPayload(activeList, cfg, m.auth, fromId);
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...payload, idempotencyKey: `open:${data.event_id}` }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        const state = await service.getState().catch(() => ({ userStates: {} }));
         const uState = state.userStates[String(fromId)];
 
         if (/^отмена$/i.test(cleanText) && uState) {
           await service.setUserMode(fromId, null);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { text: 'Ок, отменил.' }, vkOpts);
-          return textResp(200, 'ok');
-        }
-
-        if (/^список покупок$/i.test(cleanText)) {
-          const payload = buildChecklistPayload(state.activeList, cfg, m.auth, fromId);
-          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...payload, idempotencyKey: `open:${data.event_id}` }, vkOpts);
           return textResp(200, 'ok');
         }
 

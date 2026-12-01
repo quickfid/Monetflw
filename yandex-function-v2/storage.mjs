@@ -51,11 +51,11 @@ export class GasStorage {
     this.fetchImpl = fetchImpl;
   }
   async load() {
-    if (GasStorage._cache && (Date.now() - GasStorage._cacheAt) < 15000) {
+    if (GasStorage._cache && (Date.now() - GasStorage._cacheAt) < 60000) {
       return JSON.parse(JSON.stringify(GasStorage._cache));
     }
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), 8000);
+    const timer = setTimeout(() => ac.abort(), 3000);
     try {
       const resp = await this.fetchImpl(this.cfg.gasUrl, {
         method: 'POST',
@@ -80,6 +80,7 @@ export class GasStorage {
       return parsed;
     } catch (e) {
       clearTimeout(timer);
+      if (GasStorage._cache) return JSON.parse(JSON.stringify(GasStorage._cache));
       throw e;
     }
   }
