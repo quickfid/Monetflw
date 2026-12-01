@@ -277,7 +277,18 @@ function deleteByRequestId_(ss, requestId) {
   const reqs = getRequestsSheet_(ss);
   const entry = buildRequestMap_(reqs)[requestId];
   const nowMs = Date.now();
-  if (!entry) return { deleted: false, notFound: true, updatedAt: nowMs };
+  if (!entry) {
+    const m = /^row-(\d+)$/.exec(String(requestId || ''));
+    if (m && sheet) {
+      const rowNum = Number(m[1]);
+      if (rowNum > 1 && rowNum <= sheet.getLastRow()) {
+        sheet.getRange(rowNum, 1, 1, 9).clearContent();
+        reqs.appendRow([requestId, rowNum, new Date(nowMs), true, nowMs]);
+        return { deleted: true, updatedAt: nowMs };
+      }
+    }
+    return { deleted: false, notFound: true, updatedAt: nowMs };
+  }
   if (entry.deleted) return { deleted: false, already: true, updatedAt: nowMs };
   if (sheet && entry.sheetRow > 1 && entry.sheetRow <= sheet.getLastRow()) {
     sheet.getRange(entry.sheetRow, 1, 1, 9).clearContent();
