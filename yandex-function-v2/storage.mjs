@@ -112,22 +112,27 @@ export class GasStorage {
 
 let _ydbDriverSingleton = null;
 let _ydbDriverKey = '';
+let _ydbModCache = null;
 
 export class YdbStorage {
   constructor(cfg) {
     this.cfg = cfg;
     this._driver = null;
   }
-  async _getDriver() {
-    const key = `${this.cfg.ydbEndpoint}|${this.cfg.ydbDatabase}|${(this.cfg.ycIamToken || '').slice(0, 16)}`;
-    if (_ydbDriverSingleton && _ydbDriverKey === key) return _ydbDriverSingleton;
-    let ydb;
+  async _getYdb() {
+    if (_ydbModCache) return _ydbModCache;
     try {
       const mod = await import('ydb-sdk');
-      ydb = mod.Driver ? mod : (mod.default || mod);
+      _ydbModCache = mod.Driver ? mod : (mod.default || mod);
+      return _ydbModCache;
     } catch {
       throw new Error('ydb-sdk is not installed. Run npm install ydb-sdk or set STORAGE_BACKEND=gas');
     }
+  }
+  async _getDriver() {
+    const key = `${this.cfg.ydbEndpoint}|${this.cfg.ydbDatabase}|${(this.cfg.ycIamToken || '').slice(0, 16)}`;
+    if (_ydbDriverSingleton && _ydbDriverKey === key) return _ydbDriverSingleton;
+    const ydb = await this._getYdb();
     const iamToken = this.cfg.ycIamToken || '';
     const authService = iamToken && ydb.TokenAuthService
       ? new ydb.TokenAuthService(iamToken)
