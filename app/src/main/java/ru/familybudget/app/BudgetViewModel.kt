@@ -225,6 +225,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.softDeleteOperation(op.id, System.currentTimeMillis())
             editing = null
+            syncOnBackground()
         }
     }
 

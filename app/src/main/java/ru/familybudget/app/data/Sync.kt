@@ -230,6 +230,7 @@ object SheetsSync {
                         val effectiveUpd = if (remoteUpdatedAt > 0L) remoteUpdatedAt else serverTime
 
                         if (existing != null) {
+                            if (existing.deleted && !existing.synced) continue
                             val next = existing.copy(
                                 date = epochDay,
                                 amountCents = amountCents,
