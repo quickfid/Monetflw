@@ -60,19 +60,22 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
   });
 
   const buttons = [];
-  if (isShopping) {
-    // Режим «в магазине»: отметка купленных + кнопка «Всё купил»
-    const slice = pending.slice(0, 6);
+  if (list.items.length > 0) {
+    // Кнопки отметки отдельных позиций (куплено / не куплено) — до 6 позиций
+    const slice = (pending.length ? pending : list.items).slice(0, 6);
     for (let i = 0; i < slice.length; i += 2) {
       const row = [];
       for (let j = i; j < Math.min(i + 2, slice.length); j++) {
+        const mark = slice[j].status === 'bought' ? '✅' : '⬜';
         row.push({
-          action: { type: 'callback', label: `⬜ ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}` }) },
-          color: 'primary'
+          action: { type: 'callback', label: `${mark} ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}` }) },
+          color: slice[j].status === 'bought' ? 'positive' : 'primary'
         });
       }
       buttons.push(row);
     }
+  }
+  if (isShopping) {
     const ctrlRow = [
       { action: { type: 'callback', label: '✅ Всё купил', payload: JSON.stringify({ shop: 'done' }) }, color: 'positive' }
     ];
@@ -81,33 +84,36 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
     }
     buttons.push(ctrlRow);
   } else {
-    // Режим сборки списка: без «Всё купил», с отделами прямо в чате + «Полная версия»
     const row1 = [];
     if (shopUrl) row1.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
     row1.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
     buttons.push(row1);
-
-    const row2 = [
-      { action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' },
-      { action: { type: 'callback', label: '🔁 Прошлый', payload: JSON.stringify({ shop: 'repeat' }) }, color: 'secondary' }
-    ];
-    buttons.push(row2);
 
     if (list.items.length > 0) {
       buttons.push([
         { action: { type: 'callback', label: '📨 Отправить', payload: JSON.stringify({ shop: 'send' }) }, color: 'positive' },
         { action: { type: 'callback', label: '🧹 Очистить', payload: JSON.stringify({ shop: 'clear' }) }, color: 'negative' }
       ]);
+    } else {
+      buttons.push([
+        { action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' },
+        { action: { type: 'callback', label: '🔁 Прошлый', payload: JSON.stringify({ shop: 'repeat' }) }, color: 'secondary' }
+      ]);
     }
   }
   return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
 
-function buildCategoriesPayload(catalog, page = 0) {
-  const perPage = 6;
+function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = null, auth = null, vkId = 0) {
+  const perPage = 4;
   const start = page * perPage;
   const slice = catalog.slice(start, start + perPage);
   const buttons = [];
+  if (cfg && auth && vkId && cfg.publicFunctionUrl) {
+    const token = auth.signUserToken(cfg, vkId);
+    const shopUrl = `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}`;
+    buttons.push([{ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } }]);
+  }
   for (let i = 0; i < slice.length; i += 2) {
     const row = [];
     for (let j = i; j < Math.min(i + 2, slice.length); j++) {
@@ -123,9 +129,22 @@ function buildCategoriesPayload(catalog, page = 0) {
   const nav = [];
   if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️ Назад', payload: JSON.stringify({ shop: `cats:${page - 1}` }) }, color: 'secondary' });
   if (start + perPage < catalog.length) nav.push({ action: { type: 'callback', label: 'Ещё отделы ➡️', payload: JSON.stringify({ shop: `cats:${page + 1}` }) }, color: 'secondary' });
-  nav.push({ action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
+  nav.push({ action: { type: 'callback', label: '🧺 Базовый', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' });
   buttons.push(nav);
-  return { text: '📋 Выберите отдел:', keyboard: { inline: true, buttons } };
+
+  const count = (list && list.items) ? list.items.length : 0;
+  const bottom = [
+    { action: { type: 'callback', label: `🛒 Корзина (${count})`, payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' }
+  ];
+  if (count > 0) {
+    bottom.push({ action: { type: 'callback', label: '📨 Отправить', payload: JSON.stringify({ shop: 'send' }) }, color: 'positive' });
+  }
+  buttons.push(bottom);
+
+  const header = count > 0
+    ? `🛒 В корзине: ${count} поз. Выберите отдел:`
+    : '🛒 Каталог продуктов — выберите отдел или откройте полную версию:';
+  return { text: header, keyboard: { inline: true, buttons } };
 }
 
 function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
@@ -141,8 +160,9 @@ function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
       const itemIdx = start + j;
       const it = slice[j];
       const name = typeof it === 'string' ? it : (it.n || it.name || 'Товар');
+      const hasQtyChoices = typeof it === 'object' && Array.isArray(it.q) && it.q.length > 1;
       row.push({
-        action: { type: 'callback', label: `+ ${name}`.slice(0, 40), payload: JSON.stringify({ shop: `add:${catIdx}:${itemIdx}` }) },
+        action: { type: 'callback', label: `+ ${name}`.slice(0, 40), payload: JSON.stringify({ shop: hasQtyChoices ? `pick:${catIdx}:${itemIdx}` : `add:${catIdx}:${itemIdx}` }) },
         color: 'secondary'
       });
     }
@@ -154,7 +174,30 @@ function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
   nav.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
   nav.push({ action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
   buttons.push(nav);
-  return { text: `${cat.icon || ''} ${catTitle} — нажмите, чтобы добавить:`.trim(), keyboard: { inline: true, buttons } };
+  return { text: `${cat.icon || ''} ${catTitle} — выберите товар:`.trim(), keyboard: { inline: true, buttons } };
+}
+
+function buildQtyPickerPayload(catalog, catIdx, itemIdx) {
+  const cat = catalog[catIdx] || catalog[0];
+  const it = cat.items[itemIdx] || {};
+  const name = typeof it === 'string' ? it : (it.n || it.name || 'Товар');
+  const qtys = Array.isArray(it.q) && it.q.length ? it.q : ['1 шт'];
+  const buttons = [];
+  for (let i = 0; i < qtys.length; i += 2) {
+    const row = [];
+    for (let j = i; j < Math.min(i + 2, qtys.length); j++) {
+      row.push({
+        action: { type: 'callback', label: qtys[j].slice(0, 40), payload: JSON.stringify({ shop: `addq:${catIdx}:${itemIdx}:${j}` }) },
+        color: 'primary'
+      });
+    }
+    buttons.push(row);
+  }
+  buttons.push([
+    { action: { type: 'callback', label: '⬅️ К отделу', payload: JSON.stringify({ shop: `cat:${catIdx}:0` }) }, color: 'secondary' },
+    { action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' }
+  ]);
+  return { text: `⚖️ ${name} — выберите вес / фасовку:`, keyboard: { inline: true, buttons } };
 }
 
 async function createApp(env = process.env, deps = {}) {
@@ -318,10 +361,37 @@ async function createApp(env = process.env, deps = {}) {
 
         if (act.startsWith('cats:')) {
           const page = Number(act.split(':')[1] || 0);
+          const st = await service.getState();
           await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
             event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
           }, vkOpts);
-          const msg = buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, page);
+          const msg = buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, page, st.activeList, cfg, m.auth, userId);
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('pick:')) {
+          const [, ci, ii] = act.split(':');
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
+          }, vkOpts);
+          const msg = buildQtyPickerPayload(m.catalog.PRODUCT_CATALOG, Number(ci || 0), Number(ii || 0));
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('addq:')) {
+          const [, ci, ii, qi] = act.split(':');
+          const cat = m.catalog.PRODUCT_CATALOG[Number(ci || 0)];
+          const raw = cat && cat.items[Number(ii || 0)];
+          const name = typeof raw === 'string' ? raw : (raw && (raw.n || raw.name));
+          const qty = (raw && Array.isArray(raw.q) && raw.q[Number(qi || 0)]) || '';
+          if (name) await service.addItem(userId, { name, qty, category: cat.name || 'other' });
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+            event_data: JSON.stringify({ type: 'show_snackbar', text: name ? `✅ В корзине: ${name}${qty ? ' — ' + qty : ''}` : 'Ошибка' })
+          }, vkOpts);
+          const msg = buildCategoryItemsPayload(m.catalog.PRODUCT_CATALOG, Number(ci || 0), 0);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
           return textResp(200, 'ok');
         }
@@ -484,7 +554,11 @@ async function createApp(env = process.env, deps = {}) {
             const st = await service.getState();
             if (st && st.activeList) activeList = st.activeList;
           } catch {}
-          const payload = buildChecklistPayload(activeList, cfg, m.auth, fromId);
+          // Сразу открываем каталог отделов (как было изначально), а если список уже отправлен — чек-лист покупок
+          const isShopping = activeList.items.length > 0 && (activeList.status === 'sent' || activeList.status === 'shopping' || activeList.status === 'partial');
+          const payload = isShopping
+            ? buildChecklistPayload(activeList, cfg, m.auth, fromId)
+            : buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, 0, activeList, cfg, m.auth, fromId);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...payload, idempotencyKey: `open:${data.event_id}` }, vkOpts);
           return textResp(200, 'ok');
         }
