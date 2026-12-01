@@ -2,6 +2,7 @@ package ru.familybudget.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -63,6 +64,13 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today)
     }
     val rows = remember(md) { (md.limits.keys + md.spentByCategory.keys).toList().sortedBy { Fmt.planRank(it) } }
+    val plannedRows = remember(rows, md) { rows.filter { (md.limits[it] ?: 0L) > 0L } }
+    val unbudgetedRows = remember(rows, md) { rows.filter { (md.limits[it] ?: 0L) <= 0L } }
+    var showUnbudgeted by remember { mutableStateOf(false) }
+    val hasPrevPlan = remember(plans, ym) {
+        val prevYm = ym.minusMonths(1).toString()
+        plans.any { it.ym == prevYm && it.amountCents > 0 }
+    }
     val free = settings.monthlyIncome - md.planTotal
     val expenseColor = AppColors.expense()
     val incomeColor = AppColors.income()
@@ -78,22 +86,58 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             item(key = "plan_empty") {
                 Banner("📋 Плана на месяц ещё нет", Tone.WARN) {
                     Text("Аренда, кредит, транспорт, связь, коммунальные, прочее")
-                    Button(onClick = { vm.openPlan(ym) }, modifier = Modifier.fillMaxWidth()) { Text("Создать план · +100 XP") }
+                    if (hasPrevPlan) {
+                        Button(
+                            onClick = { vm.copyPlanFromPreviousMonth(ym) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("📋 Скопировать план прошлого месяца") }
+                    }
+                    OutlinedButton(onClick = { vm.openPlan(ym) }, modifier = Modifier.fillMaxWidth()) { Text("Создать план вручную") }
                 }
             }
         } else {
             item(key = "plan_stats") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("Доход", Fmt.money(settings.monthlyIncome, cur, false), Modifier.weight(1f), Tone.INCOME)
-                    StatCard("План", Fmt.money(md.planTotal, cur, false), Modifier.weight(1f), Tone.WARN)
-                    StatCard("Свободно", Fmt.money(free, cur, false), Modifier.weight(1f), if (free >= 0) Tone.NEUTRAL else Tone.EXPENSE)
+                val income = settings.monthlyIncome
+                val planRatio = if (income > 0) (md.planTotal.toFloat() / income).coerceIn(0f, 1f) else 0f
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(20.dp),
+                    color = Sheet.glass(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            if (income > 0) {
+                                "Запланировано ${Fmt.money(md.planTotal, cur, false)} из ${Fmt.money(income, cur, false)} дохода"
+                            } else {
+                                "Запланировано ${Fmt.money(md.planTotal, cur, false)}"
+                            },
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp
+                        )
+                        if (income > 0) {
+                            LinearProgressIndicator(
+                                progress = { planRatio },
+                                modifier = Modifier.fillMaxWidth().height(9.dp),
+                                color = if (free >= 0) incomeColor else expenseColor
+                            )
+                            Text(
+                                if (free >= 0) "Свободно: ${Fmt.money(free, cur, false)}"
+                                else "Превышение дохода на ${Fmt.money(-free, cur, false)}",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (free >= 0) incomeColor else expenseColor
+                            )
+                        }
+                    }
                 }
             }
             item(key = "plan_edit_btn") {
                 OutlinedButton(onClick = { vm.openPlan(ym) }, modifier = Modifier.fillMaxWidth()) { Text("✏️ Изменить план") }
             }
         }
-        items(rows, key = { it }) { name ->
+        items(plannedRows, key = { it }) { name ->
             val plan = md.limits[name] ?: 0L
             val spent = md.spentByCategory[name] ?: 0L
             val ratio = if (plan > 0) spent.toFloat() / plan else 0f
@@ -154,6 +198,60 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         fontSize = 12.sp,
                         color = if (over) expenseColor else if (plan <= 0) warnColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+        }
+        if (unbudgetedRows.isNotEmpty()) {
+            item(key = "plan_unbudgeted_toggle") {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().clickable { showUnbudgeted = !showUnbudgeted },
+                    shape = RoundedCornerShape(18.dp),
+                    color = Sheet.glass(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Без лимита (${unbudgetedRows.size})",
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            if (showUnbudgeted) "Свернуть ▴" else "Показать ▾",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+            if (showUnbudgeted) {
+                items(unbudgetedRows, key = { "unb_$it" }) { name ->
+                    val spent = md.spentByCategory[name] ?: 0L
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(18.dp),
+                        color = Sheet.glass(),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CategoryBadge(name, settings.categoryIcons, size = 30.dp)
+                            Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                            Text(
+                                Fmt.money(spent, cur, false),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             }
         }

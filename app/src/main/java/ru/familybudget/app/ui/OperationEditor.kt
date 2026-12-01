@@ -34,6 +34,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.OpType
@@ -74,6 +76,12 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
         (if (isTransfer) (account.isNotBlank() && destAccount.isNotBlank() && account != destAccount) else category.isNotBlank())
 
     val today = LocalDate.now().toEpochDay()
+    val amountFocus = remember { FocusRequester() }
+    LaunchedEffect(isNew) {
+        if (isNew) {
+            runCatching { amountFocus.requestFocus() }
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     BackHandler { vm.closeEditor() }
     if (confirmDelete) {
@@ -108,7 +116,25 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                     )
                 }
             }
-            MoneyField(amount, { amount = it }, "Сумма, ${settings.currency}")
+            MoneyField(amount, { amount = it }, "Сумма, ${settings.currency}", Modifier.focusRequester(amountFocus))
+
+            if (isNew) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(100L, 500L, 1000L, 5000L).forEach { addRub ->
+                        FilterChip(
+                            selected = false,
+                            onClick = {
+                                val curCents = Fmt.parseCents(amount) ?: 0L
+                                amount = Fmt.plain(curCents + addRub * 100L)
+                            },
+                            label = { Text("+${addRub} ${settings.currency}") }
+                        )
+                    }
+                }
+            }
 
             if (isNew && type == OpType.EXPENSE) {
                 val templates = remember(categoryNames) {

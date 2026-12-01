@@ -436,6 +436,20 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun copyPlanFromPreviousMonth(ym: YearMonth) {
+        val prevYm = ym.minusMonths(1).toString()
+        val prevItems = plans.value.filter { it.ym == prevYm && it.amountCents > 0 }
+        if (prevItems.isEmpty()) {
+            toast("За прошлый месяц плана нет")
+            return
+        }
+        viewModelScope.launch {
+            val map = prevItems.associate { it.category to it.amountCents }
+            savePlanInternal(ym, map, settings.value.monthlyIncome)
+            toast("План прошлого месяца скопирован ✅")
+        }
+    }
+
     private suspend fun savePlanInternal(
         ym: YearMonth,
         items: Map<String, Long>,
