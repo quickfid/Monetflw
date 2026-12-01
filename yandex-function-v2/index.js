@@ -104,46 +104,64 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
   return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
 
+function shortCatLabel(cat, idx) {
+  const shortMap = {
+    1: '🥬 Овощи/фрукты',
+    2: '🥛 Молочка/яйца',
+    3: '🥩 Мясо и птица',
+    4: '🐟 Рыба/морепр.',
+    5: '🧀 Сыр/колбаса',
+    6: '🍞 Хлеб/выпечка',
+    7: '🍝 Бакалея',
+    8: '🥫 Соусы/конс.',
+    9: '❄️ Заморозка',
+    10: '🥤 Напитки',
+    11: '🍪 Сладости',
+    12: '🧼 Дом/гигиена'
+  };
+  return shortMap[cat.num] || `${cat.icon || ''} ${cat.name || `Отдел ${idx + 1}`}`.trim().slice(0, 22);
+}
+
 function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = null, auth = null, vkId = 0) {
-  const perPage = 4;
+  // 6 отделов на экран (3 ряда × 2) + 2 кнопки навигации + 2 нижние кнопки = ровно 10 кнопок (лимит VK)
+  const perPage = 6;
   const start = page * perPage;
   const slice = catalog.slice(start, start + perPage);
   const buttons = [];
-  if (cfg && auth && vkId && cfg.publicFunctionUrl) {
-    const token = auth.signUserToken(cfg, vkId);
-    const shopUrl = `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}`;
-    buttons.push([{ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } }]);
-  }
   for (let i = 0; i < slice.length; i += 2) {
     const row = [];
     for (let j = i; j < Math.min(i + 2, slice.length); j++) {
       const idx = start + j;
-      const catTitle = slice[j].name || slice[j].title || `Отдел ${idx + 1}`;
       row.push({
-        action: { type: 'callback', label: `${slice[j].icon || ''} ${catTitle}`.trim().slice(0, 40), payload: JSON.stringify({ shop: `cat:${idx}:0` }) },
+        action: { type: 'callback', label: shortCatLabel(slice[j], idx), payload: JSON.stringify({ shop: `cat:${idx}:0` }) },
         color: 'primary'
       });
     }
     buttons.push(row);
   }
   const nav = [];
-  if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️ Назад', payload: JSON.stringify({ shop: `cats:${page - 1}` }) }, color: 'secondary' });
-  if (start + perPage < catalog.length) nav.push({ action: { type: 'callback', label: 'Ещё отделы ➡️', payload: JSON.stringify({ shop: `cats:${page + 1}` }) }, color: 'secondary' });
-  nav.push({ action: { type: 'callback', label: '🧺 Базовый', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' });
+  if (page > 0) {
+    nav.push({ action: { type: 'callback', label: '⬅️ Отделы 1–6', payload: JSON.stringify({ shop: `cats:${page - 1}` }) }, color: 'secondary' });
+  } else if (start + perPage < catalog.length) {
+    nav.push({ action: { type: 'callback', label: 'Отделы 7–12 ➡️', payload: JSON.stringify({ shop: `cats:${page + 1}` }) }, color: 'secondary' });
+  }
+  nav.push({ action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' });
   buttons.push(nav);
 
   const count = (list && list.items) ? list.items.length : 0;
   const bottom = [
     { action: { type: 'callback', label: `🛒 Корзина (${count})`, payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' }
   ];
-  if (count > 0) {
-    bottom.push({ action: { type: 'callback', label: '📨 Отправить', payload: JSON.stringify({ shop: 'send' }) }, color: 'positive' });
+  if (cfg && auth && vkId && cfg.publicFunctionUrl) {
+    const token = auth.signUserToken(cfg, vkId);
+    const shopUrl = `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}`;
+    bottom.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
   }
   buttons.push(bottom);
 
   const header = count > 0
-    ? `🛒 В корзине: ${count} поз. Выберите отдел:`
-    : '🛒 Каталог продуктов — выберите отдел или откройте полную версию:';
+    ? `🛒 Список покупок (${count} поз.) — выберите отдел:`
+    : '🛒 Список покупок — выберите отдел:';
   return { text: header, keyboard: { inline: true, buttons } };
 }
 
