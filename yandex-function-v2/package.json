@@ -9,7 +9,7 @@
   "scripts": {
     "test": "node --test tests/all.test.mjs"
   },
-  "optionalDependencies": {
+  "dependencies": {
     "ydb-sdk": "^5.9.0"
   }
 }
