@@ -90,7 +90,7 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
         const isBought = slice[j].status === 'bought';
         const mark = isBought ? '☑' : '☐';
         row.push({
-          action: { type: 'callback', label: `${mark} ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}:${safePage}` }) },
+          action: { type: 'callback', label: clipBtn(`${mark} ${slice[j].name}`, 13), payload: JSON.stringify({ shop: `buy:${slice[j].id}:${safePage}` }) },
           color: isBought ? 'positive' : 'secondary'
         });
       }
@@ -108,12 +108,12 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
       { action: { type: 'callback', label: '✅ Всё купил', payload: JSON.stringify({ shop: 'done' }) }, color: 'positive' }
     ];
     if (shopUrl) {
-      ctrlRow.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
+      ctrlRow.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная' } });
     }
     buttons.push(ctrlRow);
   } else {
     const row1 = [];
-    if (shopUrl) row1.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
+    if (shopUrl) row1.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная' } });
     row1.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
     buttons.push(row1);
 
@@ -124,7 +124,7 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
       ]);
     } else {
       buttons.push([
-        { action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' },
+        { action: { type: 'callback', label: '🧺 Базовый', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' },
         { action: { type: 'callback', label: '🔁 Прошлый', payload: JSON.stringify({ shop: 'repeat' }) }, color: 'secondary' }
       ]);
     }
@@ -132,10 +132,27 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
   return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
 
+function clipBtn(str, max = 13) {
+  const s = String(str || '').trim();
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s;
+}
+
 function shortCatLabel(cat, idx) {
-  const raw = String(cat.name || `Отдел ${idx + 1}`).split(',')[0].split('/')[0].trim();
-  const label = `${cat.icon || ''} ${raw}`.trim();
-  return label.length > 18 ? label.slice(0, 17) + '…' : label;
+  const exactMap = {
+    1: '🥬 Овощи',
+    2: '🥛 Молочка',
+    3: '🥩 Мясо',
+    4: '🐟 Рыба',
+    5: '🥖 Хлеб',
+    6: '🌾 Бакалея',
+    7: '🥫 Соусы',
+    8: '🍫 Сладости',
+    9: '🥤 Напитки',
+    10: '🥗 Готовое',
+    11: '🐱 Зоо',
+    12: '🧻 Химия'
+  };
+  return exactMap[cat.num] || clipBtn(`${cat.icon || ''} ${cat.name || `Отдел ${idx + 1}`}`, 12);
 }
 
 function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = null, auth = null, vkId = 0) {
@@ -158,9 +175,9 @@ function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = n
   }
   const nav = [];
   if (safePage > 0) {
-    nav.push({ action: { type: 'callback', label: '⬅️ Отделы 1–6', payload: JSON.stringify({ shop: `cats:${safePage - 1}` }) }, color: 'secondary' });
+    nav.push({ action: { type: 'callback', label: '⬅️ 1–6', payload: JSON.stringify({ shop: `cats:${safePage - 1}` }) }, color: 'secondary' });
   } else if (start + perPage < catalog.length) {
-    nav.push({ action: { type: 'callback', label: 'Отделы 7–12 ➡️', payload: JSON.stringify({ shop: `cats:${safePage + 1}` }) }, color: 'secondary' });
+    nav.push({ action: { type: 'callback', label: 'Ещё 7–12 ➡️', payload: JSON.stringify({ shop: `cats:${safePage + 1}` }) }, color: 'secondary' });
   }
   nav.push({ action: { type: 'callback', label: '🧺 Базовый', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' });
   buttons.push(nav);
@@ -173,12 +190,12 @@ function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = n
   if (cfg && auth && vkId && cfg.publicFunctionUrl) {
     const token = auth.signUserToken(cfg, vkId);
     const shopUrl = `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}`;
-    bottom.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная версия' } });
+    bottom.push({ action: { type: 'open_link', link: shopUrl, label: '📱 Полная' } });
   }
   buttons.push(bottom);
 
   const lines = count > 0
-    ? [`🛒 Список покупок • в корзине ${count} поз.`, `Выберите отдел (${safePage + 1}/${totalPages}):`]
+    ? [`🛒 Список покупок • ${count} поз.`, `Выберите отдел (${safePage + 1}/${totalPages}):`]
     : [`🛒 Список покупок`, `Выберите отдел (${safePage + 1}/${totalPages}):`];
   if (count > 0) {
     const preview = items.slice(-3).map(i => `• ${i.name}${i.qty ? ' — ' + i.qty : ''}`);
@@ -203,23 +220,26 @@ function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
       const itemIdx = start + j;
       const it = slice[j];
       const name = typeof it === 'string' ? it : (it.n || it.name || 'Товар');
-      const shortName = name.length > 18 ? name.slice(0, 17) + '…' : name;
       const hasQtyChoices = typeof it === 'object' && Array.isArray(it.q) && it.q.length > 1;
       row.push({
-        action: { type: 'callback', label: shortName, payload: JSON.stringify({ shop: hasQtyChoices ? `pick:${catIdx}:${itemIdx}:${safePage}` : `add:${catIdx}:${itemIdx}` }) },
+        action: { type: 'callback', label: clipBtn(name, 13), payload: JSON.stringify({ shop: hasQtyChoices ? `pick:${catIdx}:${itemIdx}:${safePage}` : `add:${catIdx}:${itemIdx}` }) },
         color: 'secondary'
       });
     }
     buttons.push(row);
   }
-  const nav = [];
-  if (safePage > 0) nav.push({ action: { type: 'callback', label: '⬅️', payload: JSON.stringify({ shop: `cat:${catIdx}:${safePage - 1}` }) }, color: 'secondary' });
-  if (safePage < totalPages - 1) nav.push({ action: { type: 'callback', label: '➡️', payload: JSON.stringify({ shop: `cat:${catIdx}:${safePage + 1}` }) }, color: 'secondary' });
-  nav.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
-  nav.push({ action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
-  buttons.push(nav);
+  if (totalPages > 1) {
+    const pgRow = [];
+    if (safePage > 0) pgRow.push({ action: { type: 'callback', label: '⬅️ Назад', payload: JSON.stringify({ shop: `cat:${catIdx}:${safePage - 1}` }) }, color: 'secondary' });
+    if (safePage < totalPages - 1) pgRow.push({ action: { type: 'callback', label: 'Далее ➡️', payload: JSON.stringify({ shop: `cat:${catIdx}:${safePage + 1}` }) }, color: 'secondary' });
+    if (pgRow.length) buttons.push(pgRow);
+  }
+  buttons.push([
+    { action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' },
+    { action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' }
+  ]);
   const pgNote = totalPages > 1 ? ` (${safePage + 1}/${totalPages})` : '';
-  return { text: `${cat.icon || ''} ${catTitle}${pgNote}\nНажмите на товар, чтобы добавить:`.trim(), keyboard: { inline: true, buttons } };
+  return { text: `${cat.icon || ''} ${catTitle}${pgNote}\nВыберите товар:`.trim(), keyboard: { inline: true, buttons } };
 }
 
 function buildQtyPickerPayload(catalog, catIdx, itemIdx, returnPage = 0) {
