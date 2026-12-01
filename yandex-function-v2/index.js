@@ -325,6 +325,15 @@ async function createApp(env = process.env, deps = {}) {
             await service.enqueueNotification(prep.recipientId, msg.text);
             return jsonResp(502, { ok: false, error: 'vk_delivery_failed', retryable: vkRes.retryable, requestId: reqId });
           }
+          // Дублируем подтверждение со списком и в чат отправителя, чтобы он сразу видел отправленный список
+          if (authUser.vkId && authUser.vkId !== prep.recipientId) {
+            const selfMsg = buildChecklistPayload(prep.listSnapshot, cfg, m.auth, authUser.vkId);
+            await m.vk.sendOrEditMessage(cfg.vkToken, authUser.vkId, {
+              ...selfMsg,
+              text: `📨 Список отправлен!\n\n${selfMsg.text}`,
+              idempotencyKey: `send_self:${prep.listSnapshot.id}:${prep.state.version}`
+            }, vkOpts).catch(() => {});
+          }
           return jsonResp(200, { ok: true, version: prep.state.version, delivered: true, cmid: vkRes.cmid });
         }
         return jsonResp(400, { ok: false, error: 'unknown_action', requestId: reqId });
