@@ -324,7 +324,11 @@ async function createApp(env = process.env, deps = {}) {
 module.exports.createApp = createApp;
 module.exports.handler = async function (event, context) {
   try {
-    const app = await createApp(process.env);
+    const env = { ...process.env };
+    if (!env.PUBLIC_FUNCTION_URL && context && context.functionName) {
+      env.PUBLIC_FUNCTION_URL = `https://functions.yandexcloud.net/${context.functionName}`;
+    }
+    const app = await createApp(env);
     return await app.handleHttp(event, context);
   } catch (err) {
     console.error(JSON.stringify({
