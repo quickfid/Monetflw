@@ -325,6 +325,18 @@ body {
   </div>
 </div>
 
+<div id="sendBg" class="sheet-bg">
+  <div class="sheet">
+    <div class="sheet-title">📨 Кому отправить список?</div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">
+      <button id="sendPartner" class="btn-primary" type="button">👤 Партнёру</button>
+      <button id="sendSelf" class="sheet-opt" type="button">🙋 Для себя (в магазин)</button>
+      <button id="sendBoth" class="sheet-opt" type="button">👥 Обоим (идём вместе)</button>
+    </div>
+    <button id="sendCancel" class="sheet-cancel" type="button">Отмена</button>
+  </div>
+</div>
+
 <div id="receiptBg" class="sheet-bg">
   <div class="sheet">
     <div class="sheet-title">💳 Записать чек в «Продукты»?</div>
@@ -823,35 +835,65 @@ $('addCustomBtn').addEventListener('click', () => {
   renderCatalog();
 });
 
-$('sendBtn').addEventListener('click', async () => {
-  if (!items.length) return;
-  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
+async function doSendWithTarget(target) {
+  $('sendBg').classList.remove('open');
   $('sendBtn').disabled = true;
-  setSync('saving', isShopping ? 'Завершение…' : 'Отправка…');
+  setSync('saving', 'Отправка…');
   try {
     await flushSave();
     const r = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
-      body: JSON.stringify({ action: isShopping ? 'complete' : 'send' })
+      body: JSON.stringify({ action: 'send', target })
     });
     const j = await r.json();
     if (!r.ok || !j.ok) throw new Error('HTTP ' + r.status + (j.error ? ' ' + j.error : ''));
     version = j.version || version;
-    if (isShopping) {
-      items = j.items || [];
-      listStatus = 'created';
-      setSync('ok', 'Завершено');
-      renderAll();
-      $('receiptInput').value = '';
-      $('receiptBg').classList.add('open');
-      $('receiptInput').focus();
-    } else {
-      listStatus = 'sent';
-      setSync('ok', 'Отправлено');
-      showToast('📨 Список отправлен в VK!');
-      renderAll();
-    }
+    listStatus = 'sent';
+    setSync('ok', 'Отправлено');
+    showToast(target === 'self' ? '🙋 Режим покупок включён!' : target === 'both' ? '👥 Список отправлен обоим!' : '📨 Список отправлен!');
+    renderAll();
+  } catch (e) {
+    setSync('err', 'Ошибка');
+    showToast('Ошибка: ' + e.message);
+  } finally {
+    $('sendBtn').disabled = items.length === 0;
+  }
+}
+
+$('sendPartner').textContent = '👤 ' + (BOOT.partnerName || 'Партнёру');
+$('sendPartner').addEventListener('click', () => doSendWithTarget('partner'));
+$('sendSelf').addEventListener('click', () => doSendWithTarget('self'));
+$('sendBoth').addEventListener('click', () => doSendWithTarget('both'));
+$('sendCancel').addEventListener('click', () => $('sendBg').classList.remove('open'));
+$('sendBg').addEventListener('click', e => { if (e.target === $('sendBg')) $('sendBg').classList.remove('open'); });
+
+$('sendBtn').addEventListener('click', async () => {
+  if (!items.length) return;
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
+  if (!isShopping) {
+    $('sendBg').classList.add('open');
+    return;
+  }
+  $('sendBtn').disabled = true;
+  setSync('saving', 'Завершение…');
+  try {
+    await flushSave();
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
+      body: JSON.stringify({ action: 'complete' })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error('HTTP ' + r.status + (j.error ? ' ' + j.error : ''));
+    version = j.version || version;
+    items = j.items || [];
+    listStatus = 'created';
+    setSync('ok', 'Завершено');
+    renderAll();
+    $('receiptInput').value = '';
+    $('receiptBg').classList.add('open');
+    $('receiptInput').focus();
   } catch (e) {
     setSync('err', 'Ошибка');
     showToast('Ошибка: ' + e.message);
