@@ -261,18 +261,29 @@ export class ShoppingService {
   }
 
   /** Помечает список отправленным партнёру (никогда не отправляет самому себе!). */
-  async prepareSend(actorId) {
-    const recipientId = getPartnerId(this.cfg, actorId);
-    if (!recipientId) return { ok: false, error: 'partner_not_configured' };
+  async prepareSend(actorId, target = 'partner') {
+    const partnerId = getPartnerId(this.cfg, actorId);
+    let recipientIds = [];
+    if (target === 'self') {
+      recipientIds = [actorId];
+    } else if (target === 'both') {
+      recipientIds = partnerId && partnerId !== actorId ? [actorId, partnerId] : [actorId];
+    } else {
+      if (!partnerId) return { ok: false, error: 'partner_not_configured' };
+      recipientIds = [partnerId];
+    }
+    const recipientId = recipientIds[0];
 
     return this.mutate(actorId, (state) => {
       if (!state.activeList.items.length) return { noChange: true, error: 'empty_list' };
       state.activeList.authorId = actorId;
       state.activeList.recipientId = recipientId;
+      state.activeList.buyerIds = recipientIds;
+      state.activeList.target = target;
       state.activeList.status = 'sent';
       state.lastSentItems = state.activeList.items.map(i => ({ ...i }));
-      this._pushHistory(state, actorId, 'send_list', `to=${recipientId}, count=${state.activeList.items.length}`);
-      return { recipientId, listSnapshot: structuredClone(state.activeList) };
+      this._pushHistory(state, actorId, 'send_list', `to=${target}, count=${state.activeList.items.length}`);
+      return { recipientId, recipientIds, target, listSnapshot: structuredClone(state.activeList) };
     });
   }
 

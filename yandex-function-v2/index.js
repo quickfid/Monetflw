@@ -132,6 +132,8 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
   return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
 
+function userNameById(cfg, id) { const u = (cfg.users || []).find(x => x.vkId === Number(id)); return (u && u.name) || "Партнёр"; }
+
 function clipBtn(str, max = 13) {
   const s = String(str || '').trim();
   return s.length > max ? s.slice(0, max - 1).trimEnd() + '…' : s;
@@ -339,13 +341,34 @@ async function createApp(env = process.env, deps = {}) {
         const action = String(body.action || '');
 
         if (action === 'sync') {
+          const prevSt = await service.getState();
+          const prevIds = new Set((prevSt.activeList.items || []).map(i => i.id));
           const res = await service.syncFromClient(authUser.vkId, {
             items: body.items,
             deletedIds: body.deletedIds,
             baseVersion: Number(body.baseVersion) || 0
           });
           if (!res.ok) return jsonResp(409, { ok: false, error: res.error, requestId: reqId });
-          return jsonResp(200, { ok: true, version: res.state.version, items: res.state.activeList.items });
+          // Если список уже в магазине и кто-то докинул новые товары — уведомляем покупателя в VK
+          const active = res.state.activeList;
+          const isShopping = active.status === 'sent' || active.status === 'shopping' || active.status === 'partial';
+          if (isShopping) {
+            const added = (active.items || []).filter(i => !prevIds.has(i.id));
+            if (added.length > 0) {
+              const buyers = Array.isArray(active.buyerIds) && active.buyerIds.length ? active.buyerIds : (active.recipientId ? [active.recipientId] : []);
+              const actorName = userNameById(cfg, authUser.vkId);
+              const addedText = added.map(i => `${i.name}${i.qty ? ' — ' + i.qty : ''}`).join(', ');
+              for (const bId of buyers) {
+                if (bId && bId !== authUser.vkId) {
+                  await m.vk.sendOrEditMessage(cfg.vkToken, bId, {
+                    text: `➕ ${actorName} добавил(а) в список: ${addedText}`,
+                    idempotencyKey: `add_live:${res.state.version}:${bId}`
+                  }, vkOpts).catch(() => {});
+                }
+              }
+            }
+          }
+          return jsonResp(200, { ok: true, version: res.state.version, items: res.state.activeList.items, status: res.state.activeList.status });
         }
         if (action === 'clear') {
           const res = await service.clearList(authUser.vkId);
@@ -389,27 +412,33 @@ async function createApp(env = process.env, deps = {}) {
           return jsonResp(200, { ok: true, version: res.state.version, items: res.state.activeList.items });
         }
         if (action === 'send') {
-          const prep = await service.prepareSend(authUser.vkId);
+          const target = ['partner', 'self', 'both'].includes(body.target) ? body.target : 'partner';
+          const prep = await service.prepareSend(authUser.vkId, target);
           if (!prep.ok || prep.error) return jsonResp(400, { ok: false, error: prep.error || 'send_failed' });
-          const msg = buildChecklistPayload(prep.listSnapshot, cfg, m.auth, prep.recipientId);
-          const vkRes = await m.vk.sendOrEditMessage(cfg.vkToken, prep.recipientId, {
-            ...msg,
-            idempotencyKey: `send:${prep.listSnapshot.id}:${prep.state.version}`
-          }, vkOpts);
-          if (!vkRes.ok) {
-            await service.enqueueNotification(prep.recipientId, msg.text);
-            return jsonResp(502, { ok: false, error: 'vk_delivery_failed', retryable: vkRes.retryable, requestId: reqId });
+          const recipients = Array.isArray(prep.recipientIds) && prep.recipientIds.length ? prep.recipientIds : [prep.recipientId];
+          let lastCmid = 0;
+          for (const rId of recipients) {
+            const msg = buildChecklistPayload(prep.listSnapshot, cfg, m.auth, rId);
+            const vkRes = await m.vk.sendOrEditMessage(cfg.vkToken, rId, {
+              ...msg,
+              idempotencyKey: `send:${prep.listSnapshot.id}:${prep.state.version}:${rId}`
+            }, vkOpts);
+            if (!vkRes.ok) {
+              await service.enqueueNotification(rId, msg.text);
+              return jsonResp(502, { ok: false, error: 'vk_delivery_failed', retryable: vkRes.retryable, requestId: reqId });
+            }
+            lastCmid = vkRes.cmid || lastCmid;
           }
-          // Дублируем подтверждение со списком и в чат отправителя, чтобы он сразу видел отправленный список
-          if (authUser.vkId && authUser.vkId !== prep.recipientId) {
+          if (target === 'partner' && authUser.vkId && authUser.vkId !== prep.recipientId) {
+            const pName = userNameById(cfg, prep.recipientId);
             const selfMsg = buildChecklistPayload(prep.listSnapshot, cfg, m.auth, authUser.vkId);
             await m.vk.sendOrEditMessage(cfg.vkToken, authUser.vkId, {
               ...selfMsg,
-              text: `📨 Список отправлен!\n\n${selfMsg.text}`,
+              text: `📨 Список (${prep.listSnapshot.items.length} поз.) отправлен: ${pName}\n\n${selfMsg.text}`,
               idempotencyKey: `send_self:${prep.listSnapshot.id}:${prep.state.version}`
             }, vkOpts).catch(() => {});
           }
-          return jsonResp(200, { ok: true, version: prep.state.version, delivered: true, cmid: vkRes.cmid });
+          return jsonResp(200, { ok: true, version: prep.state.version, delivered: true, target, cmid: lastCmid });
         }
         return jsonResp(400, { ok: false, error: 'unknown_action', requestId: reqId });
       }
@@ -594,19 +623,56 @@ async function createApp(env = process.env, deps = {}) {
         }
 
         if (act === 'send') {
-          const prep = await service.prepareSend(userId);
-          if (prep.ok && prep.partnerId) {
-            const pMsg = buildChecklistPayload(prep.state.activeList, cfg, m.auth, prep.partnerId);
-            await m.vk.sendOrEditMessage(cfg.vkToken, prep.partnerId, { ...pMsg, idempotencyKey: `send:${data.event_id}` }, vkOpts);
+          const pId = m.config.getPartnerId(cfg, userId);
+          const pName = pId ? userNameById(cfg, pId) : 'Партнёру';
+          const pickMsg = {
+            text: '📨 Кому отправить список покупок?',
+            keyboard: {
+              inline: true,
+              buttons: [
+                [
+                  { action: { type: 'callback', label: clipBtn(`👤 ${pName}`, 13), payload: JSON.stringify({ shop: 'send_to:partner' }) }, color: 'primary' },
+                  { action: { type: 'callback', label: '🙋 Для себя', payload: JSON.stringify({ shop: 'send_to:self' }) }, color: 'positive' }
+                ],
+                [
+                  { action: { type: 'callback', label: '👥 Обоим', payload: JSON.stringify({ shop: 'send_to:both' }) }, color: 'secondary' },
+                  { action: { type: 'callback', label: '⬅️ Назад', payload: JSON.stringify({ shop: 'home' }) }, color: 'secondary' }
+                ]
+              ]
+            }
+          };
+          await Promise.all([
+            m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+              event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
+            }, vkOpts),
+            m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...pickMsg, cmid: ev.conversation_message_id }, vkOpts)
+          ]);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('send_to:')) {
+          const target = act.split(':')[1] || 'partner';
+          const prep = await service.prepareSend(userId, target);
+          if (prep.ok && Array.isArray(prep.recipientIds)) {
+            for (const rId of prep.recipientIds) {
+              if (rId !== peerId) {
+                const pMsg = buildChecklistPayload(prep.state.activeList, cfg, m.auth, rId);
+                await m.vk.sendOrEditMessage(cfg.vkToken, rId, { ...pMsg, idempotencyKey: `send:${data.event_id}:${rId}` }, vkOpts);
+              }
+            }
           }
-          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
-            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
-            event_data: JSON.stringify({ type: 'show_snackbar', text: prep.ok ? '📨 Список отправлен!' : 'Список пуст' })
-          }, vkOpts);
+          const snack = !prep.ok ? 'Список пуст' : (target === 'self' ? '🙋 Режим покупок включён!' : target === 'both' ? '👥 Отправлено обоим!' : '📨 Список отправлен!');
+          const tasks = [
+            m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+              event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+              event_data: JSON.stringify({ type: 'show_snackbar', text: snack })
+            }, vkOpts)
+          ];
           if (prep.ok && prep.state) {
             const msg = buildChecklistPayload(prep.state.activeList, cfg, m.auth, userId);
-            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+            tasks.push(m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts));
           }
+          await Promise.all(tasks);
           return textResp(200, 'ok');
         }
 
