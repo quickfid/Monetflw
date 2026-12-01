@@ -119,7 +119,8 @@ export class YdbStorage {
     if (this._driver) return this._driver;
     let ydb;
     try {
-      ydb = await import('ydb-sdk');
+      const mod = await import('ydb-sdk');
+      ydb = mod.Driver ? mod : (mod.default || mod);
     } catch {
       throw new Error('ydb-sdk is not installed. Run npm install ydb-sdk or set STORAGE_BACKEND=gas');
     }
