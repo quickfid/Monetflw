@@ -207,7 +207,7 @@ private fun SwipeableOperationRow(
             when (value) {
                 SwipeToDismissBoxValue.EndToStart -> {
                     onDelete()
-                    true
+                    false
                 }
                 SwipeToDismissBoxValue.StartToEnd -> {
                     onRepeatToday()
@@ -215,7 +215,8 @@ private fun SwipeableOperationRow(
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
-        }
+        },
+        positionalThreshold = { totalDistance -> totalDistance * 0.45f }
     )
     SwipeToDismissBox(
         state = dismissState,
