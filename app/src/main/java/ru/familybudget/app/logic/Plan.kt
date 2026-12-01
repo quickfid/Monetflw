@@ -50,8 +50,8 @@ object Plans {
         today: LocalDate
     ): MonthData {
         val monthOps = Stats.opsInMonth(ops, ym)
-        val paid = Stats.paidIds(monthOps)
         val activeMandatory = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
+        val paid = Stats.paidIds(monthOps, activeMandatory)
         val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, activeMandatory, paid)
         val limits = limitsFor(plans, categories, ym)
         val planTotal = limits.values.sum()
