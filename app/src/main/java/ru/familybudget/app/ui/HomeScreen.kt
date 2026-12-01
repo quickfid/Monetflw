@@ -831,17 +831,25 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
-                                    if (over) "Перерасход: ${Fmt.money(-leftAmount, cur, false)}"
-                                    else "Осталось: ${Fmt.money(leftAmount, cur, false)}",
+                                    if (over) "Перерасход плана: ${Fmt.money(-leftAmount, cur, false)}"
+                                    else "Осталось по плану: ${Fmt.money(leftAmount, cur, false)}",
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = if (over) expenseColor else incomeColor
                                 )
                                 Text(
-                                    "Потрачено ${Fmt.money(md.summary.expense, cur, false)} из ${Fmt.money(md.budget, cur, false)} ($spentPct%)",
+                                    "Потрачено ${Fmt.money(md.summary.expense, cur, false)} из ${Fmt.money(md.budget, cur, false)} (план, $spentPct%)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                val freeOverPlan = settings.monthlyIncome - md.budget
+                                if (settings.monthlyIncome > 0 && freeOverPlan > 0) {
+                                    Text(
+                                        "Сверх плана (от дохода): +${Fmt.money(freeOverPlan, cur, false)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     } else {
