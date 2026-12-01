@@ -104,7 +104,7 @@ body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,B
 
 <script>
 const BOOT = ${initPayload};
-const API_URL = location.pathname + '?api=shop';
+const API_URL = location.pathname + '?api=shop&t=' + encodeURIComponent(TOKEN);
 const LS_KEY = 'monetflw_shop_v2';
 
 let serverVersion = BOOT.version || 1;
