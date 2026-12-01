@@ -80,21 +80,36 @@ object SheetsSync {
         var deletedSent = 0
         var upsertedSent = 0
 
-        // 1. Отправка tombstone'ов (мягких удалений) и физическое удаление после подтверждения сервера
-        for (op in toDelete) {
-            val res = try {
-                postDelete(op.uid, settings)
+        // 1. Пакетная отправка tombstone'ов (мягких удалений) за 1 запрос с fallback на одиночный deleteOperation
+        if (toDelete.isNotEmpty()) {
+            val batchRes = try {
+                postDeleteBatch(toDelete, settings)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                return@withContext PushOutcome(false, "Удалено $deletedSent из ${toDelete.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
+                return@withContext PushOutcome(false, "Нет связи при удалении: ${e.localizedMessage ?: "ошибка сети"}")
             }
-            if (res.ok || res.unknownAction || res.error.contains("invalid_request_id", ignoreCase = true)) {
-                // Успешно удалено в облаке, либо старый скрипт, либо некорректный локальный uid — чистим локально, чтобы не блокировать синхронизацию
-                dao.deleteOperation(op)
-                deletedSent++
+            if (batchRes.ok) {
+                for (op in toDelete) dao.deleteOperation(op)
+                deletedSent = toDelete.size
+            } else if (batchRes.unknownAction) {
+                for (op in toDelete) {
+                    val res = try {
+                        postDelete(op, settings)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        return@withContext PushOutcome(false, "Удалено $deletedSent из ${toDelete.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
+                    }
+                    if (res.ok || res.unknownAction || res.error.contains("invalid_request_id", ignoreCase = true)) {
+                        dao.deleteOperation(op)
+                        deletedSent++
+                    } else {
+                        return@withContext PushOutcome(false, "Ошибка удаления: ${res.error}")
+                    }
+                }
             } else {
-                return@withContext PushOutcome(false, "Ошибка удаления: ${res.error}")
+                return@withContext PushOutcome(false, "Ошибка удаления: ${batchRes.error}")
             }
         }
 
@@ -368,11 +383,34 @@ object SheetsSync {
         return executePost(payload, settings)
     }
 
-    private fun postDelete(uid: String, settings: AppSettings): Result {
+    private fun postDelete(op: Operation, settings: AppSettings): Result {
         val payload = JSONObject().apply {
             put("token", settings.token)
             put("action", "deleteOperation")
-            put("uid", uid)
+            put("requestId", op.uid)
+            put("uid", op.uid)
+            put("date", LocalDate.ofEpochDay(op.date).toString())
+            put("amount", op.amountCents / 100.0)
+            put("category", op.category)
+        }
+        return executePost(payload, settings)
+    }
+
+    private fun postDeleteBatch(ops: List<Operation>, settings: AppSettings): Result {
+        val arr = JSONArray()
+        for (op in ops) {
+            arr.put(JSONObject().apply {
+                put("requestId", op.uid)
+                put("uid", op.uid)
+                put("date", LocalDate.ofEpochDay(op.date).toString())
+                put("amount", op.amountCents / 100.0)
+                put("category", op.category)
+            })
+        }
+        val payload = JSONObject().apply {
+            put("token", settings.token)
+            put("action", "deleteOperationsBatch")
+            put("items", arr)
         }
         return executePost(payload, settings)
     }
