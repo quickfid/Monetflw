@@ -125,14 +125,29 @@ body {
   cursor: pointer; white-space: nowrap;
 }
 
-.quick-actions { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-.quick-actions::-webkit-scrollbar { display: none; }
+.quick-actions { display: flex; gap: 8px; margin-bottom: 10px; }
 .chip-btn {
-  border: 1px solid var(--border); background: var(--card); color: var(--text);
-  padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
-  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  flex: 1; border: 1px solid var(--border); background: var(--card); color: var(--text);
+  padding: 9px 10px; border-radius: 12px; font-size: 13px; font-weight: 700;
+  cursor: pointer; text-align: center; box-shadow: var(--shadow);
 }
-.chip-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.cat-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px;
+}
+.cat-tile {
+  position: relative; background: var(--card); border: 1.5px solid var(--border);
+  border-radius: 14px; padding: 10px 6px; cursor: pointer; color: var(--text);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  box-shadow: var(--shadow); transition: all .12s ease; min-height: 64px;
+}
+.cat-tile:active { transform: scale(.96); }
+.cat-tile.active { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-dark); }
+.cat-tile-ico { font-size: 20px; line-height: 1; }
+.cat-tile-lbl { font-size: 12px; font-weight: 700; text-align: center; line-height: 1.15; }
+.cat-tile-cnt {
+  position: absolute; top: 5px; right: 6px; background: var(--primary); color: #fff;
+  font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 999px;
+}
 
 .cat-section { margin-bottom: 16px; }
 .cat-head {
@@ -388,6 +403,12 @@ function openQtySheet(prod, catName) {
 $('sheetCancel').addEventListener('click', () => $('sheetBg').classList.remove('open'));
 $('sheetBg').addEventListener('click', e => { if (e.target === $('sheetBg')) $('sheetBg').classList.remove('open'); });
 
+const SHORT_CAT = {
+  1: 'Овощи', 2: 'Молочка', 3: 'Мясо', 4: 'Рыба',
+  5: 'Хлеб', 6: 'Бакалея', 7: 'Соусы', 8: 'Сладости',
+  9: 'Напитки', 10: 'Готовое', 11: 'Зоо', 12: 'Химия'
+};
+
 function renderQuickBar() {
   const bar = $('quickBar');
   bar.textContent = '';
@@ -408,7 +429,7 @@ function renderQuickBar() {
   bar.appendChild(basic);
 
   const rep = document.createElement('button');
-  rep.type = 'button'; rep.className = 'chip-btn'; rep.textContent = '🔁 Прошлый';
+  rep.type = 'button'; rep.className = 'chip-btn'; rep.textContent = '🔁 Прошлый список';
   rep.addEventListener('click', async () => {
     try {
       const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken }, body: JSON.stringify({ action: 'repeat' }) });
@@ -418,20 +439,37 @@ function renderQuickBar() {
     } catch { showToast('Ошибка сети'); }
   });
   bar.appendChild(rep);
+}
 
-  const allBtn = document.createElement('button');
-  allBtn.type = 'button'; allBtn.className = 'chip-btn' + (selectedCat === 'all' ? ' active' : '');
-  allBtn.textContent = 'Все отделы';
-  allBtn.addEventListener('click', () => { selectedCat = 'all'; renderQuickBar(); renderCatalog(); });
-  bar.appendChild(allBtn);
+function renderCatGrid() {
+  const grid = $('catGrid');
+  grid.textContent = '';
+  if (searchQuery.trim()) { grid.style.display = 'none'; return; }
+  grid.style.display = 'grid';
 
   (BOOT.catalog || []).forEach((c, idx) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'chip-btn' + (selectedCat === String(idx) ? ' active' : '');
-    b.textContent = (c.icon ? c.icon + ' ' : '') + String(c.name || '').split(',')[0];
-    b.addEventListener('click', () => { selectedCat = String(idx); renderQuickBar(); renderCatalog(); });
-    bar.appendChild(b);
+    const isAct = selectedCat === String(idx);
+    const cnt = (c.items || []).reduce((acc, it) => acc + (findInCart(it.n || it.name) ? 1 : 0), 0);
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'cat-tile' + (isAct ? ' active' : '');
+    const ico = document.createElement('div'); ico.className = 'cat-tile-ico'; ico.textContent = c.icon || '📦';
+    const lbl = document.createElement('div'); lbl.className = 'cat-tile-lbl'; lbl.textContent = SHORT_CAT[c.num] || String(c.name || '').split(',')[0];
+    tile.appendChild(ico); tile.appendChild(lbl);
+    if (cnt > 0) {
+      const b = document.createElement('span'); b.className = 'cat-tile-cnt'; b.textContent = String(cnt);
+      tile.appendChild(b);
+    }
+    tile.addEventListener('click', () => {
+      selectedCat = isAct ? 'all' : String(idx);
+      renderCatGrid();
+      renderCatalog();
+      if (!isAct) {
+        const el = $('catalogRoot');
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    grid.appendChild(tile);
   });
 }
 
@@ -562,6 +600,7 @@ function renderCart() {
 }
 
 function renderAll() {
+  renderCatGrid();
   renderCatalog();
   renderCart();
   $('sendBtn').disabled = items.length === 0;
@@ -631,6 +670,7 @@ $('tabCart').addEventListener('click', () => {
 
 $('searchInput').addEventListener('input', e => {
   searchQuery = e.target.value || '';
+  renderCatGrid();
   renderCatalog();
 });
 $('addCustomBtn').addEventListener('click', () => {
