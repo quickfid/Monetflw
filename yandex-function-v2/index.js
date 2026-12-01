@@ -512,6 +512,9 @@ module.exports.handler = async function (event, context) {
     if (!env.PUBLIC_FUNCTION_URL && context && context.functionName) {
       env.PUBLIC_FUNCTION_URL = `https://functions.yandexcloud.net/${context.functionName}`;
     }
+    if (context && context.token && context.token.access_token) {
+      env.IAM_TOKEN = context.token.access_token;
+    }
     const app = await createApp(env);
     return await app.handleHttp(event, context);
   } catch (err) {

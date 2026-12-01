@@ -10,6 +10,7 @@
     "test": "node --test tests/all.test.mjs"
   },
   "dependencies": {
-    "ydb-sdk": "^5.9.0"
+    "ydb-sdk": "^5.9.0",
+    "@yandex-cloud/nodejs-sdk": "^2.1.0"
   }
 }

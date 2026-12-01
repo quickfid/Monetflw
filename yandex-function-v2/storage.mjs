@@ -110,6 +110,9 @@ export class GasStorage {
   }
 }
 
+import { createRequire } from 'node:module';
+const cjsRequire = createRequire(import.meta.url);
+
 export class YdbStorage {
   constructor(cfg) {
     this.cfg = cfg;
@@ -119,12 +122,13 @@ export class YdbStorage {
     if (this._driver) return this._driver;
     let ydb;
     try {
-      const mod = await import('ydb-sdk');
-      ydb = mod.Driver ? mod : (mod.default || mod);
+      ydb = cjsRequire('ydb-sdk');
     } catch {
       throw new Error('ydb-sdk is not installed. Run npm install ydb-sdk or set STORAGE_BACKEND=gas');
     }
-    const authService = ydb.getCredentialsFromEnv();
+    const authService = this.cfg.iamToken
+      ? new ydb.TokenAuthService(this.cfg.iamToken)
+      : ydb.getCredentialsFromEnv();
     const driver = new ydb.Driver({
       endpoint: this.cfg.ydbEndpoint,
       database: this.cfg.ydbDatabase,
@@ -156,7 +160,7 @@ export class YdbStorage {
     const payload = JSON.stringify(saved);
 
     return driver.tableClient.withSession(async (session) => {
-      const { TypedValues } = await import('ydb-sdk');
+      const { TypedValues } = cjsRequire('ydb-sdk');
       const txSettings = { serializableReadWrite: {} };
       const { resultSets } = await session.executeQuery(
         `DECLARE $key AS Utf8;
