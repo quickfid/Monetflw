@@ -38,6 +38,8 @@ data class AppSettings(
     val onboarded: Boolean = false,
     /** Ожидаемый ежемесячный доход, в копейках. */
     val monthlyIncome: Long = 0,
+    /** Не учитывать выплату процентов по вкладам в ежемесячный доход (но учитывать в общем балансе). */
+    val excludeInterestFromIncome: Boolean = true,
     /** План трат на месяц, в копейках (доход минус желаемые накопления). */
     val monthlyBudget: Long = 0,
     val hideTips: Boolean = false,
@@ -132,6 +134,7 @@ class SettingsStore(context: Context) {
             userName = prefs.getString("userName", "").orEmpty(),
             onboarded = prefs.getBoolean("onboarded", false),
             monthlyIncome = prefs.getLong("monthlyIncome", 0L),
+            excludeInterestFromIncome = prefs.getBoolean("excludeInterestFromIncome", true),
             monthlyBudget = prefs.getLong("monthlyBudget", 0L),
             hideTips = prefs.getBoolean("hideTips", false),
             fixedPromptYm = prefs.getString("fixedPromptYm", "").orEmpty(),
@@ -290,6 +293,7 @@ class SettingsStore(context: Context) {
             .putString("userName", next.userName)
             .putBoolean("onboarded", next.onboarded)
             .putLong("monthlyIncome", next.monthlyIncome)
+            .putBoolean("excludeInterestFromIncome", next.excludeInterestFromIncome)
             .putLong("monthlyBudget", next.monthlyBudget)
             .putBoolean("hideTips", next.hideTips)
             .putString("fixedPromptYm", next.fixedPromptYm)

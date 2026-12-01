@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -179,6 +180,37 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         ) {
             Icon(AppIcons.Add, contentDescription = null)
             Text("  Добавить вклад или счёт")
+        }
+
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(18.dp),
+            color = Sheet.glass(),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Не учитывать выплату по процентам в ежемесячный доход",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        "Проценты не считаются приходом денег за месяц, но увеличивают общий баланс",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = settings.excludeInterestFromIncome,
+                    onCheckedChange = { vm.setExcludeInterestFromIncome(it) }
+                )
+            }
         }
 
         Section("🎮 Стратегии накоплений (выберите вызов)") {

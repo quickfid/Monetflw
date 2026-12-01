@@ -229,7 +229,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val balance = remember(accounts, ops) { accounts.sumOf { it.initialCents } + ops.sumOf { it.delta() } }
     val depositInfos = remember(deposits, interest) { deposits.map { Deposits.info(it, interest) } }
     val savings = remember(depositInfos) { depositInfos.sumOf { it.balance } }
-    val expectedInterest = remember(depositInfos) { depositInfos.sumOf { it.expectedMonthly } }
+    val expectedInterest = remember(depositInfos, settings.excludeInterestFromIncome) {
+        if (settings.excludeInterestFromIncome) 0L else depositInfos.sumOf { it.expectedMonthly }
+    }
     val recentOps = remember(md.ops) {
         md.ops.sortedWith(compareByDescending<ru.familybudget.app.data.Operation> { it.date }.thenByDescending { it.id }).take(5)
     }
