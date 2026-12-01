@@ -15,11 +15,13 @@ export function normalizeItem(raw, actorId, cfg) {
   const name = sanitizeText(raw.name, cfg.maxItemNameLen);
   if (!name) return null;
   const qty = sanitizeText(raw.qty || '', 30);
-  const status = raw.status === 'bought' ? 'bought' : 'pending';
+  const note = sanitizeText(raw.note || '', 120);
+  const status = raw.status === 'bought' ? 'bought' : (raw.status === 'missing' ? 'missing' : 'pending');
   return {
     id: sanitizeText(raw.id || '', 64) || crypto.randomUUID(),
     name,
     qty,
+    note,
     status,
     updatedAt: Number(raw.updatedAt) || now,
     updatedBy: Number(raw.updatedBy) || actorId || 0,
@@ -50,6 +52,7 @@ export function mergeItemFields(serverItem, clientItem) {
     id: serverItem.id,
     name: clientItem.name || serverItem.name,
     qty: useClientQty ? clientItem.qty : serverItem.qty,
+    note: useClientQty ? (clientItem.note || '') : (serverItem.note || ''),
     qtyUpdatedAt: Math.max(serverItem.qtyUpdatedAt || 0, clientItem.qtyUpdatedAt || 0),
     status: useClientStatus ? clientItem.status : serverItem.status,
     statusUpdatedAt: Math.max(serverItem.statusUpdatedAt || 0, clientItem.statusUpdatedAt || 0),

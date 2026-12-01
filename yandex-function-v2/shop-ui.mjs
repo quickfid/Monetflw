@@ -221,6 +221,26 @@ body {
 .chk.on { background: var(--primary); border-color: var(--primary); }
 .cart-name { font-size: 15px; font-weight: 600; word-break: break-word; }
 .cart-qty { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.cart-note { font-size: 12px; color: var(--accent); font-style: italic; margin-top: 2px; }
+.cart-row.missing { background: rgba(245,158,11,.08); }
+.cart-row.missing .cart-name { color: #D97706; }
+.note-btn {
+  width: 34px; height: 34px; border-radius: 10px; border: 0;
+  background: var(--card-alt); color: var(--muted);
+  font-size: 14px; cursor: pointer; flex-shrink: 0;
+}
+.miss-btn {
+  height: 30px; padding: 0 9px; border-radius: 9px; border: 1px solid #F59E0B;
+  background: transparent; color: #D97706; font-size: 12px; font-weight: 700;
+  cursor: pointer; flex-shrink: 0;
+}
+.miss-btn.on { background: #F59E0B; color: #fff; }
+.bought-toggle {
+  width: 100%; margin-top: 14px; padding: 10px 14px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--card); color: var(--muted);
+  font-size: 13px; font-weight: 700; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+}
 .del-btn {
   width: 34px; height: 34px; border-radius: 10px; border: 0;
   background: var(--danger-soft); color: var(--danger);
@@ -346,10 +366,22 @@ body {
   </div>
 </div>
 
+<div id="noteBg" class="sheet-bg">
+  <div class="sheet">
+    <div id="noteTitle" class="sheet-title">✏️ Комментарий к товару</div>
+    <input id="noteInput" class="receipt-input" type="text" maxlength="100" placeholder="Например: Простоквашино 3.2% или зелёные">
+    <div style="display:flex;gap:8px">
+      <button id="noteSave" class="btn-primary" type="button">Сохранить</button>
+      <button id="noteCancel" class="sheet-cancel" style="width:auto;padding:0 18px" type="button">Отмена</button>
+    </div>
+  </div>
+</div>
+
 <div id="receiptBg" class="sheet-bg">
   <div class="sheet">
     <div class="sheet-title">💳 Записать чек в «Продукты»?</div>
     <input id="receiptInput" class="receipt-input" type="number" inputmode="decimal" placeholder="Сумма чека, ₽">
+    <button id="carryMissingBtn" class="sheet-opt" style="width:100%;margin-bottom:10px;display:none" type="button">🔄 Перенести некупленное в новый список</button>
     <div style="display:flex;gap:8px">
       <button id="receiptSave" class="btn-primary" type="button">Записать</button>
       <button id="receiptSkip" class="sheet-cancel" style="width:auto;padding:0 18px" type="button">Пропустить</button>
@@ -375,6 +407,9 @@ let saving = false;
 let pendingSave = false;
 let lastRemoved = null;
 let toastTimer = null;
+let showBoughtBlock = false;
+let editingNoteId = null;
+let lastUnboughtSnapshot = [];
 
 const $ = id => document.getElementById(id);
 
@@ -693,14 +728,87 @@ function renderCart() {
     return;
   }
 
-  // Группировка корзины по отделам (как в магазине)
+  // В режиме покупок купленные уходят в свёрнутый блок внизу — сверху только то, что ещё нужно найти!
+  const activeItems = isShopping ? items.filter(i => i.status !== 'bought') : items;
+  const boughtItems = isShopping ? items.filter(i => i.status === 'bought') : [];
+
+  function buildRow(it) {
+    const row = document.createElement('div');
+    row.className = 'cart-row' + (isShopping && it.status === 'bought' ? ' bought' : '') + (isShopping && it.status === 'missing' ? ' missing' : '');
+
+    const main = document.createElement('div');
+    main.className = 'cart-main';
+    if (isShopping) {
+      main.style.cursor = 'pointer';
+      const chk = document.createElement('span');
+      chk.className = 'chk' + (it.status === 'bought' ? ' on' : '');
+      chk.textContent = it.status === 'bought' ? '✓' : '';
+      main.appendChild(chk);
+      main.addEventListener('click', () => {
+        const now = Date.now();
+        it.status = it.status === 'bought' ? 'pending' : 'bought';
+        it.statusUpdatedAt = now; it.updatedAt = now;
+        renderCart(); scheduleSave();
+      });
+    }
+
+    const col = document.createElement('div');
+    const nm = document.createElement('div'); nm.className = 'cart-name';
+    nm.textContent = (isShopping && it.status === 'missing' ? '⚠️ ' : '') + it.name;
+    col.appendChild(nm);
+    if (it.qty) {
+      const q = document.createElement('div'); q.className = 'cart-qty'; q.textContent = it.qty;
+      col.appendChild(q);
+    }
+    if (it.note) {
+      const nt = document.createElement('div'); nt.className = 'cart-note'; nt.textContent = it.note;
+      col.appendChild(nt);
+    }
+    main.appendChild(col);
+    row.appendChild(main);
+
+    if (isShopping) {
+      if (it.status !== 'bought') {
+        const mb = document.createElement('button');
+        mb.type = 'button';
+        mb.className = 'miss-btn' + (it.status === 'missing' ? ' on' : '');
+        mb.textContent = it.status === 'missing' ? 'Нет ✕' : 'Нет';
+        mb.addEventListener('click', () => {
+          const now = Date.now();
+          it.status = it.status === 'missing' ? 'pending' : 'missing';
+          it.statusUpdatedAt = now; it.updatedAt = now;
+          renderCart(); scheduleSave();
+        });
+        row.appendChild(mb);
+      }
+    } else {
+      const nb = document.createElement('button');
+      nb.type = 'button'; nb.className = 'note-btn'; nb.textContent = '✏️';
+      nb.addEventListener('click', () => {
+        editingNoteId = it.id;
+        $('noteTitle').textContent = '✏️ ' + it.name;
+        $('noteInput').value = it.note || '';
+        $('noteBg').classList.add('open');
+        $('noteInput').focus();
+      });
+      row.appendChild(nb);
+
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del-btn'; del.textContent = '✕';
+      del.addEventListener('click', () => removeItemById(it.id));
+      row.appendChild(del);
+    }
+    return row;
+  }
+
+  // Группировка активных позиций по отделам (как в магазине)
   const catOrder = new Map();
   (BOOT.catalog || []).forEach((c, idx) => {
     catOrder.set(c.name, idx);
     (c.items || []).forEach(ci => catOrder.set('item:' + String(ci.n || ci.name || '').toLowerCase(), idx));
   });
   const groups = new Map();
-  items.forEach(it => {
+  activeItems.forEach(it => {
     const low = String(it.name || '').toLowerCase();
     const cIdx = catOrder.has('item:' + low) ? catOrder.get('item:' + low) : (catOrder.has(it.category) ? catOrder.get(it.category) : 99);
     const gTitle = cIdx < 99 && BOOT.catalog[cIdx] ? ((BOOT.catalog[cIdx].icon ? BOOT.catalog[cIdx].icon + ' ' : '') + BOOT.catalog[cIdx].name) : '📝 Своё / разное';
@@ -717,45 +825,26 @@ function renderCart() {
 
     const card = document.createElement('div');
     card.className = 'cart-card';
-    grp.list.forEach(it => {
-      const row = document.createElement('div');
-      row.className = 'cart-row' + (isShopping && it.status === 'bought' ? ' bought' : '');
-
-      const main = document.createElement('div');
-      main.className = 'cart-main';
-      if (isShopping) {
-        main.style.cursor = 'pointer';
-        const chk = document.createElement('span');
-        chk.className = 'chk' + (it.status === 'bought' ? ' on' : '');
-        chk.textContent = it.status === 'bought' ? '✓' : '';
-        main.appendChild(chk);
-        main.addEventListener('click', () => {
-          const now = Date.now();
-          it.status = it.status === 'bought' ? 'pending' : 'bought';
-          it.statusUpdatedAt = now; it.updatedAt = now;
-          renderCart(); scheduleSave();
-        });
-      }
-
-      const col = document.createElement('div');
-      const nm = document.createElement('div'); nm.className = 'cart-name'; nm.textContent = it.name;
-      col.appendChild(nm);
-      if (it.qty) {
-        const q = document.createElement('div'); q.className = 'cart-qty'; q.textContent = it.qty;
-        col.appendChild(q);
-      }
-      main.appendChild(col);
-
-      const del = document.createElement('button');
-      del.type = 'button'; del.className = 'del-btn'; del.textContent = '✕';
-      del.addEventListener('click', () => removeItemById(it.id));
-
-      row.appendChild(main);
-      row.appendChild(del);
-      card.appendChild(row);
-    });
+    grp.list.forEach(it => card.appendChild(buildRow(it)));
     root.appendChild(card);
   });
+
+  if (boughtItems.length > 0) {
+    const tog = document.createElement('button');
+    tog.type = 'button'; tog.className = 'bought-toggle';
+    const tl = document.createElement('span'); tl.textContent = '✓ Куплено (' + boughtItems.length + ')';
+    const tr = document.createElement('span'); tr.textContent = showBoughtBlock ? '▲ Скрыть' : '▼ Показать';
+    tog.appendChild(tl); tog.appendChild(tr);
+    tog.addEventListener('click', () => { showBoughtBlock = !showBoughtBlock; renderCart(); });
+    root.appendChild(tog);
+    if (showBoughtBlock) {
+      const bCard = document.createElement('div');
+      bCard.className = 'cart-card';
+      bCard.style.marginTop = '6px';
+      boughtItems.forEach(it => bCard.appendChild(buildRow(it)));
+      root.appendChild(bCard);
+    }
+  }
 }
 
 function renderAll() {
@@ -907,6 +996,7 @@ $('sendBtn').addEventListener('click', async () => {
     $('sendBg').classList.add('open');
     return;
   }
+  lastUnboughtSnapshot = items.filter(i => i.status !== 'bought').map(i => ({ name: i.name, qty: i.qty, note: i.note || '', category: i.category || 'other' }));
   $('sendBtn').disabled = true;
   setSync('saving', 'Завершение…');
   try {
@@ -924,6 +1014,8 @@ $('sendBtn').addEventListener('click', async () => {
     setSync('ok', 'Завершено');
     renderAll();
     $('receiptInput').value = '';
+    $('carryMissingBtn').style.display = lastUnboughtSnapshot.length > 0 ? 'block' : 'none';
+    $('carryMissingBtn').textContent = '🔄 Перенести некупленное (' + lastUnboughtSnapshot.length + ') в новый список';
     $('receiptBg').classList.add('open');
     $('receiptInput').focus();
   } catch (e) {
@@ -932,6 +1024,30 @@ $('sendBtn').addEventListener('click', async () => {
   } finally {
     $('sendBtn').disabled = items.length === 0;
   }
+});
+
+$('noteCancel').addEventListener('click', () => $('noteBg').classList.remove('open'));
+$('noteBg').addEventListener('click', e => { if (e.target === $('noteBg')) $('noteBg').classList.remove('open'); });
+$('noteSave').addEventListener('click', () => {
+  const it = items.find(x => x.id === editingNoteId);
+  if (it) {
+    const now = Date.now();
+    it.note = ($('noteInput').value || '').trim();
+    it.qtyUpdatedAt = now; it.updatedAt = now;
+    renderCart(); scheduleSave();
+  }
+  $('noteBg').classList.remove('open');
+});
+
+$('carryMissingBtn').addEventListener('click', () => {
+  const now = Date.now();
+  lastUnboughtSnapshot.forEach(m => {
+    items.push({ id: uid(), name: m.name, qty: m.qty, note: m.note, category: m.category, status: 'pending', createdAt: now, updatedAt: now, qtyUpdatedAt: now, statusUpdatedAt: now });
+  });
+  lastUnboughtSnapshot = [];
+  $('carryMissingBtn').style.display = 'none';
+  renderAll(); scheduleSave();
+  showToast('🔄 Некупленное перенесено в новый список');
 });
 
 $('receiptSkip').addEventListener('click', () => $('receiptBg').classList.remove('open'));
