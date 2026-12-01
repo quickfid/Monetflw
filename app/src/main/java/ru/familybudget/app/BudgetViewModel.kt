@@ -580,6 +580,17 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         store.update { it.copy(excludeInterestFromIncome = exclude) }
     }
 
+    fun setMandatoryEndMonth(name: String, endYm: String) {
+        val key = name.trim().lowercase()
+        if (key.isBlank()) return
+        val clean = endYm.trim()
+        store.update { st ->
+            val next = st.mandatoryEndMonths.toMutableMap()
+            if (clean.matches(Regex("^\\d{4}-\\d{2}$"))) next[key] = clean else next.remove(key)
+            st.copy(mandatoryEndMonths = next)
+        }
+    }
+
     // ---------- справочники
     fun saveCategory(c: Category, oldName: String?) {
         viewModelScope.launch {

@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -652,7 +653,9 @@ private fun MandatoryPage(vm: BudgetViewModel) {
                     headlineContent = { Text(m.name) },
                     supportingContent = {
                         val dateStr = if (m.endDay > m.day) "с ${m.day} по ${m.endDay} числа" else "до ${m.day} числа"
-                        Text("$dateStr · ${m.category}")
+                        val endYm = settings.mandatoryEndMonth(m.name)
+                        val endStr = if (endYm.isNotBlank()) " · до $endYm" else ""
+                        Text("$dateStr$endStr · ${m.category}")
                     },
                     trailingContent = { Text(Fmt.money(m.amountCents, cur)) },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
@@ -675,31 +678,50 @@ private fun MandatoryPage(vm: BudgetViewModel) {
         var endDay by remember(m) { mutableStateOf(if (m.endDay > m.day) m.endDay.toString() else "") }
         var amount by remember(m) { mutableStateOf(if (m.amountCents > 0) Fmt.plain(m.amountCents) else "") }
         var category by remember(m) { mutableStateOf(m.category) }
+        var endMonth by remember(m) { mutableStateOf(settings.mandatoryEndMonth(m.name)) }
         val cents = Fmt.parseCents(amount)
         val dayNum = day.toIntOrNull()
         val endDayNum = endDay.toIntOrNull() ?: 0
         val validEnd = endDay.isBlank() || (endDayNum in 1..31 && dayNum != null && endDayNum >= dayNum)
+        val validEndMonth = endMonth.isBlank() || endMonth.trim().matches(Regex("^\\d{4}-\\d{2}$"))
         FormDialog(
             title = if (m.id == 0L) "Новый платёж" else "Платёж",
             onDismiss = { dialog = null },
-            confirmEnabled = name.isNotBlank() && cents != null && cents > 0 && dayNum != null && dayNum in 1..31 && validEnd,
+            confirmEnabled = name.isNotBlank() && cents != null && cents > 0 && dayNum != null && dayNum in 1..31 && validEnd && validEndMonth,
             onConfirm = {
                 val finalEnd = if (endDayNum > (dayNum ?: 1)) endDayNum else 0
+                val trimmedName = name.trim()
                 vm.saveMandatory(
                     m.copy(
-                        name = name.trim(),
+                        name = trimmedName,
                         day = dayNum ?: 1,
                         endDay = finalEnd,
                         amountCents = cents ?: 0L,
                         category = category
                     )
                 )
+                vm.setMandatoryEndMonth(trimmedName, endMonth.trim())
                 dialog = null
             },
             onDelete = if (m.id != 0L) ({ vm.deleteMandatory(m); dialog = null }) else null
         ) {
-            TextField2(name, { name = it }, "Название")
+            TextField2(name, { name = it }, "Название (например, Сплит / Рассрочка)")
             MoneyField(amount, { amount = it }, "Сумма, $cur")
+            TextField2(endMonth, { endMonth = it }, "Окончание (ГГГГ-ММ, для Сплита / рассрочки)")
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                FilterChip(selected = endMonth.isBlank(), onClick = { endMonth = "" }, label = { Text("Без срока") })
+                listOf(2L, 4L, 6L, 12L).forEach { months ->
+                    val target = java.time.YearMonth.now().plusMonths(months).toString()
+                    FilterChip(
+                        selected = endMonth == target,
+                        onClick = { endMonth = target },
+                        label = { Text("+${months} мес") }
+                    )
+                }
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically

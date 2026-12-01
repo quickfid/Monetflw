@@ -51,14 +51,15 @@ object Plans {
     ): MonthData {
         val monthOps = Stats.opsInMonth(ops, ym)
         val paid = Stats.paidIds(monthOps)
-        val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, mandatory, paid)
+        val activeMandatory = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
+        val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, activeMandatory, paid)
         val limits = limitsFor(plans, categories, ym)
         val planTotal = limits.values.sum()
         val budget = if (settings.monthlyBudget > 0L) settings.monthlyBudget else planTotal
         val spent = monthOps.filter { it.type == OpType.EXPENSE }
             .groupBy { it.category.ifBlank { "Без категории" } }
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
-        val forecast = Stats.forecast(monthOps, ym, today, summary, budget, settings.monthlyIncome, limits, mandatory)
+        val forecast = Stats.forecast(monthOps, ym, today, summary, budget, settings.monthlyIncome, limits, activeMandatory)
         return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast)
     }
 

@@ -81,12 +81,15 @@ import java.time.LocalDate
 fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
     val accounts by vm.accounts.collectAsState()
-    val mandatory by vm.mandatory.collectAsState()
+    val rawMandatory by vm.mandatory.collectAsState()
     val categories by vm.categories.collectAsState()
     val plans by vm.plans.collectAsState()
     val deposits by vm.deposits.collectAsState()
     val interest by vm.interest.collectAsState()
     val settings by vm.settings.collectAsState()
+    val mandatory = remember(rawMandatory, settings.mandatoryEndMonths, vm.month) {
+        rawMandatory.filter { settings.isMandatoryActive(it.name, vm.month) }
+    }
     val unsynced by vm.unsyncedCount.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
