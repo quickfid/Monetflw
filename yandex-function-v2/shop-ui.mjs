@@ -773,7 +773,7 @@ function renderAll() {
 function scheduleSave() {
   setSync('saving', 'Сохранение…');
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(flushSave, 350);
+  saveTimer = setTimeout(() => { saveTimer = null; flushSave(); }, 350);
 }
 
 async function flushSave() {
@@ -790,10 +790,13 @@ async function flushSave() {
     const j = await r.json();
     if (j.ok) {
       version = j.version;
-      items = j.items || items;
       deletedIds = deletedIds.filter(id => !delCopy.includes(id));
-      setSync('ok', 'Сохранено');
-      renderAll();
+      if (!pendingSave) {
+        items = j.items || items;
+        if (j.status) listStatus = j.status;
+        setSync('ok', 'Сохранено');
+        renderAll();
+      }
     } else {
       throw new Error(j.error || 'sync_error');
     }
@@ -806,10 +809,10 @@ async function flushSave() {
 }
 
 async function pollServer() {
-  if (saving || pendingSave) return;
+  if (saving || pendingSave || saveTimer) return;
   try {
     const r = await fetch(API_URL, { headers: { 'X-Shop-Token': BOOT.userToken } });
-    if (!r.ok) return;
+    if (!r.ok || saving || pendingSave || saveTimer) return;
     const j = await r.json();
     if (j.ok && (j.version !== version || j.status !== listStatus)) {
       version = j.version;
@@ -820,16 +823,19 @@ async function pollServer() {
   } catch {}
 }
 
-$('tabCatalog').addEventListener('click', () => {
-  activeTab = 'catalog';
-  $('tabCatalog').classList.add('active'); $('tabCart').classList.remove('active');
-  $('viewCatalog').style.display = 'block'; $('viewCart').style.display = 'none';
-});
-$('tabCart').addEventListener('click', () => {
-  activeTab = 'cart';
-  $('tabCart').classList.add('active'); $('tabCatalog').classList.remove('active');
-  $('viewCart').style.display = 'block'; $('viewCatalog').style.display = 'none';
-});
+function switchTab(tab) {
+  activeTab = tab;
+  if (tab === 'cart') {
+    $('tabCart').classList.add('active'); $('tabCatalog').classList.remove('active');
+    $('viewCart').style.display = 'block'; $('viewCatalog').style.display = 'none';
+  } else {
+    $('tabCatalog').classList.add('active'); $('tabCart').classList.remove('active');
+    $('viewCatalog').style.display = 'block'; $('viewCart').style.display = 'none';
+  }
+}
+
+$('tabCatalog').addEventListener('click', () => switchTab('catalog'));
+$('tabCart').addEventListener('click', () => switchTab('cart'));
 
 $('searchInput').addEventListener('input', e => {
   searchQuery = e.target.value || '';
@@ -963,6 +969,7 @@ $('clearBtn').addEventListener('click', async () => {
 
 renderQuickBar();
 renderAll();
+if (items.length > 0) switchTab('cart');
 setInterval(pollServer, 5000);
 window.addEventListener('online', () => { setSync('saving', 'Синхронизация…'); flushSave(); });
 </script>
