@@ -56,6 +56,7 @@ function doPost(e) {
       case 'exportReport': return exportReport_(data);
       case 'getOperations': return getOperations_(data);
       case 'deleteOperation': return deleteOperation_(data);
+      case 'deleteOperationsBatch': return deleteOperationsBatch_(data);
       case 'clearAll': return clearAll_();
       case 'getShopState': return json_({ ok: true, state: PropertiesService.getScriptProperties().getProperty('VK_SHOP_STATE') || '' });
       case 'setShopState':
@@ -146,10 +147,28 @@ function clearAll_() {
 }
 
 function deleteOperation_(data) {
-  const requestId = String(data.requestId || '').trim();
-  if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return json_({ ok: false, error: 'invalid_request_id' });
-  const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), requestId); });
+  const requestId = String(data.requestId || data.uid || '').trim();
+  if (!requestId) return json_({ ok: false, error: 'invalid_request_id' });
+  const res = withLock_(20, function () { return deleteByRequestId_(openSpreadsheet_(), requestId, data); });
   return json_({ ok: true, deleted: res.deleted, notFound: !!res.notFound, updatedAt: res.updatedAt });
+}
+
+function deleteOperationsBatch_(data) {
+  const items = Array.isArray(data.items) ? data.items : [];
+  if (!items.length) return json_({ ok: true, deleted: 0, updatedAt: Date.now() });
+  return withLock_(25, function () {
+    const ss = openSpreadsheet_();
+    let deleted = 0;
+    const nowMs = Date.now();
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i] || {};
+      const rid = String(it.requestId || it.uid || '').trim();
+      if (!rid) continue;
+      const res = deleteByRequestId_(ss, rid, it);
+      if (res.deleted) deleted++;
+    }
+    return json_({ ok: true, deleted: deleted, updatedAt: nowMs });
+  });
 }
 
 function getOperations_(data) {
@@ -272,7 +291,7 @@ function upsertOps_(ops, opts) {
   return { results: results, updatedAt: nowMs };
 }
 
-function deleteByRequestId_(ss, requestId) {
+function deleteByRequestId_(ss, requestId, fallback) {
   const sheet = ss.getSheetByName(OPERATIONS_SHEET);
   const reqs = getRequestsSheet_(ss);
   const entry = buildRequestMap_(reqs)[requestId];
@@ -285,6 +304,29 @@ function deleteByRequestId_(ss, requestId) {
         sheet.getRange(rowNum, 1, 1, 9).clearContent();
         reqs.appendRow([requestId, rowNum, new Date(nowMs), true, nowMs]);
         return { deleted: true, updatedAt: nowMs };
+      }
+    }
+    // Запасной поиск по дате + сумме + категории, если uid не совпал с Requests
+    if (fallback && sheet && sheet.getLastRow() > 1) {
+      const fDate = String(fallback.date || '').slice(0, 10);
+      const fAmt = Number(fallback.amount);
+      const fCat = String(fallback.category || '').trim();
+      if (fDate && isFinite(fAmt) && fAmt > 0) {
+        const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
+        const vals = sheet.getRange(2, 1, sheet.getLastRow() - 1, 9).getValues();
+        for (let i = vals.length - 1; i >= 0; i--) {
+          const r = vals[i];
+          const rAmt = Number(r[1]);
+          if (!r[0] || !isFinite(rAmt)) continue;
+          const rDate = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
+          const rCat = String(r[3] || '').trim();
+          if (rDate === fDate && Math.abs(rAmt - fAmt) < 0.01 && (!fCat || rCat === fCat)) {
+            const rowNum = i + 2;
+            sheet.getRange(rowNum, 1, 1, 9).clearContent();
+            reqs.appendRow([requestId, rowNum, new Date(nowMs), true, nowMs]);
+            return { deleted: true, updatedAt: nowMs };
+          }
+        }
       }
     }
     return { deleted: false, notFound: true, updatedAt: nowMs };
