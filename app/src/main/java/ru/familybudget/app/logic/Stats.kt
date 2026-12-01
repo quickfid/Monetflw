@@ -180,6 +180,32 @@ object Stats {
     fun paidIds(monthOps: List<Operation>): Set<Long> =
         monthOps.mapNotNull { it.mandatoryId }.toSet()
 
+    /**
+     * IDs обязательных платежей, оплаченных в этом месяце:
+     * 1) напрямую по галочке (op.mandatoryId),
+     * 2) авто-зачёт: если в «Тратах» уже есть расход в той же категории на ту же сумму
+     *    (чтобы не задваивать платёж, записанный руками или через ВК-бота).
+     */
+    fun paidIds(monthOps: List<Operation>, mandatory: List<Mandatory>): Set<Long> {
+        val result = monthOps.mapNotNull { it.mandatoryId }.toMutableSet()
+        val usedOpIds = HashSet<Long>()
+        val freeExpenses = monthOps.filter { it.type == OpType.EXPENSE && it.mandatoryId == null }
+        for (m in mandatory) {
+            if (m.id in result) continue
+            val mCat = m.category.ifBlank { m.name }.trim()
+            val match = freeExpenses.firstOrNull { op ->
+                op.id !in usedOpIds &&
+                    op.amountCents == m.amountCents &&
+                    (op.category.equals(mCat, ignoreCase = true) || op.category.equals(m.name.trim(), ignoreCase = true))
+            }
+            if (match != null) {
+                result.add(m.id)
+                usedOpIds.add(match.id)
+            }
+        }
+        return result
+    }
+
     fun monthSummary(
         ops: List<Operation>,
         ym: YearMonth,
