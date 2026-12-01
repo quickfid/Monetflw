@@ -1,8 +1,10 @@
 package ru.familybudget.app.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,12 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -24,7 +30,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -33,6 +42,7 @@ import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Stats
+import java.time.LocalDate
 
 private const val ALL = "Все"
 
@@ -161,13 +171,82 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
                         dayOps.forEachIndexed { idx, op ->
                             if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
-                            OperationRow(op, cur, settings.categoryIcons) { vm.edit(op) }
+                            SwipeableOperationRow(
+                                op = op,
+                                currency = cur,
+                                iconOverrides = settings.categoryIcons,
+                                onClick = { vm.edit(op) },
+                                onDelete = { vm.deleteOperation(op) },
+                                onRepeatToday = {
+                                    vm.saveOperation(op.copy(id = 0, date = LocalDate.now().toEpochDay()))
+                                }
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeableOperationRow(
+    op: Operation,
+    currency: String,
+    iconOverrides: Map<String, String>,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    onRepeatToday: () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onDelete()
+                    true
+                }
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onRepeatToday()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        backgroundContent = {
+            val dir = dismissState.dismissDirection
+            val bgColor = when (dir) {
+                SwipeToDismissBoxValue.EndToStart -> AppColors.expense().copy(alpha = 0.22f)
+                SwipeToDismissBoxValue.StartToEnd -> AppColors.income().copy(alpha = 0.22f)
+                else -> Color.Transparent
+            }
+            val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+            val label = when (dir) {
+                SwipeToDismissBoxValue.EndToStart -> "🗑️ Удалить"
+                SwipeToDismissBoxValue.StartToEnd -> "🔁 Повторить сегодня"
+                else -> ""
+            }
+            Box(
+                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(bgColor).padding(horizontal = 16.dp),
+                contentAlignment = align
+            ) {
+                if (label.isNotEmpty()) {
+                    Text(
+                        label,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp,
+                        color = if (dir == SwipeToDismissBoxValue.EndToStart) AppColors.expense() else AppColors.income()
+                    )
+                }
+            }
+        },
+        content = {
+            OperationRow(op, currency, iconOverrides, onClick)
+        }
+    )
 }
 
 @Composable

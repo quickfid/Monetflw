@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -254,8 +255,13 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
     }
 
+    PullToRefreshBox(
+        isRefreshing = vm.syncing,
+        onRefresh = { vm.sync() },
+        modifier = Modifier.fillMaxSize().padding(padding)
+    ) {
     LazyColumn(
-        Modifier.fillMaxSize().padding(padding),
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -1751,6 +1757,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
         }
+    }
     }
 }
 
