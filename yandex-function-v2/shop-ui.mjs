@@ -341,22 +341,24 @@ function renderCart() {
     const row = document.createElement('div');
     row.className = 'item' + (it.status === 'bought' ? ' bought' : '');
 
+    const isShoppingMode = BOOT.status === 'sent' || BOOT.status === 'shopping' || BOOT.status === 'partial';
     const main = document.createElement('div');
     main.className = 'item-main';
-    main.style.cssText = 'cursor:pointer;display:flex;align-items:center;gap:12px;flex:1;min-height:44px';
-    main.addEventListener('click', () => {
-      const now = Date.now();
-      it.status = it.status === 'bought' ? 'pending' : 'bought';
-      it.statusUpdatedAt = now;
-      it.updatedAt = now;
-      renderCart();
-      scheduleSave();
-    });
-
-    const chk = document.createElement('span');
-    chk.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid ' + (it.status === 'bought' ? '#16a34a' : '#94a3b8') + ';background:' + (it.status === 'bought' ? '#16a34a' : '#fff') + ';color:#fff;font-size:15px;font-weight:700;flex-shrink:0;transition:all .15s ease';
-    chk.textContent = it.status === 'bought' ? '✓' : '';
-    main.appendChild(chk);
+    main.style.cssText = 'display:flex;align-items:center;gap:12px;flex:1;min-height:44px' + (isShoppingMode ? ';cursor:pointer' : '');
+    if (isShoppingMode) {
+      main.addEventListener('click', () => {
+        const now = Date.now();
+        it.status = it.status === 'bought' ? 'pending' : 'bought';
+        it.statusUpdatedAt = now;
+        it.updatedAt = now;
+        renderCart();
+        scheduleSave();
+      });
+      const chk = document.createElement('span');
+      chk.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid ' + (it.status === 'bought' ? '#16a34a' : '#94a3b8') + ';background:' + (it.status === 'bought' ? '#16a34a' : '#fff') + ';color:#fff;font-size:15px;font-weight:700;flex-shrink:0;transition:all .15s ease';
+      chk.textContent = it.status === 'bought' ? '✓' : '';
+      main.appendChild(chk);
+    }
 
     const textCol = document.createElement('div');
     const nm = document.createElement('div');

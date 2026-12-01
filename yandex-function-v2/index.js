@@ -61,10 +61,9 @@ function textResp(statusCode, body, contentType = 'text/plain; charset=utf-8') {
   };
 }
 
-function buildChecklistPayload(list, cfg, auth, vkId) {
+function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
   const token = auth.signUserToken(cfg, vkId);
   const shopUrl = cfg.publicFunctionUrl ? `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}` : '';
-  const pending = list.items.filter(i => i.status !== 'bought');
   const bought = list.items.filter(i => i.status === 'bought');
   const isShopping = list.items.length > 0 && (list.status === 'sent' || list.status === 'shopping' || list.status === 'partial');
 
@@ -72,25 +71,36 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
     ? [`🛒 Список покупок (${bought.length}/${list.items.length}):`]
     : ['🛒 Список покупок пуст.\nВыберите продукты по отделам или откройте полную версию:'];
   list.items.forEach(i => {
-    const mark = i.status === 'bought' ? '☑' : '☐';
-    lines.push(`${mark} ${i.name}${i.qty ? ' — ' + i.qty : ''}`);
+    const mark = isShopping ? (i.status === 'bought' ? '☑ ' : '☐ ') : '• ';
+    lines.push(`${mark}${i.name}${i.qty ? ' — ' + i.qty : ''}`);
   });
 
   const buttons = [];
-  if (list.items.length > 0) {
-    // Кнопки отметки отдельных позиций: пустой квадрат ☐ → по клику галочка ☑ (до 6 позиций)
-    const slice = list.items.slice(0, 6);
+  const perPage = 6;
+  const totalPages = Math.max(1, Math.ceil(list.items.length / perPage));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+
+  if (list.items.length > 0 && isShopping) {
+    // Кнопки отметки отдельных позиций с пагинацией (влезают ВСЕ позиции, сколько бы их ни было)
+    const start = safePage * perPage;
+    const slice = list.items.slice(start, start + perPage);
     for (let i = 0; i < slice.length; i += 2) {
       const row = [];
       for (let j = i; j < Math.min(i + 2, slice.length); j++) {
         const isBought = slice[j].status === 'bought';
         const mark = isBought ? '☑' : '☐';
         row.push({
-          action: { type: 'callback', label: `${mark} ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}` }) },
+          action: { type: 'callback', label: `${mark} ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}:${safePage}` }) },
           color: isBought ? 'positive' : 'secondary'
         });
       }
       buttons.push(row);
+    }
+    if (totalPages > 1) {
+      const pRow = [];
+      if (safePage > 0) pRow.push({ action: { type: 'callback', label: '⬅️ Пред.', payload: JSON.stringify({ shop: `cart:${safePage - 1}` }) }, color: 'secondary' });
+      if (safePage < totalPages - 1) pRow.push({ action: { type: 'callback', label: `Ещё (${safePage + 2}/${totalPages}) ➡️`, payload: JSON.stringify({ shop: `cart:${safePage + 1}` }) }, color: 'secondary' });
+      if (pRow.length) buttons.push(pRow);
     }
   }
   if (isShopping) {
@@ -123,21 +133,9 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
 }
 
 function shortCatLabel(cat, idx) {
-  const shortMap = {
-    1: '🥬 Овощи/фрукты',
-    2: '🥛 Молочка/яйца',
-    3: '🥩 Мясо и птица',
-    4: '🐟 Рыба/морепр.',
-    5: '🧀 Сыр/колбаса',
-    6: '🍞 Хлеб/выпечка',
-    7: '🍝 Бакалея',
-    8: '🥫 Соусы/конс.',
-    9: '❄️ Заморозка',
-    10: '🥤 Напитки',
-    11: '🍪 Сладости',
-    12: '🧼 Дом/гигиена'
-  };
-  return shortMap[cat.num] || `${cat.icon || ''} ${cat.name || `Отдел ${idx + 1}`}`.trim().slice(0, 22);
+  const raw = String(cat.name || `Отдел ${idx + 1}`).split(',')[0].trim();
+  const label = `${cat.icon || ''} ${raw}`.trim();
+  return label.length > 22 ? label.slice(0, 21) + '…' : label;
 }
 
 function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = null, auth = null, vkId = 0) {
@@ -394,12 +392,13 @@ async function createApp(env = process.env, deps = {}) {
         try { pl = typeof ev.payload === 'string' ? JSON.parse(ev.payload) : (ev.payload || {}); } catch {}
         const act = String(pl.shop || '');
 
-        if (act === 'home') {
+        if (act === 'home' || act.startsWith('cart:')) {
+          const page = act.startsWith('cart:') ? Number(act.split(':')[1] || 0) : 0;
           const st = await service.getState();
           await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
             event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
           }, vkOpts);
-          const msg = buildChecklistPayload(st.activeList, cfg, m.auth, userId);
+          const msg = buildChecklistPayload(st.activeList, cfg, m.auth, userId, page);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
           return textResp(200, 'ok');
         }
@@ -543,15 +542,17 @@ async function createApp(env = process.env, deps = {}) {
         }
 
         if (act.startsWith('buy:')) {
-          const itemId = act.slice(4);
+          const parts = act.split(':');
+          const itemId = parts[1];
+          const page = Number(parts[2] || 0);
           const res = await service.toggleBought(userId, itemId);
-          const snack = res.notFound ? 'Позиция уже удалена' : (res.item && res.item.status === 'bought' ? '✅ Отмечено купленным' : '⬜ Возвращено в список');
+          const snack = res.notFound ? 'Позиция уже удалена' : (res.item && res.item.status === 'bought' ? '☑ Отмечено купленным' : '☐ Возвращено в список');
           await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
             event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
             event_data: JSON.stringify({ type: 'show_snackbar', text: snack })
           }, vkOpts);
           if (res.ok && res.state) {
-            const msg = buildChecklistPayload(res.state.activeList, cfg, m.auth, userId);
+            const msg = buildChecklistPayload(res.state.activeList, cfg, m.auth, userId, page);
             await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
           }
           return textResp(200, 'ok');
