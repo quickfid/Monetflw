@@ -1,10 +1,10 @@
-// Безопасный мобильный веб-интерфейс совместного списка покупок (v2)
-// - Нулевой риск XSS: пользовательский ввод вставляется ТОЛЬКО через textContent / createElement
-// - Управляемая очередь сохранений (SaveQueue) с версионированием и защитой от out-of-order
-// - Сервер — главный источник истины; авто-опрос каждые 5 сек для синхронизации между двумя людьми
-// - Отмена удаления (Undo), статус синхронизации, восстановление при потере сети
+// Мобильный веб-интерфейс списка покупок (v2 — уровень нативного приложения):
+// - 100% XSS-безопасный DOM (createElement + textContent, без innerHTML с пользовательскими данными)
+// - Светлая и автоматическая тёмная тема, sticky header/footer, bottom sheet для выбора фасовки
+// - X-Shop-Token + ?t=... (без Authorization, совместимо с Yandex Cloud Functions)
+// - Очередь сохранений (SaveQueue), авто-синхронизация каждые 5с, Undo удаления, прогресс-бар в магазине
 
-function safeJsonForHtml(obj) {
+function safeJsonForScript(obj) {
   return JSON.stringify(obj)
     .replace(/</g, '\\u003c')
     .replace(/>/g, '\\u003e')
@@ -14,472 +14,678 @@ function safeJsonForHtml(obj) {
 }
 
 export function renderShopHtml({ catalog, basicPack, initialState, userToken, userName, partnerName }) {
-  const initPayload = safeJsonForHtml({
+  const bootstrap = safeJsonForScript({
     catalog,
     basicPack,
     version: initialState.version || 1,
-    items: (initialState.activeList && initialState.activeList.items) || [],
     status: (initialState.activeList && initialState.activeList.status) || 'created',
-    lastSentCount: (initialState.lastSentItems && initialState.lastSentItems.length) || 0,
-    frequent: Object.entries(initialState.frequentItems || {})
-      .sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n]) => n),
+    items: (initialState.activeList && initialState.activeList.items) || [],
     userToken,
     userName,
     partnerName
   });
 
-  return `<!DOCTYPE html>
+  return `<!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Список покупок</title>
 <style>
-:root{--bg:#0b1220;--card:#131d31;--card2:#1b2842;--text:#f1f5f9;--muted:#94a3b8;--accent:#2dd4bf;--accent2:#38bdf8;--green:#34d399;--red:#f87171;--border:rgba(255,255,255,.09)}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;padding-bottom:92px}
-.top{position:sticky;top:0;z-index:20;background:rgba(11,18,32,.95);backdrop-filter:blur(12px);border-bottom:1px solid var(--border);padding:12px 14px 10px}
-.hdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.title{font-size:18px;font-weight:700}
-.sync-pill{font-size:11px;padding:4px 9px;border-radius:999px;background:var(--card2);color:var(--muted)}
-.sync-pill.ok{color:var(--green)}
-.sync-pill.err{color:var(--red)}
-.search-row{display:flex;gap:8px}
-.input{flex:1;background:var(--card);border:1px solid var(--border);border-radius:12px;color:var(--text);padding:10px 12px;font-size:15px;outline:none}
-.btn{border:none;border-radius:12px;padding:10px 14px;font-size:14px;font-weight:600;cursor:pointer;color:#06201d;background:var(--accent)}
-.btn.sec{background:var(--card2);color:var(--text)}
-.btn.danger{background:rgba(248,113,113,.16);color:var(--red)}
-.btn:disabled{opacity:.5;cursor:not-allowed}
-.actions{display:flex;gap:8px;overflow-x:auto;padding:10px 14px 4px;scrollbar-width:none}
-.actions::-webkit-scrollbar{display:none}
-.chip{flex:0 0 auto;background:var(--card);border:1px solid var(--border);color:var(--text);border-radius:999px;padding:7px 12px;font-size:13px;cursor:pointer}
-.chip.active{background:rgba(45,212,191,.18);border-color:var(--accent);color:var(--accent)}
-.section{padding:8px 14px}
-.sec-title{font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:8px 0}
-.item{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:11px 12px;margin-bottom:8px}
-.item.bought{opacity:.55}
-.item-main{flex:1;min-width:0}
-.item-name{font-size:15px;font-weight:600;word-break:break-word}
-.item.bought .item-name{text-decoration:line-through}
-.item-qty{font-size:12px;color:var(--accent2);margin-top:2px}
-.qty-row{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
-.qbtn{background:var(--card2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:4px 8px;font-size:12px;cursor:pointer}
-.qbtn.on{background:var(--accent);color:#06201d;font-weight:700}
-.bottom{position:fixed;left:0;right:0;bottom:0;z-index:25;background:rgba(19,29,49,.96);backdrop-filter:blur(12px);border-top:1px solid var(--border);padding:10px 14px;display:flex;gap:10px;align-items:center}
-.toast{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:50;background:#1e293b;color:#fff;padding:10px 16px;border-radius:12px;border:1px solid var(--border);font-size:13px;display:none;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
-.toast.show{display:flex}
+:root {
+  --bg: #F3F5F9;
+  --card: #FFFFFF;
+  --card-alt: #F8FAFC;
+  --text: #0F172A;
+  --muted: #64748B;
+  --border: #E2E8F0;
+  --primary: #10B981;
+  --primary-dark: #059669;
+  --primary-soft: #ECFDF5;
+  --accent: #2563EB;
+  --danger: #EF4444;
+  --danger-soft: #FEF2F2;
+  --shadow: 0 2px 10px rgba(15,23,42,.05);
+  --radius: 16px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0B1117;
+    --card: #151D27;
+    --card-alt: #1C2633;
+    --text: #F1F5F9;
+    --muted: #94A3B8;
+    --border: #263242;
+    --primary: #10B981;
+    --primary-dark: #059669;
+    --primary-soft: rgba(16,185,129,.14);
+    --accent: #3B82F6;
+    --danger: #F87171;
+    --danger-soft: rgba(239,68,68,.15);
+    --shadow: 0 4px 14px rgba(0,0,0,.35);
+  }
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+}
+.topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid var(--border);
+  padding: 12px 14px 10px;
+}
+.top-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.title { font-size: 19px; font-weight: 800; letter-spacing: -.02em; }
+.sync-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12px; font-weight: 600; color: var(--muted);
+  background: var(--card-alt); border: 1px solid var(--border);
+  padding: 4px 10px; border-radius: 999px;
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--primary); }
+.dot.saving { background: #F59E0B; }
+.dot.err { background: var(--danger); }
+
+.tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  background: var(--bg); padding: 4px; border-radius: 12px;
+}
+.tab {
+  border: 0; background: transparent; color: var(--muted);
+  font-size: 14px; font-weight: 700; padding: 9px 10px; border-radius: 9px;
+  cursor: pointer; transition: all .15s ease;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+}
+.tab.active { background: var(--card); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.badge {
+  background: var(--primary); color: #fff; font-size: 11px; font-weight: 800;
+  padding: 2px 7px; border-radius: 999px; min-width: 20px; text-align: center;
+}
+
+.wrap { max-width: 680px; margin: 0 auto; padding: 12px 14px; }
+
+.search-box {
+  display: flex; gap: 8px; margin-bottom: 12px;
+}
+.search-input {
+  flex: 1; height: 44px; padding: 0 14px; border-radius: 12px;
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  font-size: 15px; outline: none;
+}
+.search-input:focus { border-color: var(--primary); }
+.add-quick-btn {
+  height: 44px; padding: 0 14px; border-radius: 12px; border: 0;
+  background: var(--primary); color: #fff; font-size: 14px; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+}
+
+.quick-actions { display: flex; gap: 8px; margin-bottom: 12px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.quick-actions::-webkit-scrollbar { display: none; }
+.chip-btn {
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  padding: 8px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.chip-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+.cat-section { margin-bottom: 16px; }
+.cat-head {
+  font-size: 15px; font-weight: 800; margin: 4px 2px 10px;
+  display: flex; align-items: center; gap: 6px;
+}
+.grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.prod {
+  background: var(--card); border: 1.5px solid var(--border); border-radius: 14px;
+  padding: 12px; cursor: pointer; text-align: left; color: var(--text);
+  box-shadow: var(--shadow); transition: transform .1s ease, border-color .15s ease;
+  display: flex; flex-direction: column; justify-content: space-between; min-height: 64px;
+}
+.prod:active { transform: scale(.97); }
+.prod.in-cart { border-color: var(--primary); background: var(--primary-soft); }
+.prod-name { font-size: 14px; font-weight: 700; line-height: 1.25; }
+.prod-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.prod.in-cart .prod-sub { color: var(--primary-dark); font-weight: 700; }
+
+.progress-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; margin-bottom: 12px; box-shadow: var(--shadow);
+}
+.progress-top { display: flex; justify-content: space-between; font-size: 13px; font-weight: 700; margin-bottom: 8px; }
+.progress-bar { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--primary); border-radius: 999px; transition: width .2s ease; }
+
+.cart-card {
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
+  overflow: hidden; box-shadow: var(--shadow);
+}
+.cart-row {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+  border-bottom: 1px solid var(--border); min-height: 54px;
+}
+.cart-row:last-child { border-bottom: 0; }
+.cart-row.bought .cart-name { text-decoration: line-through; color: var(--muted); }
+.cart-main { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.chk {
+  width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--muted);
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 14px; font-weight: 800; color: #fff; flex-shrink: 0; transition: all .15s ease;
+}
+.chk.on { background: var(--primary); border-color: var(--primary); }
+.cart-name { font-size: 15px; font-weight: 600; word-break: break-word; }
+.cart-qty { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.del-btn {
+  width: 34px; height: 34px; border-radius: 10px; border: 0;
+  background: var(--danger-soft); color: var(--danger);
+  font-size: 15px; font-weight: 700; cursor: pointer; flex-shrink: 0;
+}
+.empty { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 15px; }
+
+.footer {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+  background: color-mix(in srgb, var(--card) 92%, transparent);
+  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-top: 1px solid var(--border);
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
+}
+.footer-inner { max-width: 680px; margin: 0 auto; display: flex; gap: 8px; }
+.btn-primary {
+  flex: 1; height: 46px; border-radius: 13px; border: 0;
+  background: var(--primary); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.btn-danger {
+  height: 46px; padding: 0 16px; border-radius: 13px; border: 0;
+  background: var(--danger-soft); color: var(--danger); font-size: 14px; font-weight: 700; cursor: pointer;
+}
+
+.sheet-bg {
+  position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.45);
+  display: none; align-items: flex-end; justify-content: center;
+}
+.sheet-bg.open { display: flex; }
+.sheet {
+  width: 100%; max-width: 680px; background: var(--card);
+  border-radius: 20px 20px 0 0; padding: 16px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+.sheet-title { font-size: 17px; font-weight: 800; margin-bottom: 12px; }
+.sheet-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 12px; }
+.sheet-opt {
+  height: 44px; border-radius: 12px; border: 1.5px solid var(--border);
+  background: var(--card-alt); color: var(--text); font-size: 15px; font-weight: 700; cursor: pointer;
+}
+.sheet-cancel {
+  width: 100%; height: 42px; border-radius: 12px; border: 0;
+  background: var(--bg); color: var(--muted); font-size: 14px; font-weight: 700; cursor: pointer;
+}
+
+.toast {
+  position: fixed; left: 50%; bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%); z-index: 60;
+  background: #0F172A; color: #fff; padding: 10px 16px; border-radius: 12px;
+  font-size: 13px; font-weight: 600; display: none; align-items: center; gap: 10px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.25); max-width: 92vw;
+}
+.toast.show { display: flex; }
+.toast-undo {
+  border: 0; background: var(--primary); color: #fff;
+  padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 700; cursor: pointer;
+}
 </style>
 </head>
 <body>
-<div class="toast" id="toast"><span id="toastText"></span><button class="qbtn" id="undoBtn" style="display:none">Отменить</button></div>
-
-<div class="top">
-  <div class="hdr">
+<div class="topbar">
+  <div class="top-row">
     <div class="title">🛒 Список покупок</div>
-    <div class="sync-pill" id="syncPill">Синхронизировано</div>
+    <div class="sync-pill"><span id="syncDot" class="dot"></span><span id="syncText">Сохранено</span></div>
   </div>
-  <div class="search-row">
-    <input class="input" id="searchInput" type="text" placeholder="Поиск или добавить свой товар..." autocomplete="off">
-    <button class="btn" id="quickAddBtn">+</button>
+  <div class="tabs">
+    <button id="tabCatalog" class="tab active" type="button">🛍 Каталог</button>
+    <button id="tabCart" class="tab" type="button">🛒 Корзина <span id="cartBadge" class="badge">0</span></button>
   </div>
 </div>
 
-<div class="actions" id="quickBar"></div>
-<div class="actions" id="deptBar"></div>
+<div class="wrap">
+  <div id="viewCatalog">
+    <div class="search-box">
+      <input id="searchInput" class="search-input" type="search" placeholder="Поиск или свой продукт...">
+      <button id="addCustomBtn" class="add-quick-btn" type="button">+ Добавить</button>
+    </div>
+    <div id="quickBar" class="quick-actions"></div>
+    <div id="catalogRoot"></div>
+  </div>
 
-<div class="section">
-  <div class="sec-title" id="cartTitle">Корзина</div>
-  <div id="cartList"></div>
+  <div id="viewCart" style="display:none">
+    <div id="progressWrap"></div>
+    <div id="cartRoot"></div>
+  </div>
 </div>
 
-<div class="section">
-  <div class="sec-title" id="catTitle">Каталог</div>
-  <div id="catList"></div>
+<div class="footer">
+  <div class="footer-inner">
+    <button id="sendBtn" class="btn-primary" type="button">📨 Отправить</button>
+    <button id="clearBtn" class="btn-danger" type="button">🧹 Очистить</button>
+  </div>
 </div>
 
-<div class="bottom">
-  <button class="btn sec" id="clearBoughtBtn">Убрать купл.</button>
-  <button class="btn" id="sendBtn" style="flex:1">📨 Отправить партнёру</button>
+<div id="sheetBg" class="sheet-bg">
+  <div class="sheet">
+    <div id="sheetTitle" class="sheet-title"></div>
+    <div id="sheetGrid" class="sheet-grid"></div>
+    <button id="sheetCancel" class="sheet-cancel" type="button">Отмена</button>
+  </div>
 </div>
+
+<div id="toast" class="toast"><span id="toastText"></span><button id="toastUndo" class="toast-undo" type="button" style="display:none">Отменить</button></div>
 
 <script>
-const BOOT = ${initPayload};
+const BOOT = ${bootstrap};
 const API_URL = location.pathname + '?api=shop&t=' + encodeURIComponent(BOOT.userToken);
-const LS_KEY = 'monetflw_shop_v2';
 
-let serverVersion = BOOT.version || 1;
+let version = BOOT.version || 1;
+let listStatus = BOOT.status || 'created';
 let items = Array.isArray(BOOT.items) ? BOOT.items : [];
-let activeDept = 0;
+let deletedIds = [];
+let activeTab = 'catalog';
+let selectedCat = 'all';
 let searchQuery = '';
-let pendingDeletes = new Set();
-let lastDeletedItem = null;
-let saveInFlight = false;
-let saveQueued = false;
-let isSending = false;
-
-const toastEl = document.getElementById('toast');
-const toastText = document.getElementById('toastText');
-const undoBtn = document.getElementById('undoBtn');
-const syncPill = document.getElementById('syncPill');
-const searchInput = document.getElementById('searchInput');
-const quickAddBtn = document.getElementById('quickAddBtn');
-const quickBar = document.getElementById('quickBar');
-const deptBar = document.getElementById('deptBar');
-const cartTitle = document.getElementById('cartTitle');
-const cartList = document.getElementById('cartList');
-const catTitle = document.getElementById('catTitle');
-const catList = document.getElementById('catList');
-const clearBoughtBtn = document.getElementById('clearBoughtBtn');
-const sendBtn = document.getElementById('sendBtn');
-
+let saveTimer = null;
+let saving = false;
+let pendingSave = false;
+let lastRemoved = null;
 let toastTimer = null;
+
+const $ = id => document.getElementById(id);
+
+function setSync(state, text) {
+  const dot = $('syncDot');
+  dot.className = 'dot' + (state === 'saving' ? ' saving' : state === 'err' ? ' err' : '');
+  $('syncText').textContent = text;
+}
+
 function showToast(msg, withUndo) {
-  toastText.textContent = msg;
-  undoBtn.style.display = withUndo ? 'inline-block' : 'none';
-  toastEl.classList.add('show');
+  $('toastText').textContent = msg;
+  $('toastUndo').style.display = withUndo ? 'inline-block' : 'none';
+  $('toast').classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), withUndo ? 5000 : 2800);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3200);
 }
 
-function setSyncStatus(text, cls) {
-  syncPill.textContent = text;
-  syncPill.className = 'sync-pill' + (cls ? ' ' + cls : '');
+function uid() {
+  return (crypto && crypto.randomUUID) ? crypto.randomUUID() : ('id-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8));
 }
 
-function genId() {
-  return (crypto && crypto.randomUUID) ? crypto.randomUUID() : ('id-' + Date.now() + '-' + Math.random().toString(16).slice(2));
+function findInCart(name) {
+  const low = String(name || '').toLowerCase();
+  return items.find(i => String(i.name || '').toLowerCase() === low);
 }
 
-function saveLocalCache() {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify({ version: serverVersion, items, ts: Date.now() }));
-  } catch (e) {}
-}
-
-async function apiPost(body) {
-  const r = await fetch(API_URL, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Shop-Token': BOOT.userToken
-    },
-    body: JSON.stringify(body)
-  });
-  const data = await r.json().catch(() => ({ ok: false, error: 'invalid_response' }));
-  if (!r.ok || !data.ok) throw new Error(data.error || ('HTTP ' + r.status));
-  return data;
-}
-
-// Управляемая очередь сохранений: исключает гонки и out-of-order перезапись
-async function flushSaveQueue() {
-  if (saveInFlight) { saveQueued = true; return; }
-  saveInFlight = true;
-  setSyncStatus('Сохранение...', '');
-  try {
-    do {
-      saveQueued = false;
-      const delIds = Array.from(pendingDeletes);
-      const res = await apiPost({
-        action: 'sync',
-        baseVersion: serverVersion,
-        items,
-        deletedIds: delIds
-      });
-      pendingDeletes.clear();
-      serverVersion = res.version;
-      items = res.items;
-      saveLocalCache();
-      renderCart();
-      renderCatalog();
-    } while (saveQueued);
-    setSyncStatus('Синхронизировано ✓', 'ok');
-  } catch (e) {
-    setSyncStatus('Нет сети — повтор...', 'err');
-    showToast('Ошибка сохранения: ' + e.message, false);
-  } finally {
-    saveInFlight = false;
-  }
-}
-
-function scheduleSave() {
-  saveLocalCache();
-  flushSaveQueue();
-}
-
-// Периодическая синхронизация с сервером (изменения второго пользователя без перезагрузки)
-async function pollServer() {
-  if (saveInFlight || isSending || document.hidden) return;
-  try {
-    const r = await fetch(API_URL + '&since=' + serverVersion, {
-      headers: { 'X-Shop-Token': BOOT.userToken }
-    });
-    if (!r.ok) return;
-    const data = await r.json();
-    if (data && data.ok && data.version > serverVersion) {
-      serverVersion = data.version;
-      items = data.items || [];
-      saveLocalCache();
-      renderCart();
-      renderCatalog();
-      setSyncStatus('Обновлено ✓', 'ok');
-    }
-  } catch (e) {
-    setSyncStatus('Офлайн', 'err');
-  }
-}
-setInterval(pollServer, 5000);
-window.addEventListener('online', () => { setSyncStatus('Подключено', 'ok'); flushSaveQueue(); });
-
-function addOrUpdateItem(name, qty) {
-  const cleanName = String(name || '').trim();
-  if (!cleanName) return;
+function addOrUpdateItem(name, qty, category) {
   const now = Date.now();
-  const idx = items.findIndex(i => i.name.toLowerCase() === cleanName.toLowerCase());
-  if (idx >= 0) {
-    items[idx].qty = qty || items[idx].qty;
-    items[idx].qtyUpdatedAt = now;
-    items[idx].updatedAt = now;
+  const ex = findInCart(name);
+  if (ex) {
+    if (qty) { ex.qty = qty; ex.qtyUpdatedAt = now; ex.updatedAt = now; }
+    showToast('Обновлено: ' + name + (qty ? ' — ' + qty : ''));
   } else {
-    items.push({ id: genId(), name: cleanName, qty: qty || '', status: 'pending', updatedAt: now, qtyUpdatedAt: now, statusUpdatedAt: now });
+    items.push({
+      id: uid(), name: String(name).trim(), qty: String(qty || '').trim(),
+      category: category || 'other', status: 'pending',
+      createdAt: now, updatedAt: now, qtyUpdatedAt: now, statusUpdatedAt: now
+    });
+    showToast('✓ В корзине: ' + name + (qty ? ' — ' + qty : ''));
   }
-  renderCart();
-  renderCatalog();
+  renderAll();
   scheduleSave();
 }
 
 function removeItemById(id) {
   const idx = items.findIndex(i => i.id === id);
   if (idx < 0) return;
-  lastDeletedItem = items[idx];
+  lastRemoved = { item: items[idx], idx };
   items.splice(idx, 1);
-  pendingDeletes.add(id);
-  renderCart();
-  renderCatalog();
-  showToast('Удалено: ' + lastDeletedItem.name, true);
+  deletedIds.push(id);
+  renderAll();
   scheduleSave();
+  showToast('Удалено: ' + lastRemoved.item.name, true);
 }
 
-undoBtn.addEventListener('click', () => {
-  if (!lastDeletedItem) return;
-  pendingDeletes.delete(lastDeletedItem.id);
-  items.push(lastDeletedItem);
-  lastDeletedItem = null;
-  toastEl.classList.remove('show');
-  renderCart();
-  renderCatalog();
+$('toastUndo').addEventListener('click', () => {
+  if (!lastRemoved) return;
+  items.splice(lastRemoved.idx, 0, lastRemoved.item);
+  deletedIds = deletedIds.filter(x => x !== lastRemoved.item.id);
+  lastRemoved = null;
+  $('toast').classList.remove('show');
+  renderAll();
   scheduleSave();
 });
 
+function openQtySheet(prod, catName) {
+  const name = prod.n || prod.name;
+  const qtys = Array.isArray(prod.q) && prod.q.length ? prod.q : ['1 шт'];
+  if (qtys.length <= 1) { addOrUpdateItem(name, qtys[0] || '', catName); return; }
+  $('sheetTitle').textContent = name + ' — выберите количество';
+  const grid = $('sheetGrid');
+  grid.textContent = '';
+  qtys.forEach(q => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sheet-opt';
+    b.textContent = q;
+    b.addEventListener('click', () => {
+      $('sheetBg').classList.remove('open');
+      addOrUpdateItem(name, q, catName);
+    });
+    grid.appendChild(b);
+  });
+  $('sheetBg').classList.add('open');
+}
+
+$('sheetCancel').addEventListener('click', () => $('sheetBg').classList.remove('open'));
+$('sheetBg').addEventListener('click', e => { if (e.target === $('sheetBg')) $('sheetBg').classList.remove('open'); });
+
 function renderQuickBar() {
-  quickBar.textContent = '';
-  const actions = [
-    { label: '⭐ Базовый набор', onClick: () => {
-      BOOT.basicPack.forEach(entry => {
-        const parts = entry.split(' — ');
-        addOrUpdateItem(parts[0], parts[1] || '');
-      });
-      showToast('Базовый набор добавлен', false);
-    }},
-    { label: '🔁 Прошлый список', onClick: async () => {
-      try {
-        const res = await apiPost({ action: 'repeat' });
-        serverVersion = res.version;
-        items = res.items;
-        renderCart(); renderCatalog();
-        showToast('Прошлый список восстановлен', false);
-      } catch (e) { showToast('Прошлого списка пока нет', false); }
-    }},
-    { label: '🗑 Очистить всё', onClick: async () => {
-      if (!items.length) return;
-      try {
-        const res = await apiPost({ action: 'clear' });
-        serverVersion = res.version;
-        items = res.items;
-        pendingDeletes.clear();
-        renderCart(); renderCatalog();
-        showToast('Список очищен', false);
-      } catch (e) { showToast('Ошибка очистки', false); }
-    }}
-  ];
-  actions.forEach(a => {
-    const b = document.createElement('button');
-    b.className = 'chip';
-    b.textContent = a.label;
-    b.addEventListener('click', a.onClick);
-    quickBar.appendChild(b);
-  });
-}
+  const bar = $('quickBar');
+  bar.textContent = '';
 
-function renderDeptBar() {
-  deptBar.textContent = '';
-  BOOT.catalog.forEach((dept, idx) => {
-    const b = document.createElement('button');
-    b.className = 'chip' + (idx === activeDept ? ' active' : '');
-    b.textContent = dept.icon + ' ' + dept.name.split(',')[0];
-    b.addEventListener('click', () => { activeDept = idx; renderDeptBar(); renderCatalog(); });
-    deptBar.appendChild(b);
-  });
-}
-
-function renderCart() {
-  cartList.textContent = '';
-  const pendingCount = items.filter(i => i.status !== 'bought').length;
-  cartTitle.textContent = 'Корзина (' + items.length + ', осталось: ' + pendingCount + ')';
-  sendBtn.textContent = '📨 Отправить (' + items.length + ')';
-  sendBtn.disabled = !items.length || isSending;
-
-  if (!items.length) {
-    const empty = document.createElement('div');
-    empty.style.color = 'var(--muted)';
-    empty.style.fontSize = '13px';
-    empty.textContent = 'Список пуст — выберите товары ниже или добавьте свой.';
-    cartList.appendChild(empty);
-    return;
-  }
-
-  items.forEach(it => {
-    const row = document.createElement('div');
-    row.className = 'item' + (it.status === 'bought' ? ' bought' : '');
-
-    const isShoppingMode = BOOT.status === 'sent' || BOOT.status === 'shopping' || BOOT.status === 'partial';
-    const main = document.createElement('div');
-    main.className = 'item-main';
-    main.style.cssText = 'display:flex;align-items:center;gap:12px;flex:1;min-height:44px' + (isShoppingMode ? ';cursor:pointer' : '');
-    if (isShoppingMode) {
-      main.addEventListener('click', () => {
+  const basic = document.createElement('button');
+  basic.type = 'button'; basic.className = 'chip-btn'; basic.textContent = '🧺 Базовый набор';
+  basic.addEventListener('click', () => {
+    (BOOT.basicPack || []).forEach(raw => {
+      const [n, q = ''] = String(raw).split('—').map(s => s.trim());
+      if (n && !findInCart(n)) {
         const now = Date.now();
-        it.status = it.status === 'bought' ? 'pending' : 'bought';
-        it.statusUpdatedAt = now;
-        it.updatedAt = now;
-        renderCart();
-        scheduleSave();
-      });
-      const chk = document.createElement('span');
-      chk.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid ' + (it.status === 'bought' ? '#16a34a' : '#94a3b8') + ';background:' + (it.status === 'bought' ? '#16a34a' : '#fff') + ';color:#fff;font-size:15px;font-weight:700;flex-shrink:0;transition:all .15s ease';
-      chk.textContent = it.status === 'bought' ? '✓' : '';
-      main.appendChild(chk);
-    }
+        items.push({ id: uid(), name: n, qty: q, category: 'basic', status: 'pending', createdAt: now, updatedAt: now, qtyUpdatedAt: now, statusUpdatedAt: now });
+      }
+    });
+    showToast('🧺 Базовый набор добавлен');
+    renderAll(); scheduleSave();
+  });
+  bar.appendChild(basic);
 
-    const textCol = document.createElement('div');
-    const nm = document.createElement('div');
-    nm.className = 'item-name';
-    nm.textContent = it.name;
-    textCol.appendChild(nm);
+  const rep = document.createElement('button');
+  rep.type = 'button'; rep.className = 'chip-btn'; rep.textContent = '🔁 Прошлый';
+  rep.addEventListener('click', async () => {
+    try {
+      const r = await fetch(API_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken }, body: JSON.stringify({ action: 'repeat' }) });
+      const j = await r.json();
+      if (j.ok) { version = j.version; items = j.items || []; renderAll(); showToast('🔁 Прошлый список загружен'); }
+      else showToast('История списков пока пуста');
+    } catch { showToast('Ошибка сети'); }
+  });
+  bar.appendChild(rep);
 
-    if (it.qty) {
-      const q = document.createElement('div');
-      q.className = 'item-qty';
-      q.textContent = it.qty;
-      textCol.appendChild(q);
-    }
-    main.appendChild(textCol);
+  const allBtn = document.createElement('button');
+  allBtn.type = 'button'; allBtn.className = 'chip-btn' + (selectedCat === 'all' ? ' active' : '');
+  allBtn.textContent = 'Все отделы';
+  allBtn.addEventListener('click', () => { selectedCat = 'all'; renderQuickBar(); renderCatalog(); });
+  bar.appendChild(allBtn);
 
-    const del = document.createElement('button');
-    del.className = 'btn danger';
-    del.style.padding = '6px 10px';
-    del.textContent = '✕';
-    del.addEventListener('click', () => removeItemById(it.id));
-
-    row.appendChild(main);
-    row.appendChild(del);
-    cartList.appendChild(row);
+  (BOOT.catalog || []).forEach((c, idx) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip-btn' + (selectedCat === String(idx) ? ' active' : '');
+    b.textContent = (c.icon ? c.icon + ' ' : '') + String(c.name || '').split(',')[0];
+    b.addEventListener('click', () => { selectedCat = String(idx); renderQuickBar(); renderCatalog(); });
+    bar.appendChild(b);
   });
 }
 
 function renderCatalog() {
-  catList.textContent = '';
+  const root = $('catalogRoot');
+  root.textContent = '';
   const q = searchQuery.trim().toLowerCase();
-  const sourceItems = q
-    ? BOOT.catalog.flatMap(d => d.items).filter(x => x.n.toLowerCase().includes(q))
-    : (BOOT.catalog[activeDept] ? BOOT.catalog[activeDept].items : []);
+  let shown = 0;
 
-  catTitle.textContent = q ? ('Поиск: «' + searchQuery.trim() + '»') : (BOOT.catalog[activeDept].icon + ' ' + BOOT.catalog[activeDept].name);
-
-  sourceItems.forEach(prod => {
-    const existing = items.find(i => i.name.toLowerCase() === prod.n.toLowerCase());
-    const card = document.createElement('div');
-    card.className = 'item';
-    card.style.flexDirection = 'column';
-    card.style.alignItems = 'stretch';
-
-    const top = document.createElement('div');
-    top.style.display = 'flex';
-    top.style.justifyContent = 'space-between';
-    top.style.alignItems = 'center';
-
-    const nm = document.createElement('div');
-    nm.className = 'item-name';
-    nm.textContent = prod.n;
-    top.appendChild(nm);
-
-    if (existing) {
-      const badge = document.createElement('span');
-      badge.className = 'item-qty';
-      badge.textContent = '✓ ' + (existing.qty || 'в списке');
-      top.appendChild(badge);
-    }
-    card.appendChild(top);
-
-    const qRow = document.createElement('div');
-    qRow.className = 'qty-row';
-    (prod.q || ['1 шт']).forEach(qv => {
-      const b = document.createElement('button');
-      b.className = 'qbtn' + (existing && existing.qty === qv ? ' on' : '');
-      b.textContent = qv;
-      b.addEventListener('click', () => addOrUpdateItem(prod.n, qv));
-      qRow.appendChild(b);
+  (BOOT.catalog || []).forEach((cat, idx) => {
+    if (!q && selectedCat !== 'all' && selectedCat !== String(idx)) return;
+    const filtered = (cat.items || []).filter(it => {
+      const n = String(it.n || it.name || '').toLowerCase();
+      return !q || n.includes(q);
     });
-    card.appendChild(qRow);
-    catList.appendChild(card);
+    if (!filtered.length) return;
+    shown += filtered.length;
+
+    const sec = document.createElement('div');
+    sec.className = 'cat-section';
+    const head = document.createElement('div');
+    head.className = 'cat-head';
+    head.textContent = (cat.icon ? cat.icon + ' ' : '') + cat.name;
+    sec.appendChild(head);
+
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    filtered.forEach(it => {
+      const name = it.n || it.name;
+      const inCart = findInCart(name);
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'prod' + (inCart ? ' in-cart' : '');
+      const nm = document.createElement('div');
+      nm.className = 'prod-name';
+      nm.textContent = name;
+      const sub = document.createElement('div');
+      sub.className = 'prod-sub';
+      sub.textContent = inCart ? ('✓ В корзине' + (inCart.qty ? ' • ' + inCart.qty : '')) : ((it.q && it.q[0]) || '1 шт');
+      card.appendChild(nm);
+      card.appendChild(sub);
+      card.addEventListener('click', () => openQtySheet(it, cat.name));
+      grid.appendChild(card);
+    });
+    sec.appendChild(grid);
+    root.appendChild(sec);
   });
+
+  if (!shown) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.textContent = 'Ничего не найдено — нажмите «+ Добавить» сверху, чтобы добавить свой товар.';
+    root.appendChild(emp);
+  }
 }
 
-searchInput.addEventListener('input', () => {
-  searchQuery = searchInput.value;
+function renderCart() {
+  $('cartBadge').textContent = String(items.length);
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
+  const pWrap = $('progressWrap');
+  pWrap.textContent = '';
+
+  if (isShopping && items.length > 0) {
+    const bought = items.filter(i => i.status === 'bought').length;
+    const pct = Math.round((bought / items.length) * 100);
+    const pc = document.createElement('div'); pc.className = 'progress-card';
+    const top = document.createElement('div'); top.className = 'progress-top';
+    const l = document.createElement('span'); l.textContent = 'Прогресс покупок';
+    const r = document.createElement('span'); r.textContent = bought + ' из ' + items.length;
+    top.appendChild(l); top.appendChild(r);
+    const bar = document.createElement('div'); bar.className = 'progress-bar';
+    const fill = document.createElement('div'); fill.className = 'progress-fill'; fill.style.width = pct + '%';
+    bar.appendChild(fill);
+    pc.appendChild(top); pc.appendChild(bar);
+    pWrap.appendChild(pc);
+  }
+
+  const root = $('cartRoot');
+  root.textContent = '';
+  if (!items.length) {
+    const emp = document.createElement('div');
+    emp.className = 'empty';
+    emp.textContent = 'Корзина пуста — выберите продукты во вкладке «Каталог».';
+    root.appendChild(emp);
+    return;
+  }
+
+  const card = document.createElement('div');
+  card.className = 'cart-card';
+  items.forEach(it => {
+    const row = document.createElement('div');
+    row.className = 'cart-row' + (isShopping && it.status === 'bought' ? ' bought' : '');
+
+    const main = document.createElement('div');
+    main.className = 'cart-main';
+    if (isShopping) {
+      main.style.cursor = 'pointer';
+      const chk = document.createElement('span');
+      chk.className = 'chk' + (it.status === 'bought' ? ' on' : '');
+      chk.textContent = it.status === 'bought' ? '✓' : '';
+      main.appendChild(chk);
+      main.addEventListener('click', () => {
+        const now = Date.now();
+        it.status = it.status === 'bought' ? 'pending' : 'bought';
+        it.statusUpdatedAt = now; it.updatedAt = now;
+        renderCart(); scheduleSave();
+      });
+    }
+
+    const col = document.createElement('div');
+    const nm = document.createElement('div'); nm.className = 'cart-name'; nm.textContent = it.name;
+    col.appendChild(nm);
+    if (it.qty) {
+      const q = document.createElement('div'); q.className = 'cart-qty'; q.textContent = it.qty;
+      col.appendChild(q);
+    }
+    main.appendChild(col);
+
+    const del = document.createElement('button');
+    del.type = 'button'; del.className = 'del-btn'; del.textContent = '✕';
+    del.addEventListener('click', () => removeItemById(it.id));
+
+    row.appendChild(main);
+    row.appendChild(del);
+    card.appendChild(row);
+  });
+  root.appendChild(card);
+}
+
+function renderAll() {
   renderCatalog();
-});
+  renderCart();
+  $('sendBtn').disabled = items.length === 0;
+  $('sendBtn').textContent = items.length > 0 ? ('📨 Отправить (' + items.length + ')') : '📨 Отправить';
+}
 
-quickAddBtn.addEventListener('click', () => {
-  const val = searchInput.value.trim();
-  if (!val) return;
-  val.split(/[,;\\n]+/).map(s => s.trim()).filter(Boolean).forEach(part => addOrUpdateItem(part, ''));
-  searchInput.value = '';
-  searchQuery = '';
-  renderCatalog();
-  showToast('Добавлено в список', false);
-});
+function scheduleSave() {
+  setSync('saving', 'Сохранение…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(flushSave, 350);
+}
 
-clearBoughtBtn.addEventListener('click', async () => {
+async function flushSave() {
+  if (saving) { pendingSave = true; return; }
+  saving = true; pendingSave = false;
+  const delCopy = deletedIds.slice();
   try {
-    const res = await apiPost({ action: 'clearBought' });
-    serverVersion = res.version;
-    items = res.items;
-    renderCart(); renderCatalog();
-    showToast('Купленные позиции убраны', false);
-  } catch (e) { showToast('Ошибка: ' + e.message, false); }
-});
-
-sendBtn.addEventListener('click', async () => {
-  if (isSending || !items.length) return;
-  isSending = true;
-  sendBtn.disabled = true;
-  try {
-    await flushSaveQueue();
-    const res = await apiPost({ action: 'send' });
-    serverVersion = res.version;
-    showToast('📨 Список доставлен в VK!', false);
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
+      body: JSON.stringify({ action: 'sync', baseVersion: version, items, deletedIds: delCopy })
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json();
+    if (j.ok) {
+      version = j.version;
+      items = j.items || items;
+      deletedIds = deletedIds.filter(id => !delCopy.includes(id));
+      setSync('ok', 'Сохранено');
+      renderAll();
+    } else {
+      throw new Error(j.error || 'sync_error');
+    }
   } catch (e) {
-    showToast('❌ Не удалось отправить: ' + e.message, false);
+    setSync('err', 'Офлайн');
   } finally {
-    isSending = false;
-    renderCart();
+    saving = false;
+    if (pendingSave) flushSave();
+  }
+}
+
+async function pollServer() {
+  if (saving || pendingSave) return;
+  try {
+    const r = await fetch(API_URL, { headers: { 'X-Shop-Token': BOOT.userToken } });
+    if (!r.ok) return;
+    const j = await r.json();
+    if (j.ok && (j.version !== version || j.status !== listStatus)) {
+      version = j.version;
+      listStatus = j.status || listStatus;
+      items = j.items || [];
+      renderAll();
+    }
+  } catch {}
+}
+
+$('tabCatalog').addEventListener('click', () => {
+  activeTab = 'catalog';
+  $('tabCatalog').classList.add('active'); $('tabCart').classList.remove('active');
+  $('viewCatalog').style.display = 'block'; $('viewCart').style.display = 'none';
+});
+$('tabCart').addEventListener('click', () => {
+  activeTab = 'cart';
+  $('tabCart').classList.add('active'); $('tabCatalog').classList.remove('active');
+  $('viewCart').style.display = 'block'; $('viewCatalog').style.display = 'none';
+});
+
+$('searchInput').addEventListener('input', e => {
+  searchQuery = e.target.value || '';
+  renderCatalog();
+});
+$('addCustomBtn').addEventListener('click', () => {
+  const val = ($('searchInput').value || '').trim();
+  if (!val) { $('searchInput').focus(); return; }
+  addOrUpdateItem(val, '', 'custom');
+  $('searchInput').value = ''; searchQuery = '';
+  renderCatalog();
+});
+
+$('sendBtn').addEventListener('click', async () => {
+  if (!items.length) return;
+  $('sendBtn').disabled = true;
+  setSync('saving', 'Отправка…');
+  try {
+    await flushSave();
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
+      body: JSON.stringify({ action: 'send' })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error('HTTP ' + r.status + (j.error ? ' ' + j.error : ''));
+    version = j.version || version;
+    listStatus = 'sent';
+    setSync('ok', 'Отправлено');
+    showToast('📨 Список отправлен в VK!');
+    renderAll();
+  } catch (e) {
+    setSync('err', 'Ошибка');
+    showToast('Не удалось отправить: ' + e.message);
+  } finally {
+    $('sendBtn').disabled = items.length === 0;
   }
 });
 
+$('clearBtn').addEventListener('click', async () => {
+  if (!items.length) return;
+  items = []; deletedIds = []; listStatus = 'created';
+  renderAll();
+  try {
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
+      body: JSON.stringify({ action: 'clear' })
+    });
+    const j = await r.json();
+    if (j.ok) { version = j.version; setSync('ok', 'Очищено'); showToast('🧹 Корзина очищена'); }
+  } catch { setSync('err', 'Офлайн'); }
+});
+
 renderQuickBar();
-renderDeptBar();
-renderCart();
-renderCatalog();
+renderAll();
+setInterval(pollServer, 5000);
+window.addEventListener('online', () => { setSync('saving', 'Синхронизация…'); flushSave(); });
 </script>
 </body>
 </html>`;
