@@ -4,6 +4,23 @@
 
 let modulesPromise = null;
 const _seenEvents = new Set();
+const _lastMenuCmid = new Map();
+
+async function sendSingleMenu(vk, token, peerId, payload, vkOpts) {
+  const prevCmid = _lastMenuCmid.get(peerId);
+  if (prevCmid) {
+    await vk.vkCall(token, 'messages.delete', {
+      peer_id: String(peerId),
+      cmids: String(prevCmid),
+      delete_for_all: '1'
+    }, vkOpts).catch(() => {});
+  }
+  const res = await vk.sendOrEditMessage(token, peerId, payload, vkOpts);
+  if (res && res.ok && res.cmid) {
+    _lastMenuCmid.set(peerId, res.cmid);
+  }
+  return res;
+}
 async function getModules() {
   if (!modulesPromise) {
     modulesPromise = Promise.all([
@@ -55,21 +72,22 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
     ? [`🛒 Список покупок (${bought.length}/${list.items.length}):`]
     : ['🛒 Список покупок пуст.\nВыберите продукты по отделам или откройте полную версию:'];
   list.items.forEach(i => {
-    const mark = i.status === 'bought' ? '✅' : '⬜';
+    const mark = i.status === 'bought' ? '☑' : '☐';
     lines.push(`${mark} ${i.name}${i.qty ? ' — ' + i.qty : ''}`);
   });
 
   const buttons = [];
   if (list.items.length > 0) {
-    // Кнопки отметки отдельных позиций (куплено / не куплено) — до 6 позиций
-    const slice = (pending.length ? pending : list.items).slice(0, 6);
+    // Кнопки отметки отдельных позиций: пустой квадрат ☐ → по клику галочка ☑ (до 6 позиций)
+    const slice = list.items.slice(0, 6);
     for (let i = 0; i < slice.length; i += 2) {
       const row = [];
       for (let j = i; j < Math.min(i + 2, slice.length); j++) {
-        const mark = slice[j].status === 'bought' ? '✅' : '⬜';
+        const isBought = slice[j].status === 'bought';
+        const mark = isBought ? '☑' : '☐';
         row.push({
           action: { type: 'callback', label: `${mark} ${slice[j].name}`.slice(0, 40), payload: JSON.stringify({ shop: `buy:${slice[j].id}` }) },
-          color: slice[j].status === 'bought' ? 'positive' : 'primary'
+          color: isBought ? 'positive' : 'secondary'
         });
       }
       buttons.push(row);
@@ -587,7 +605,7 @@ async function createApp(env = process.env, deps = {}) {
           const payload = isShopping
             ? buildChecklistPayload(activeList, cfg, m.auth, fromId)
             : buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, 0, activeList, cfg, m.auth, fromId);
-          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...payload, idempotencyKey: `open:${data.event_id}` }, vkOpts);
+          await sendSingleMenu(m.vk, cfg.vkToken, peerId, { ...payload, idempotencyKey: `open:${data.event_id}` }, vkOpts);
           return textResp(200, 'ok');
         }
 
