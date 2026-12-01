@@ -488,7 +488,7 @@ async function createApp(env = process.env, deps = {}) {
             event_data: JSON.stringify({ type: 'show_snackbar', text: '🧹 Список очищен' })
           }, vkOpts);
           if (res.ok && res.state) {
-            const msg = buildChecklistPayload(res.state.activeList, cfg, m.auth, userId);
+            const msg = buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, 0, res.state.activeList, cfg, m.auth, userId);
             await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
           }
           return textResp(200, 'ok');
@@ -548,7 +548,8 @@ async function createApp(env = process.env, deps = {}) {
           if (res.ok) {
             await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
               text: `✅ Список закрыт (${res.boughtEffective}/${res.total})! Напишите сумму чека, чтобы записать в бюджет (или «отмена»).`,
-              idempotencyKey: `done:${data.event_id}`
+              cmid: ev.conversation_message_id,
+              keyboard: { inline: true, buttons: [[{ action: { type: 'callback', label: '📋 Новый список', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' }]] }
             }, vkOpts);
             if (res.partnerId) {
               const note = res.missing.length
