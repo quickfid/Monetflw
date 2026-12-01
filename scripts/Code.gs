@@ -331,11 +331,12 @@ function deleteByRequestId_(ss, requestId, fallback) {
     }
     return { deleted: false, notFound: true, updatedAt: nowMs };
   }
-  if (entry.deleted) return { deleted: false, already: true, updatedAt: nowMs };
   if (sheet && entry.sheetRow > 1 && entry.sheetRow <= sheet.getLastRow()) {
     sheet.getRange(entry.sheetRow, 1, 1, 9).clearContent();
   }
-  reqs.getRange(entry.reqRow, 3, 1, 3).setValues([[new Date(nowMs), true, nowMs]]);
+  if (!entry.deleted) {
+    reqs.getRange(entry.reqRow, 3, 1, 3).setValues([[new Date(nowMs), true, nowMs]]);
+  }
   return { deleted: true, updatedAt: nowMs };
 }
 
