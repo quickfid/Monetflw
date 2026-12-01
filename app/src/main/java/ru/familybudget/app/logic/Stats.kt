@@ -113,9 +113,18 @@ object Stats {
             .sumOf { it.amountCents }
         billsRemaining += otherUnpaid
 
-        val projected = projectedVariable + billsExpected + otherPaid + otherUnpaid
+        val rawProjected = projectedVariable + billsExpected + otherPaid + otherUnpaid
+        // Плавный переход от Плана к реальному темпу в первые 15 дней месяца (без резких скачков).
+        val projected = if (isCurrent && budget > 0) {
+            val w = (elapsed.toFloat() / 15f).coerceIn(0f, 1f)
+            val blended = (budget * (1f - w) + rawProjected * w).toLong()
+            maxOf(blended, summary.expense + billsRemaining)
+        } else {
+            rawProjected
+        }
         val incomeTotal = if (isPast) summary.income else maxOf(summary.income, expectedIncome)
-        val projectedBalance = summary.opening + incomeTotal - projected
+        // Чистый итог именно за этот месяц (без старого остатка на картах на 1-е число).
+        val projectedBalance = incomeTotal - projected
         val isNextMonthFromEnd = ym == current.plusMonths(1) && today.dayOfMonth >= 28
         val remainingCurrentDays = (current.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
         val daysLeft = when {
