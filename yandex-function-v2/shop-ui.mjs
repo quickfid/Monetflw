@@ -299,6 +299,8 @@ body {
       <button id="addCustomBtn" class="add-quick-btn" type="button">+ Добавить</button>
     </div>
     <div id="quickBar" class="quick-actions"></div>
+    <div id="freqWrap" class="freq-wrap"></div>
+    <div id="catGrid" class="cat-grid"></div>
     <div id="catalogRoot"></div>
   </div>
 
