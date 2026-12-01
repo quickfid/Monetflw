@@ -140,8 +140,8 @@ object Stats {
         val verdict = when {
             !isCurrent && !isPast -> Verdict.NONE
             budget > 0 -> {
-                if (projected * 100 <= budget * 95) Verdict.GOOD
-                else if (projected * 100 <= budget * 105) Verdict.WARN
+                if (projected <= budget) Verdict.GOOD
+                else if (projected * 100 <= budget * 108) Verdict.WARN
                 else Verdict.BAD
             }
             else -> if (projectedBalance >= 0) Verdict.GOOD else Verdict.BAD
