@@ -159,7 +159,8 @@ export class YdbStorage {
     const payload = JSON.stringify(saved);
 
     return driver.tableClient.withSession(async (session) => {
-      const { TypedValues } = await import('ydb-sdk');
+      const ydbMod = await import('ydb-sdk');
+      const { TypedValues } = ydbMod.TypedValues ? ydbMod : (ydbMod.default || ydbMod);
       const txControl = { beginTx: { serializableReadWrite: {} }, commitTx: true };
       const { resultSets } = await session.executeQuery(
         `DECLARE $key AS Utf8;

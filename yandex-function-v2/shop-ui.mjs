@@ -161,7 +161,7 @@ async function apiPost(body) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + BOOT.userToken
+      'X-Shop-Token': BOOT.userToken
     },
     body: JSON.stringify(body)
   });
@@ -211,7 +211,7 @@ async function pollServer() {
   if (saveInFlight || isSending || document.hidden) return;
   try {
     const r = await fetch(API_URL + '&since=' + serverVersion, {
-      headers: { 'Authorization': 'Bearer ' + BOOT.userToken }
+      headers: { 'X-Shop-Token': BOOT.userToken }
     });
     if (!r.ok) return;
     const data = await r.json();
