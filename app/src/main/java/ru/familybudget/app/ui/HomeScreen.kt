@@ -657,8 +657,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    if (mandatory.isNotEmpty()) "Таймлайн и платежи ($paidBillsCount/${mandatory.size})"
-                                    else "Таймлайн месяца",
+                                    if (mandatory.isNotEmpty()) "Платежи в этом месяце ($paidBillsCount/${mandatory.size})"
+                                    else "Календарь платежей",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
@@ -763,9 +763,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val title = when {
                 f.isPast -> "Итоги месяца"
                 !f.isCurrent -> "План по тратам"
-                f.verdict == Verdict.GOOD -> "Бюджет в порядке"
+                f.verdict == Verdict.GOOD -> "Всё по плану"
                 f.verdict == Verdict.WARN -> "Близко к лимиту"
-                f.verdict == Verdict.BAD -> "Риск перерасхода"
+                f.verdict == Verdict.BAD -> "Тратим быстрее плана"
                 else -> "Прогноз месяца"
             }
             val mandatoryPaid = (md.summary.mandatoryTotal - md.summary.mandatoryUnpaid).coerceAtLeast(0L)
@@ -880,12 +880,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             KeyValueRow("Свободные траты", Fmt.money(freeSpent, cur, false))
                             if (!f.isPast) {
                                 KeyValueRow(
-                                    "Прогноз расходов",
+                                    "Потратим к концу месяца",
                                     Fmt.money(f.projectedExpense, cur, false) + if (md.budget > 0) " из ${Fmt.money(md.budget, cur, false)}" else ""
                                 )
                                 if (f.isCurrent) {
                                     KeyValueRow(
-                                        "Ожидаемый остаток",
+                                        "Останется к концу месяца",
                                         Fmt.money(f.projectedBalance, cur, false),
                                         if (f.projectedBalance >= 0) incomeColor else expenseColor
                                     )
@@ -1000,7 +1000,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     ) {
                         Column {
                             Text(
-                                "Счета и накопления",
+                                "Мои деньги",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
@@ -1386,7 +1386,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         // 8. График трат по дням (в стиле «Матовое стекло» встроен фоном в карточку баланса)
         if (!isModernStyle && (f.isCurrent || f.isPast) && f.spent > 0) {
             item {
-                Section("Динамика расходов по дням") {
+                Section("Как тратим по дням") {
                     BurnChart(
                         actual = f.cumulative,
                         daysInMonth = f.daysInMonth,
