@@ -25,7 +25,10 @@ data class InstallmentItem(
     val paidCents: Long = 0L,
     val monthlyPaymentCents: Long = 0L,
     val paymentDay: Int = 10,
-    val comment: String = ""
+    val comment: String = "",
+    val paymentsCount: Int = 0,
+    val endMonth: String = "",
+    val linkToMandatory: Boolean = false
 )
 
 data class AppSettings(
@@ -212,7 +215,10 @@ class SettingsStore(context: Context) {
                     paidCents = o.optLong("paidCents", 0L).coerceAtLeast(0L),
                     monthlyPaymentCents = o.optLong("monthlyPaymentCents", 0L).coerceAtLeast(0L),
                     paymentDay = o.optInt("paymentDay", 10).coerceIn(1, 31),
-                    comment = o.optString("comment", "")
+                    comment = o.optString("comment", ""),
+                    paymentsCount = o.optInt("paymentsCount", 0).coerceAtLeast(0),
+                    endMonth = o.optString("endMonth", ""),
+                    linkToMandatory = o.optBoolean("linkToMandatory", false)
                 )
             }
         } catch (_: Exception) {
@@ -232,6 +238,9 @@ class SettingsStore(context: Context) {
                     .put("monthlyPaymentCents", item.monthlyPaymentCents)
                     .put("paymentDay", item.paymentDay)
                     .put("comment", item.comment)
+                    .put("paymentsCount", item.paymentsCount)
+                    .put("endMonth", item.endMonth)
+                    .put("linkToMandatory", item.linkToMandatory)
             )
         }
         return arr.toString()

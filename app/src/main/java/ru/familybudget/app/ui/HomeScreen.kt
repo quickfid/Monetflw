@@ -1204,15 +1204,23 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
                 }
                 var payDay by remember(curItem) { mutableStateOf((curItem?.paymentDay ?: 10).toString()) }
+                var paymentsCountText by remember(curItem) {
+                    val c = curItem?.paymentsCount ?: 0
+                    mutableStateOf(if (c > 0) c.toString() else "")
+                }
+                var endMonth by remember(curItem) { mutableStateOf(curItem?.endMonth.orEmpty()) }
+                var linkToMandatory by remember(curItem) { mutableStateOf(curItem?.linkToMandatory ?: false) }
                 var comment by remember(curItem) { mutableStateOf(curItem?.comment.orEmpty()) }
                 val debtCents = Fmt.parseCents(debt) ?: 0L
                 val monthlyCents = Fmt.parseCents(monthly) ?: 0L
                 val dayNum = payDay.toIntOrNull()?.coerceIn(1, 31) ?: 10
+                val pCount = paymentsCountText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                val validEndMonth = endMonth.isBlank() || endMonth.trim().matches(Regex("^\\d{4}-\\d{2}$"))
 
                 FormDialog(
                     title = if (curItem == null) "Новая рассрочка / сплит" else "Рассрочка / сплит",
                     onDismiss = { showInstallmentDialog = false; editInstallment = null },
-                    confirmEnabled = title.isNotBlank() && debtCents > 0L,
+                    confirmEnabled = title.isNotBlank() && debtCents > 0L && validEndMonth,
                     onConfirm = {
                         vm.saveInstallment(
                             ru.familybudget.app.data.InstallmentItem(
@@ -1222,7 +1230,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 paidCents = curItem?.paidCents ?: 0L,
                                 monthlyPaymentCents = monthlyCents,
                                 paymentDay = dayNum,
-                                comment = comment.trim()
+                                comment = comment.trim(),
+                                paymentsCount = pCount,
+                                endMonth = endMonth.trim(),
+                                linkToMandatory = linkToMandatory
                             )
                         )
                         showInstallmentDialog = false
@@ -1237,13 +1248,46 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     TextField2(title, { title = it }, "Название (напр. Яндекс Сплит, iPhone)")
                     MoneyField(debt, { debt = it }, "Общая сумма долга, $cur")
                     MoneyField(monthly, { monthly = it }, "Платёж в месяц, $cur")
-                    androidx.compose.material3.OutlinedTextField(
-                        value = payDay,
-                        onValueChange = { if (it.length <= 2 && it.all { ch -> ch.isDigit() }) payDay = it },
-                        label = { Text("Дата платежа (число 1–31)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = payDay,
+                            onValueChange = { if (it.length <= 2 && it.all { ch -> ch.isDigit() }) payDay = it },
+                            label = { Text("Число (1–31)") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = paymentsCountText,
+                            onValueChange = { v ->
+                                if (v.length <= 3 && v.all { ch -> ch.isDigit() }) {
+                                    paymentsCountText = v
+                                    val n = v.toIntOrNull()
+                                    if (n != null && n > 0) {
+                                        endMonth = java.time.YearMonth.now().plusMonths((n - 1).toLong()).toString()
+                                    }
+                                }
+                            },
+                            label = { Text("Кол-во платежей") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    TextField2(endMonth, { endMonth = it }, "Дата окончания (ГГГГ-ММ)")
+                    Row(
+                        Modifier.fillMaxWidth().clickable { linkToMandatory = !linkToMandatory }.padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Checkbox(checked = linkToMandatory, onCheckedChange = { linkToMandatory = it })
+                        Column(Modifier.weight(1f)) {
+                            Text("Добавить в обязательные платежи", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                            Text(
+                                "Появится в «Платежах в этом месяце» с галочкой и в «Всё по плану»",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                     TextField2(comment, { comment = it }, "Комментарий (опционально)", singleLine = false)
                 }
             }
