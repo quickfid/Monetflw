@@ -550,6 +550,22 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.updateInterest(e.copy(amountCents = amountCents, manual = true)) }
     }
 
+    /** Записать доход по процентам на вклад за месяц (не учитывается в месячном общем доходе). */
+    fun recordDepositInterest(depositId: Long, ym: YearMonth, amountCents: Long) {
+        viewModelScope.launch {
+            val ymStr = ym.toString()
+            val existing = interest.value.firstOrNull { it.depositId == depositId && it.ym == ymStr }
+            if (existing != null) {
+                dao.updateInterest(existing.copy(amountCents = amountCents, manual = true))
+            } else {
+                dao.insertInterest(
+                    listOf(InterestEntry(depositId = depositId, ym = ymStr, amountCents = amountCents, manual = true))
+                )
+            }
+            message = "Проценты записаны во вклад (без учёта в доходе месяца) ✅"
+        }
+    }
+
     /** Пересчитать проценты заново, кроме тех, что вы исправили вручную. */
     fun recalcInterest(d: Deposit) {
         viewModelScope.launch {
