@@ -88,12 +88,17 @@ function buildChecklistPayload(list, cfg, auth, vkId) {
     buttons.push(row1);
 
     const row2 = [
-      { action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' }
+      { action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' },
+      { action: { type: 'callback', label: '🔁 Прошлый', payload: JSON.stringify({ shop: 'repeat' }) }, color: 'secondary' }
     ];
-    if (list.items.length > 0) {
-      row2.push({ action: { type: 'callback', label: '📨 Отправить', payload: JSON.stringify({ shop: 'send' }) }, color: 'positive' });
-    }
     buttons.push(row2);
+
+    if (list.items.length > 0) {
+      buttons.push([
+        { action: { type: 'callback', label: '📨 Отправить', payload: JSON.stringify({ shop: 'send' }) }, color: 'positive' },
+        { action: { type: 'callback', label: '🧹 Очистить', payload: JSON.stringify({ shop: 'clear' }) }, color: 'negative' }
+      ]);
+    }
   }
   return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
@@ -205,8 +210,8 @@ async function createApp(env = process.env, deps = {}) {
 
     // 2. GET/POST ?api=shop — защищённый API списка покупок
     if (q.api === 'shop') {
-      const authHeader = String(headers['authorization'] || '');
-      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : String(q.t || '');
+      const authHeader = String(headers['x-shop-token'] || headers['authorization'] || '');
+      const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : (authHeader.trim() || String(q.t || ''));
       const authUser = m.auth.verifyUserToken(cfg, bearer);
       if (!authUser) return jsonResp(401, { ok: false, error: 'unauthorized', requestId: reqId });
 
@@ -376,6 +381,32 @@ async function createApp(env = process.env, deps = {}) {
           }, vkOpts);
           const msg = buildChecklistPayload((res.state || cur).activeList, cfg, m.auth, userId);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          return textResp(200, 'ok');
+        }
+
+        if (act === 'clear') {
+          const res = await service.clearList(userId);
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+            event_data: JSON.stringify({ type: 'show_snackbar', text: '🧹 Список очищен' })
+          }, vkOpts);
+          if (res.ok && res.state) {
+            const msg = buildChecklistPayload(res.state.activeList, cfg, m.auth, userId);
+            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          }
+          return textResp(200, 'ok');
+        }
+
+        if (act === 'repeat') {
+          const res = await service.repeatLastList(userId);
+          await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+            event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
+            event_data: JSON.stringify({ type: 'show_snackbar', text: res.ok ? '🔁 Прошлый список загружен' : 'История пуста' })
+          }, vkOpts);
+          if (res.ok && res.state) {
+            const msg = buildChecklistPayload(res.state.activeList, cfg, m.auth, userId);
+            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
+          }
           return textResp(200, 'ok');
         }
 
