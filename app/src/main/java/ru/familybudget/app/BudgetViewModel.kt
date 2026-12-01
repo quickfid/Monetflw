@@ -575,6 +575,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun setExcludeInterestFromIncome(exclude: Boolean) {
+        settingsRepo.update { it.copy(excludeInterestFromIncome = exclude) }
+    }
+
     // ---------- справочники
     fun saveCategory(c: Category, oldName: String?) {
         viewModelScope.launch {
