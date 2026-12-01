@@ -107,8 +107,9 @@ function buildCategoriesPayload(catalog, page = 0) {
     const row = [];
     for (let j = i; j < Math.min(i + 2, slice.length); j++) {
       const idx = start + j;
+      const catTitle = slice[j].name || slice[j].title || `Отдел ${idx + 1}`;
       row.push({
-        action: { type: 'callback', label: `${slice[j].icon || ''} ${slice[j].title}`.trim().slice(0, 40), payload: JSON.stringify({ shop: `cat:${idx}:0` }) },
+        action: { type: 'callback', label: `${slice[j].icon || ''} ${catTitle}`.trim().slice(0, 40), payload: JSON.stringify({ shop: `cat:${idx}:0` }) },
         color: 'primary'
       });
     }
@@ -117,13 +118,14 @@ function buildCategoriesPayload(catalog, page = 0) {
   const nav = [];
   if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️ Назад', payload: JSON.stringify({ shop: `cats:${page - 1}` }) }, color: 'secondary' });
   if (start + perPage < catalog.length) nav.push({ action: { type: 'callback', label: 'Ещё отделы ➡️', payload: JSON.stringify({ shop: `cats:${page + 1}` }) }, color: 'secondary' });
-  nav.push({ action: { type: 'callback', label: '🛒 К списку', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
+  nav.push({ action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
   buttons.push(nav);
   return { text: '📋 Выберите отдел:', keyboard: { inline: true, buttons } };
 }
 
 function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
   const cat = catalog[catIdx] || catalog[0];
+  const catTitle = cat.name || cat.title || 'Отдел';
   const perPage = 6;
   const start = page * perPage;
   const slice = cat.items.slice(start, start + perPage);
@@ -133,7 +135,7 @@ function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
     for (let j = i; j < Math.min(i + 2, slice.length); j++) {
       const itemIdx = start + j;
       const it = slice[j];
-      const name = typeof it === 'string' ? it : it.name;
+      const name = typeof it === 'string' ? it : (it.n || it.name || 'Товар');
       row.push({
         action: { type: 'callback', label: `+ ${name}`.slice(0, 40), payload: JSON.stringify({ shop: `add:${catIdx}:${itemIdx}` }) },
         color: 'secondary'
@@ -145,9 +147,9 @@ function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
   if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️', payload: JSON.stringify({ shop: `cat:${catIdx}:${page - 1}` }) }, color: 'secondary' });
   if (start + perPage < cat.items.length) nav.push({ action: { type: 'callback', label: '➡️', payload: JSON.stringify({ shop: `cat:${catIdx}:${page + 1}` }) }, color: 'secondary' });
   nav.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
-  nav.push({ action: { type: 'callback', label: '🛒 Список', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
+  nav.push({ action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
   buttons.push(nav);
-  return { text: `${cat.icon || ''} ${cat.title} — нажмите, чтобы добавить:`.trim(), keyboard: { inline: true, buttons } };
+  return { text: `${cat.icon || ''} ${catTitle} — нажмите, чтобы добавить:`.trim(), keyboard: { inline: true, buttons } };
 }
 
 async function createApp(env = process.env, deps = {}) {
@@ -333,26 +335,46 @@ async function createApp(env = process.env, deps = {}) {
           const [, ci, ii] = act.split(':');
           const cat = m.catalog.PRODUCT_CATALOG[Number(ci || 0)];
           const raw = cat && cat.items[Number(ii || 0)];
-          const name = typeof raw === 'string' ? raw : (raw && raw.name);
-          const qty = typeof raw === 'object' && raw ? (raw.qty || raw.defQty || '') : '';
-          if (name) await service.addItem(userId, { name, qty, category: cat.id || 'other' });
+          const name = typeof raw === 'string' ? raw : (raw && (raw.n || raw.name));
+          const qty = typeof raw === 'object' && raw ? ((Array.isArray(raw.q) && raw.q[0]) || raw.qty || '') : '';
+          if (name) await service.addItem(userId, { name, qty, category: cat.name || 'other' });
           await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
             event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
-            event_data: JSON.stringify({ type: 'show_snackbar', text: name ? `✅ Добавлено: ${name}` : 'Ошибка' })
+            event_data: JSON.stringify({ type: 'show_snackbar', text: name ? `✅ В корзине: ${name}${qty ? ' (' + qty + ')' : ''}` : 'Ошибка' })
           }, vkOpts);
           return textResp(200, 'ok');
         }
 
         if (act === 'basic') {
-          for (const it of m.catalog.BASIC_WEEKLY_PACK) {
-            await service.addItem(userId, { name: it.name, qty: it.qty || '', category: it.category || 'other' });
+          const cur = await service.getState();
+          const now = Date.now();
+          const existing = new Set(cur.activeList.items.map(i => i.name.toLowerCase()));
+          const mergedItems = [...cur.activeList.items];
+          for (const raw of m.catalog.BASIC_WEEKLY_PACK) {
+            const str = typeof raw === 'string' ? raw : `${raw.name}${raw.qty ? ' — ' + raw.qty : ''}`;
+            const [pName, pQty = ''] = str.split('—').map(s => s.trim());
+            if (pName && !existing.has(pName.toLowerCase())) {
+              existing.add(pName.toLowerCase());
+              mergedItems.push({
+                id: require('node:crypto').randomUUID(),
+                name: pName,
+                qty: pQty,
+                category: 'basic',
+                status: 'pending',
+                addedBy: userId,
+                createdAt: now,
+                updatedAt: now,
+                qtyUpdatedAt: now,
+                statusUpdatedAt: now
+              });
+            }
           }
-          const st = await service.getState();
+          const res = await service.syncFromClient(userId, { baseVersion: cur.version, items: mergedItems });
           await m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
             event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId),
             event_data: JSON.stringify({ type: 'show_snackbar', text: '🧺 Базовый набор добавлен!' })
           }, vkOpts);
-          const msg = buildChecklistPayload(st.activeList, cfg, m.auth, userId);
+          const msg = buildChecklistPayload((res.state || cur).activeList, cfg, m.auth, userId);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...msg, cmid: ev.conversation_message_id }, vkOpts);
           return textResp(200, 'ok');
         }
