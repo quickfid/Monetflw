@@ -327,13 +327,22 @@ body {
 
 <div id="sendBg" class="sheet-bg">
   <div class="sheet">
-    <div class="sheet-title">📨 Кому отправить список?</div>
-    <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">
-      <button id="sendPartner" class="btn-primary" type="button">👤 Партнёру</button>
-      <button id="sendSelf" class="sheet-opt" type="button">🙋 Для себя (в магазин)</button>
-      <button id="sendBoth" class="sheet-opt" type="button">👥 Обоим (идём вместе)</button>
+    <div id="sendStep1">
+      <div class="sheet-title">📨 Кому отправить список?</div>
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px">
+        <button id="sendPartner" class="btn-primary" type="button">👤 Партнёру</button>
+        <button id="sendSelf" class="sheet-opt" type="button">🙋 Для себя (в магазин)</button>
+        <button id="sendBoth" class="sheet-opt" type="button">👥 Обоим (идём вместе)</button>
+      </div>
+      <button id="sendCancel" class="sheet-cancel" type="button">Отмена</button>
     </div>
-    <button id="sendCancel" class="sheet-cancel" type="button">Отмена</button>
+    <div id="sendStep2" style="display:none">
+      <div id="sendConfirmTitle" class="sheet-title"></div>
+      <div style="display:flex;gap:8px;margin-bottom:10px">
+        <button id="sendConfirmOk" class="btn-primary" type="button">✅ Да, отправить</button>
+        <button id="sendConfirmBack" class="sheet-cancel" style="width:auto;padding:0 16px" type="button">✏️ Изменить</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -861,10 +870,25 @@ async function doSendWithTarget(target) {
   }
 }
 
+let pendingSendTarget = 'partner';
+
+function openSendConfirm(target) {
+  pendingSendTarget = target;
+  const label = target === 'self' ? '🙋 Для себя (в магазин)' : target === 'both' ? '👥 Обоим' : ('👤 ' + (BOOT.partnerName || 'Партнёру'));
+  $('sendConfirmTitle').textContent = 'Отправить список (' + items.length + ' поз.) → ' + label + '?';
+  $('sendStep1').style.display = 'none';
+  $('sendStep2').style.display = 'block';
+}
+
 $('sendPartner').textContent = '👤 ' + (BOOT.partnerName || 'Партнёру');
-$('sendPartner').addEventListener('click', () => doSendWithTarget('partner'));
-$('sendSelf').addEventListener('click', () => doSendWithTarget('self'));
-$('sendBoth').addEventListener('click', () => doSendWithTarget('both'));
+$('sendPartner').addEventListener('click', () => openSendConfirm('partner'));
+$('sendSelf').addEventListener('click', () => openSendConfirm('self'));
+$('sendBoth').addEventListener('click', () => openSendConfirm('both'));
+$('sendConfirmOk').addEventListener('click', () => doSendWithTarget(pendingSendTarget));
+$('sendConfirmBack').addEventListener('click', () => {
+  $('sendStep2').style.display = 'none';
+  $('sendStep1').style.display = 'block';
+});
 $('sendCancel').addEventListener('click', () => $('sendBg').classList.remove('open'));
 $('sendBg').addEventListener('click', e => { if (e.target === $('sendBg')) $('sendBg').classList.remove('open'); });
 
@@ -872,6 +896,8 @@ $('sendBtn').addEventListener('click', async () => {
   if (!items.length) return;
   const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
   if (!isShopping) {
+    $('sendStep2').style.display = 'none';
+    $('sendStep1').style.display = 'block';
     $('sendBg').classList.add('open');
     return;
   }

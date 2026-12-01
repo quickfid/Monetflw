@@ -652,6 +652,37 @@ async function createApp(env = process.env, deps = {}) {
 
         if (act.startsWith('send_to:')) {
           const target = act.split(':')[1] || 'partner';
+          const st = await service.getState();
+          const cnt = (st.activeList && st.activeList.items) ? st.activeList.items.length : 0;
+          const pId = m.config.getPartnerId(cfg, userId);
+          const pName = pId ? userNameById(cfg, pId) : 'Партнёру';
+          const targetLabel = target === 'self' ? '🙋 Для себя' : target === 'both' ? '👥 Обоим' : `👤 ${pName}`;
+          const confMsg = {
+            text: `📨 Подтвердите отправку (${cnt} поз.):\nПолучатель: ${targetLabel}`,
+            keyboard: {
+              inline: true,
+              buttons: [
+                [
+                  { action: { type: 'callback', label: '✅ Отправить', payload: JSON.stringify({ shop: `confirm_send:${target}` }) }, color: 'positive' },
+                  { action: { type: 'callback', label: '✏️ Изменить', payload: JSON.stringify({ shop: 'send' }) }, color: 'secondary' }
+                ],
+                [
+                  { action: { type: 'callback', label: '🛒 К корзине', payload: JSON.stringify({ shop: 'home' }) }, color: 'secondary' }
+                ]
+              ]
+            }
+          };
+          await Promise.all([
+            m.vk.vkCall(cfg.vkToken, 'messages.sendMessageEventAnswer', {
+              event_id: String(ev.event_id || ''), user_id: String(userId), peer_id: String(peerId)
+            }, vkOpts),
+            m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...confMsg, cmid: ev.conversation_message_id }, vkOpts)
+          ]);
+          return textResp(200, 'ok');
+        }
+
+        if (act.startsWith('confirm_send:')) {
+          const target = act.split(':')[1] || 'partner';
           const prep = await service.prepareSend(userId, target);
           if (prep.ok && Array.isArray(prep.recipientIds)) {
             for (const rId of prep.recipientIds) {
