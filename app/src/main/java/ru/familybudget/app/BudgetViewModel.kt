@@ -103,7 +103,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val existing = dao.categoriesOnce().map { it.name.lowercase() }.toSet()
-            listOf("Маркетплейсы", "Сплит и рассрочки").forEach { name ->
+            listOf("Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки").forEach { name ->
                 if (name.lowercase() !in existing) {
                     dao.insertCategory(Category(name = name, isIncome = false))
                 }
@@ -787,17 +787,58 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun saveInstallment(item: ru.familybudget.app.data.InstallmentItem) {
+        val oldItem = settings.value.installments.firstOrNull { it.id == item.id }
         store.update { s ->
             val list = s.installments.toMutableList()
             val idx = list.indexOfFirst { it.id == item.id }
             if (idx >= 0) list[idx] = item else list.add(item.copy(id = System.currentTimeMillis()))
             s.copy(installments = list)
         }
-        message = "Рассрочка сохранена 💳"
+        // Автоматическая привязка / отвязка от «Обязательных платежей»
+        viewModelScope.launch {
+            val allMand = dao.mandatoryOnce()
+            val matchName = (oldItem?.title ?: item.title).trim()
+            val existing = allMand.firstOrNull { it.name.equals(matchName, ignoreCase = true) }
+            if (item.linkToMandatory && item.monthlyPaymentCents > 0L) {
+                if (existing != null) {
+                    dao.updateMandatory(
+                        existing.copy(
+                            name = item.title.trim(),
+                            day = item.paymentDay,
+                            amountCents = item.monthlyPaymentCents,
+                            category = "Сплит и рассрочки"
+                        )
+                    )
+                } else {
+                    dao.insertMandatory(
+                        Mandatory(
+                            name = item.title.trim(),
+                            day = item.paymentDay,
+                            amountCents = item.monthlyPaymentCents,
+                            category = "Сплит и рассрочки"
+                        )
+                    )
+                }
+                setMandatoryEndMonth(item.title, item.endMonth)
+            } else if (existing != null && oldItem?.linkToMandatory == true) {
+                dao.deleteMandatory(existing)
+                setMandatoryEndMonth(existing.name, "")
+            }
+        }
+        message = if (item.linkToMandatory) "Рассрочка сохранена и добавлена в обязательные 💳" else "Рассрочка сохранена 💳"
     }
 
     fun deleteInstallment(id: Long) {
+        val target = settings.value.installments.firstOrNull { it.id == id }
         store.update { s -> s.copy(installments = s.installments.filterNot { it.id == id }) }
+        if (target != null && target.linkToMandatory) {
+            viewModelScope.launch {
+                dao.mandatoryOnce()
+                    .firstOrNull { it.name.equals(target.title.trim(), ignoreCase = true) }
+                    ?.let { dao.deleteMandatory(it) }
+                setMandatoryEndMonth(target.title, "")
+            }
+        }
         message = "Рассрочка удалена"
     }
 
