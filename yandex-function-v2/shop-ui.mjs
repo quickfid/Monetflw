@@ -355,7 +355,7 @@ function renderCart() {
 
     const nm = document.createElement('div');
     nm.className = 'item-name';
-    nm.textContent = (it.status === 'bought' ? '✅ ' : '⬜ ') + it.name;
+    nm.textContent = (it.status === 'bought' ? '☑ ' : '☐ ') + it.name;
     main.appendChild(nm);
 
     if (it.qty) {
