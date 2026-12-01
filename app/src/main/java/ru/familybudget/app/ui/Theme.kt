@@ -64,7 +64,7 @@ object Sheet {
 }
 
 object AppColors {
-    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF128A54)
+    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF0A6E43)
     @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF87171) else Color(0xFFD14845)
     @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFC47A10)
     @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF59E0B) else Color(0xFFB87B12)
@@ -132,17 +132,17 @@ fun BudgetTheme(
             outlineVariant = Color(0xFF263630)
         )
     } else {
-        // Современный финтех (чистый светлый + глубокий бирюзово-синий)
+        // Современный финтех (чистый светлый + контрастные адаптивные шрифты под светлые обои)
         lightColorScheme(
-            primary = Color(0xFF1B6B7A),
+            primary = Color(0xFF0F4C5C),
             onPrimary = Color.White,
             primaryContainer = Color(0xFFE2F1F4),
             onPrimaryContainer = Color(0xFF0E3C46),
-            secondary = Color(0xFF16A364),
+            secondary = Color(0xFF0A6E43),
             onSecondary = Color.White,
             secondaryContainer = Color(0xFFE6F6EE),
             onSecondaryContainer = Color(0xFF0D4A2E),
-            tertiary = Color(0xFFC78A1A),
+            tertiary = Color(0xFFB47409),
             onTertiary = Color.White,
             tertiaryContainer = Color(0xFFFEF6E4),
             onTertiaryContainer = Color(0xFF523605),
@@ -151,7 +151,7 @@ fun BudgetTheme(
             surface = Color(0xFFFFFFFF),
             onSurface = Color(0xFF0B141C),
             surfaceVariant = Color(0xFFEDF1F7),
-            onSurfaceVariant = Color(0xFF283747),
+            onSurfaceVariant = Color(0xFF1E293B),
             surfaceContainer = Color(0xFFF1F5F9),
             outline = Color(0xFFCBD5E1),
             outlineVariant = Color(0xFFE2E8F0)

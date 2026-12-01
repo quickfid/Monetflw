@@ -40,6 +40,8 @@ data class AppSettings(
     val monthlyIncome: Long = 0,
     /** Не учитывать выплату процентов по вкладам в ежемесячный доход (но учитывать в общем балансе). */
     val excludeInterestFromIncome: Boolean = true,
+    /** Месяц окончания для Сплита / рассрочки (ключ = name.lowercase(), значение = "ГГГГ-ММ"). */
+    val mandatoryEndMonths: Map<String, String> = emptyMap(),
     /** План трат на месяц, в копейках (доход минус желаемые накопления). */
     val monthlyBudget: Long = 0,
     val hideTips: Boolean = false,
@@ -113,7 +115,15 @@ data class AppSettings(
     val bonusBase: Long = 0L,
     val bonusPercent: Float = 0f,
     val bonusDeductNdfl: Boolean = true
-)
+) {
+    fun mandatoryEndMonth(name: String): String = mandatoryEndMonths[name.trim().lowercase()].orEmpty()
+    fun isMandatoryActive(name: String, ym: java.time.YearMonth): Boolean {
+        val end = mandatoryEndMonth(name)
+        if (end.isBlank()) return true
+        val endYm = runCatching { java.time.YearMonth.parse(end) }.getOrNull() ?: return true
+        return !ym.isAfter(endYm)
+    }
+}
 
 /** Простое хранилище настроек. URL и токен вводятся в приложении, пересобирать APK не нужно. */
 class SettingsStore(context: Context) {
@@ -135,6 +145,7 @@ class SettingsStore(context: Context) {
             onboarded = prefs.getBoolean("onboarded", false),
             monthlyIncome = prefs.getLong("monthlyIncome", 0L),
             excludeInterestFromIncome = prefs.getBoolean("excludeInterestFromIncome", true),
+            mandatoryEndMonths = parseIcons(prefs.getString("mandatoryEndMonths", "").orEmpty()),
             monthlyBudget = prefs.getLong("monthlyBudget", 0L),
             hideTips = prefs.getBoolean("hideTips", false),
             fixedPromptYm = prefs.getString("fixedPromptYm", "").orEmpty(),
@@ -294,6 +305,7 @@ class SettingsStore(context: Context) {
             .putBoolean("onboarded", next.onboarded)
             .putLong("monthlyIncome", next.monthlyIncome)
             .putBoolean("excludeInterestFromIncome", next.excludeInterestFromIncome)
+            .putString("mandatoryEndMonths", serializeIcons(next.mandatoryEndMonths))
             .putLong("monthlyBudget", next.monthlyBudget)
             .putBoolean("hideTips", next.hideTips)
             .putString("fixedPromptYm", next.fixedPromptYm)
