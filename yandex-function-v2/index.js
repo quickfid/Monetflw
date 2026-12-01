@@ -3,6 +3,7 @@
 'use strict';
 
 let modulesPromise = null;
+const _seenEvents = new Set();
 async function getModules() {
   if (!modulesPromise) {
     modulesPromise = Promise.all([
@@ -203,10 +204,17 @@ async function createApp(env = process.env, deps = {}) {
         return textResp(403, 'invalid_secret');
       }
 
-      // Персистентная дедупликация Callback API событий
+      // Быстрая дедупликация Callback API событий (без лишнего round-trip в GAS)
       if (data.event_id) {
-        const dedup = await service.markEventProcessed(String(data.event_id));
-        if (dedup.duplicate) return textResp(200, 'ok');
+        const eid = String(data.event_id);
+        if (cfg.storageBackend === 'gas') {
+          if (_seenEvents.has(eid)) return textResp(200, 'ok');
+          _seenEvents.add(eid);
+          if (_seenEvents.size > 500) _seenEvents.delete(_seenEvents.values().next().value);
+        } else {
+          const dedup = await service.markEventProcessed(eid);
+          if (dedup.duplicate) return textResp(200, 'ok');
+        }
       }
 
       if (data.type === 'message_event') {
@@ -268,16 +276,17 @@ async function createApp(env = process.env, deps = {}) {
         if (!m.auth.isAllowedUser(cfg, fromId)) return textResp(200, 'ok');
 
         const text = String(msg.text || '').trim();
+        const cleanText = text.replace(/^[^\p{L}\p{N}]+/u, '').trim();
         const state = await service.getState();
         const uState = state.userStates[String(fromId)];
 
-        if (/^отмена$/i.test(text) && uState) {
+        if (/^отмена$/i.test(cleanText) && uState) {
           await service.setUserMode(fromId, null);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { text: 'Ок, отменил.' }, vkOpts);
           return textResp(200, 'ok');
         }
 
-        if (/^список покупок$/i.test(text)) {
+        if (/^список покупок$/i.test(cleanText)) {
           const payload = buildChecklistPayload(state.activeList, cfg, m.auth, fromId);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, { ...payload, idempotencyKey: `open:${data.event_id}` }, vkOpts);
           return textResp(200, 'ok');
