@@ -355,6 +355,34 @@ async function createApp(env = process.env, deps = {}) {
           const res = await service.clearBought(authUser.vkId);
           return jsonResp(200, { ok: true, version: res.state.version, items: res.state.activeList.items });
         }
+        if (action === 'complete') {
+          const res = await service.completeShopping(authUser.vkId);
+          if (res.ok && res.partnerId) {
+            const note = res.missing.length
+              ? `✅ Покупки завершены (${res.boughtEffective}/${res.total}). Не нашлось: ${res.missing.map(x => x.name).join(', ')}`
+              : `✅ Всё куплено по списку (${res.boughtEffective}/${res.total})!`;
+            const pRes = await m.vk.sendOrEditMessage(cfg.vkToken, res.partnerId, {
+              text: note,
+              idempotencyKey: `done_web:${res.state.version}`
+            }, vkOpts);
+            if (!pRes.ok) await service.enqueueNotification(res.partnerId, note);
+          }
+          return jsonResp(200, { ok: true, version: res.state.version, items: res.state.activeList.items, status: res.state.activeList.status });
+        }
+        if (action === 'recordReceipt') {
+          const sum = String(body.sum || '').replace(/\s+/g, '').replace(',', '.');
+          if (!/^\d+(\.\d{1,2})?$/.test(sum)) return jsonResp(400, { ok: false, error: 'invalid_sum' });
+          if (cfg.gasUrl) {
+            const fetchImpl = deps.fetchImpl || globalThis.fetch;
+            await fetchImpl(cfg.gasUrl, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ type: 'message_new', object: { message: { peer_id: authUser.vkId, from_id: authUser.vkId, text: `Продукты ${sum} Магазин` } } }),
+              redirect: 'follow'
+            }).catch(() => {});
+          }
+          return jsonResp(200, { ok: true, recorded: sum });
+        }
         if (action === 'repeat') {
           const res = await service.repeatLastList(authUser.vkId);
           if (res.empty) return jsonResp(404, { ok: false, error: 'no_previous_list' });
@@ -715,6 +743,34 @@ module.exports.handler = async function (event, context) {
       env.YC_IAM_TOKEN = context.token.access_token;
     }
     const app = await createApp(env);
+
+    // Поддержка триггера-таймера Yandex Cloud для автодоставки PendingNotifications
+    const isTimer = Boolean(
+      (event && event.event_metadata && String(event.event_metadata.event_type || '').includes('Timer')) ||
+      (event && Array.isArray(event.messages) && event.messages[0] && event.messages[0].event_metadata && String(event.messages[0].event_metadata.event_type || '').includes('Timer'))
+    );
+    if (isTimer) {
+      const m = await getModules();
+      const st = await app.service.getState();
+      const pending = Array.isArray(st.pendingNotifications) ? st.pendingNotifications : [];
+      let delivered = 0;
+      for (const n of pending) {
+        if (!n || !n.recipientId || !n.text) continue;
+        const r = await m.vk.sendOrEditMessage(app.cfg.vkToken, n.recipientId, {
+          text: n.text,
+          idempotencyKey: `retry:${n.id}`
+        });
+        if (r && r.ok) {
+          delivered++;
+          await app.service.mutate(0, (s) => {
+            s.pendingNotifications = (s.pendingNotifications || []).filter(x => x.id !== n.id);
+            return {};
+          });
+        }
+      }
+      return jsonResp(200, { ok: true, timer: true, checked: pending.length, delivered });
+    }
+
     return await app.handleHttp(event, context);
   } catch (err) {
     console.error(JSON.stringify({
