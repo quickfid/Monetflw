@@ -184,7 +184,7 @@ export class YdbStorage {
           '$ver': TypedValues.uint64(nextVer),
           '$val': TypedValues.utf8(payload)
         },
-        { beginTx: txSettings, commitTx: true }
+        txControl
       );
       return { ok: true, state: saved };
     });
