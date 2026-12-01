@@ -166,6 +166,33 @@ body {
 .prod-name { font-size: 14px; font-weight: 700; line-height: 1.25; }
 .prod-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
 .prod.in-cart .prod-sub { color: var(--primary-dark); font-weight: 700; }
+.stepper { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.step-btn {
+  width: 30px; height: 28px; border-radius: 8px; border: 1px solid var(--primary);
+  background: var(--card); color: var(--primary-dark); font-size: 16px; font-weight: 800;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+}
+.step-val { flex: 1; text-align: center; font-size: 12px; font-weight: 700; color: var(--primary-dark); }
+.freq-wrap { margin-bottom: 12px; }
+.freq-title { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin: 0 2px 6px; }
+.freq-row { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+.freq-row::-webkit-scrollbar { display: none; }
+.freq-pill {
+  border: 1px solid var(--border); background: var(--card); color: var(--text);
+  padding: 6px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+  cursor: pointer; white-space: nowrap; flex-shrink: 0;
+}
+.freq-pill.in-cart { border-color: var(--primary); background: var(--primary-soft); color: var(--primary-dark); }
+.cart-grp-title {
+  font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase;
+  letter-spacing: .04em; margin: 12px 4px 6px;
+}
+.receipt-input {
+  width: 100%; height: 48px; padding: 0 14px; border-radius: 12px;
+  border: 1.5px solid var(--border); background: var(--card-alt); color: var(--text);
+  font-size: 18px; font-weight: 700; margin-bottom: 10px; outline: none;
+}
+.receipt-input:focus { border-color: var(--primary); }
 
 .progress-card {
   background: var(--card); border: 1px solid var(--border); border-radius: var(--radius);
@@ -272,6 +299,8 @@ body {
       <button id="addCustomBtn" class="add-quick-btn" type="button">+ Добавить</button>
     </div>
     <div id="quickBar" class="quick-actions"></div>
+    <div id="freqWrap" class="freq-wrap"></div>
+    <div id="catGrid" class="cat-grid"></div>
     <div id="catalogRoot"></div>
   </div>
 
@@ -293,6 +322,17 @@ body {
     <div id="sheetTitle" class="sheet-title"></div>
     <div id="sheetGrid" class="sheet-grid"></div>
     <button id="sheetCancel" class="sheet-cancel" type="button">Отмена</button>
+  </div>
+</div>
+
+<div id="receiptBg" class="sheet-bg">
+  <div class="sheet">
+    <div class="sheet-title">💳 Записать чек в «Продукты»?</div>
+    <input id="receiptInput" class="receipt-input" type="number" inputmode="decimal" placeholder="Сумма чека, ₽">
+    <div style="display:flex;gap:8px">
+      <button id="receiptSave" class="btn-primary" type="button">Записать</button>
+      <button id="receiptSkip" class="sheet-cancel" style="width:auto;padding:0 18px" type="button">Пропустить</button>
+    </div>
   </div>
 </div>
 
@@ -340,8 +380,56 @@ function findInCart(name) {
   return items.find(i => String(i.name || '').toLowerCase() === low);
 }
 
+function bumpFreq(name, qty) {
+  try {
+    const map = JSON.parse(localStorage.getItem('mf_freq_v1') || '{}');
+    const cur = map[name] || { c: 0, q: qty || '' };
+    cur.c += 1;
+    if (qty) cur.q = qty;
+    map[name] = cur;
+    localStorage.setItem('mf_freq_v1', JSON.stringify(map));
+  } catch {}
+}
+
+function getFrequentList() {
+  try {
+    const map = JSON.parse(localStorage.getItem('mf_freq_v1') || '{}');
+    const entries = Object.entries(map).sort((a, b) => b[1].c - a[1].c).slice(0, 8);
+    if (entries.length >= 3) return entries.map(([n, v]) => ({ n, q: v.q || '' }));
+  } catch {}
+  return (BOOT.basicPack || []).slice(0, 8).map(raw => {
+    const [n, q = ''] = String(raw).split('—').map(s => s.trim());
+    return { n, q };
+  });
+}
+
+function renderFreqBar() {
+  const wrap = $('freqWrap');
+  wrap.textContent = '';
+  if (searchQuery.trim()) return;
+  const list = getFrequentList();
+  if (!list.length) return;
+  const t = document.createElement('div'); t.className = 'freq-title'; t.textContent = '⭐ Частые товары';
+  const row = document.createElement('div'); row.className = 'freq-row';
+  list.forEach(f => {
+    const inC = findInCart(f.n);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'freq-pill' + (inC ? ' in-cart' : '');
+    b.textContent = (inC ? '✓ ' : '+ ') + f.n;
+    b.addEventListener('click', () => {
+      if (inC) removeItemById(inC.id);
+      else addOrUpdateItem(f.n, f.q, 'frequent');
+    });
+    row.appendChild(b);
+  });
+  wrap.appendChild(t);
+  wrap.appendChild(row);
+}
+
 function addOrUpdateItem(name, qty, category) {
   const now = Date.now();
+  bumpFreq(name, qty);
   const ex = findInCart(name);
   if (ex) {
     if (qty) { ex.qty = qty; ex.qtyUpdatedAt = now; ex.updatedAt = now; }
@@ -499,18 +587,45 @@ function renderCatalog() {
     grid.className = 'grid';
     filtered.forEach(it => {
       const name = it.n || it.name;
+      const qtys = Array.isArray(it.q) && it.q.length ? it.q : ['1 шт'];
       const inCart = findInCart(name);
-      const card = document.createElement('button');
-      card.type = 'button';
+      const card = document.createElement('div');
       card.className = 'prod' + (inCart ? ' in-cart' : '');
       const nm = document.createElement('div');
       nm.className = 'prod-name';
       nm.textContent = name;
-      const sub = document.createElement('div');
-      sub.className = 'prod-sub';
-      sub.textContent = inCart ? ('✓ В корзине' + (inCart.qty ? ' • ' + inCart.qty : '')) : ((it.q && it.q[0]) || '1 шт');
       card.appendChild(nm);
-      card.appendChild(sub);
+
+      if (inCart) {
+        const stepper = document.createElement('div');
+        stepper.className = 'stepper';
+        const minus = document.createElement('button');
+        minus.type = 'button'; minus.className = 'step-btn'; minus.textContent = '−';
+        minus.addEventListener('click', e => {
+          e.stopPropagation();
+          const qi = qtys.indexOf(inCart.qty);
+          if (qi > 0) addOrUpdateItem(name, qtys[qi - 1], cat.name);
+          else removeItemById(inCart.id);
+        });
+        const val = document.createElement('span');
+        val.className = 'step-val';
+        val.textContent = inCart.qty || '✓';
+        const plus = document.createElement('button');
+        plus.type = 'button'; plus.className = 'step-btn'; plus.textContent = '+';
+        plus.addEventListener('click', e => {
+          e.stopPropagation();
+          const qi = qtys.indexOf(inCart.qty);
+          if (qi >= 0 && qi < qtys.length - 1) addOrUpdateItem(name, qtys[qi + 1], cat.name);
+          else openQtySheet(it, cat.name);
+        });
+        stepper.appendChild(minus); stepper.appendChild(val); stepper.appendChild(plus);
+        card.appendChild(stepper);
+      } else {
+        const sub = document.createElement('div');
+        sub.className = 'prod-sub';
+        sub.textContent = qtys[0] || '1 шт';
+        card.appendChild(sub);
+      }
       card.addEventListener('click', () => openQtySheet(it, cat.name));
       grid.appendChild(card);
     });
@@ -557,54 +672,81 @@ function renderCart() {
     return;
   }
 
-  const card = document.createElement('div');
-  card.className = 'cart-card';
-  items.forEach(it => {
-    const row = document.createElement('div');
-    row.className = 'cart-row' + (isShopping && it.status === 'bought' ? ' bought' : '');
-
-    const main = document.createElement('div');
-    main.className = 'cart-main';
-    if (isShopping) {
-      main.style.cursor = 'pointer';
-      const chk = document.createElement('span');
-      chk.className = 'chk' + (it.status === 'bought' ? ' on' : '');
-      chk.textContent = it.status === 'bought' ? '✓' : '';
-      main.appendChild(chk);
-      main.addEventListener('click', () => {
-        const now = Date.now();
-        it.status = it.status === 'bought' ? 'pending' : 'bought';
-        it.statusUpdatedAt = now; it.updatedAt = now;
-        renderCart(); scheduleSave();
-      });
-    }
-
-    const col = document.createElement('div');
-    const nm = document.createElement('div'); nm.className = 'cart-name'; nm.textContent = it.name;
-    col.appendChild(nm);
-    if (it.qty) {
-      const q = document.createElement('div'); q.className = 'cart-qty'; q.textContent = it.qty;
-      col.appendChild(q);
-    }
-    main.appendChild(col);
-
-    const del = document.createElement('button');
-    del.type = 'button'; del.className = 'del-btn'; del.textContent = '✕';
-    del.addEventListener('click', () => removeItemById(it.id));
-
-    row.appendChild(main);
-    row.appendChild(del);
-    card.appendChild(row);
+  // Группировка корзины по отделам (как в магазине)
+  const catOrder = new Map();
+  (BOOT.catalog || []).forEach((c, idx) => {
+    catOrder.set(c.name, idx);
+    (c.items || []).forEach(ci => catOrder.set('item:' + String(ci.n || ci.name || '').toLowerCase(), idx));
   });
-  root.appendChild(card);
+  const groups = new Map();
+  items.forEach(it => {
+    const low = String(it.name || '').toLowerCase();
+    const cIdx = catOrder.has('item:' + low) ? catOrder.get('item:' + low) : (catOrder.has(it.category) ? catOrder.get(it.category) : 99);
+    const gTitle = cIdx < 99 && BOOT.catalog[cIdx] ? ((BOOT.catalog[cIdx].icon ? BOOT.catalog[cIdx].icon + ' ' : '') + BOOT.catalog[cIdx].name) : '📝 Своё / разное';
+    if (!groups.has(cIdx)) groups.set(cIdx, { title: gTitle, list: [] });
+    groups.get(cIdx).list.push(it);
+  });
+
+  Array.from(groups.keys()).sort((a, b) => a - b).forEach(k => {
+    const grp = groups.get(k);
+    const gt = document.createElement('div');
+    gt.className = 'cart-grp-title';
+    gt.textContent = grp.title;
+    root.appendChild(gt);
+
+    const card = document.createElement('div');
+    card.className = 'cart-card';
+    grp.list.forEach(it => {
+      const row = document.createElement('div');
+      row.className = 'cart-row' + (isShopping && it.status === 'bought' ? ' bought' : '');
+
+      const main = document.createElement('div');
+      main.className = 'cart-main';
+      if (isShopping) {
+        main.style.cursor = 'pointer';
+        const chk = document.createElement('span');
+        chk.className = 'chk' + (it.status === 'bought' ? ' on' : '');
+        chk.textContent = it.status === 'bought' ? '✓' : '';
+        main.appendChild(chk);
+        main.addEventListener('click', () => {
+          const now = Date.now();
+          it.status = it.status === 'bought' ? 'pending' : 'bought';
+          it.statusUpdatedAt = now; it.updatedAt = now;
+          renderCart(); scheduleSave();
+        });
+      }
+
+      const col = document.createElement('div');
+      const nm = document.createElement('div'); nm.className = 'cart-name'; nm.textContent = it.name;
+      col.appendChild(nm);
+      if (it.qty) {
+        const q = document.createElement('div'); q.className = 'cart-qty'; q.textContent = it.qty;
+        col.appendChild(q);
+      }
+      main.appendChild(col);
+
+      const del = document.createElement('button');
+      del.type = 'button'; del.className = 'del-btn'; del.textContent = '✕';
+      del.addEventListener('click', () => removeItemById(it.id));
+
+      row.appendChild(main);
+      row.appendChild(del);
+      card.appendChild(row);
+    });
+    root.appendChild(card);
+  });
 }
 
 function renderAll() {
+  renderFreqBar();
   renderCatGrid();
   renderCatalog();
   renderCart();
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
   $('sendBtn').disabled = items.length === 0;
-  $('sendBtn').textContent = items.length > 0 ? ('📨 Отправить (' + items.length + ')') : '📨 Отправить';
+  $('sendBtn').textContent = isShopping
+    ? '✅ Всё купил'
+    : (items.length > 0 ? ('📨 Отправить (' + items.length + ')') : '📨 Отправить');
 }
 
 function scheduleSave() {
@@ -683,28 +825,57 @@ $('addCustomBtn').addEventListener('click', () => {
 
 $('sendBtn').addEventListener('click', async () => {
   if (!items.length) return;
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
   $('sendBtn').disabled = true;
-  setSync('saving', 'Отправка…');
+  setSync('saving', isShopping ? 'Завершение…' : 'Отправка…');
   try {
     await flushSave();
     const r = await fetch(API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
-      body: JSON.stringify({ action: 'send' })
+      body: JSON.stringify({ action: isShopping ? 'complete' : 'send' })
     });
     const j = await r.json();
     if (!r.ok || !j.ok) throw new Error('HTTP ' + r.status + (j.error ? ' ' + j.error : ''));
     version = j.version || version;
-    listStatus = 'sent';
-    setSync('ok', 'Отправлено');
-    showToast('📨 Список отправлен в VK!');
-    renderAll();
+    if (isShopping) {
+      items = j.items || [];
+      listStatus = 'created';
+      setSync('ok', 'Завершено');
+      renderAll();
+      $('receiptInput').value = '';
+      $('receiptBg').classList.add('open');
+      $('receiptInput').focus();
+    } else {
+      listStatus = 'sent';
+      setSync('ok', 'Отправлено');
+      showToast('📨 Список отправлен в VK!');
+      renderAll();
+    }
   } catch (e) {
     setSync('err', 'Ошибка');
-    showToast('Не удалось отправить: ' + e.message);
+    showToast('Ошибка: ' + e.message);
   } finally {
     $('sendBtn').disabled = items.length === 0;
   }
+});
+
+$('receiptSkip').addEventListener('click', () => $('receiptBg').classList.remove('open'));
+$('receiptBg').addEventListener('click', e => { if (e.target === $('receiptBg')) $('receiptBg').classList.remove('open'); });
+$('receiptSave').addEventListener('click', async () => {
+  const val = ($('receiptInput').value || '').trim();
+  if (!val) { $('receiptBg').classList.remove('open'); return; }
+  $('receiptBg').classList.remove('open');
+  try {
+    const r = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Shop-Token': BOOT.userToken },
+      body: JSON.stringify({ action: 'recordReceipt', sum: val })
+    });
+    const j = await r.json();
+    if (j.ok) showToast('💳 Записано в бюджет: Продукты — ' + j.recorded + ' ₽');
+    else showToast('Не удалось записать чек');
+  } catch { showToast('Ошибка сети при записи чека'); }
 });
 
 $('clearBtn').addEventListener('click', async () => {
