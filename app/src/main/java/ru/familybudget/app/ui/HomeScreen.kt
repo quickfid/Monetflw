@@ -1199,6 +1199,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     val v = curItem?.totalDebtCents ?: 0L
                     mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
                 }
+                var paid by remember(curItem) {
+                    val v = curItem?.paidCents ?: 0L
+                    mutableStateOf(if (v > 0L) Fmt.plain(v) else "0")
+                }
                 var monthly by remember(curItem) {
                     val v = curItem?.monthlyPaymentCents ?: 0L
                     mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
@@ -1212,6 +1216,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 var linkToMandatory by remember(curItem) { mutableStateOf(curItem?.linkToMandatory ?: false) }
                 var comment by remember(curItem) { mutableStateOf(curItem?.comment.orEmpty()) }
                 val debtCents = Fmt.parseCents(debt) ?: 0L
+                val paidCentsVal = (Fmt.parseCents(paid) ?: 0L).coerceIn(0L, debtCents.coerceAtLeast(0L))
                 val monthlyCents = Fmt.parseCents(monthly) ?: 0L
                 val dayNum = payDay.toIntOrNull()?.coerceIn(1, 31) ?: 10
                 val pCount = paymentsCountText.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -1227,7 +1232,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 id = curItem?.id ?: 0L,
                                 title = title.trim(),
                                 totalDebtCents = debtCents,
-                                paidCents = curItem?.paidCents ?: 0L,
+                                paidCents = paidCentsVal,
                                 monthlyPaymentCents = monthlyCents,
                                 paymentDay = dayNum,
                                 comment = comment.trim(),
@@ -1247,6 +1252,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 ) {
                     TextField2(title, { title = it }, "Название (напр. Яндекс Сплит, iPhone)")
                     MoneyField(debt, { debt = it }, "Общая сумма долга, $cur")
+                    MoneyField(paid, { paid = it }, "Уже оплачено, $cur")
                     MoneyField(monthly, { monthly = it }, "Платёж в месяц, $cur")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         androidx.compose.material3.OutlinedTextField(
@@ -1337,6 +1343,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     val sub = buildString {
                                         append("до ${inst.paymentDay} числа")
                                         if (inst.monthlyPaymentCents > 0L) append(" · ${money(inst.monthlyPaymentCents, false)}/мес")
+                                        if (inst.endMonth.isNotBlank()) append(" · до ${inst.endMonth}")
                                         if (inst.comment.isNotBlank()) append(" · ${inst.comment}")
                                     }
                                     Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
