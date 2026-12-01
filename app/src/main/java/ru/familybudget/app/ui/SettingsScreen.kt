@@ -636,7 +636,8 @@ private fun CategoriesPage(vm: BudgetViewModel) {
 private fun MandatoryPage(vm: BudgetViewModel) {
     val items by vm.mandatory.collectAsState()
     val categories by vm.categories.collectAsState()
-    val cur = vm.settings.collectAsState().value.currency
+    val settings by vm.settings.collectAsState()
+    val cur = settings.currency
     var dialog by remember { mutableStateOf<Mandatory?>(null) }
     val expenseCategories = categories.filter { !it.isIncome }.map { it.name }
 
