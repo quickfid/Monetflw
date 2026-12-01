@@ -2136,3 +2136,117 @@ function pollTelegramUpdates() {
     }
   }
 }
+
+// ═════════════════════════ КРАСИВЫЙ ШАБЛОН ТАБЛИЦЫ + СВОДКА ПО КАТЕГОРИЯМ ═════════════════════════
+/**
+ * Запустите 1 раз из редактора Apps Script (выбрать setupBeautifulTemplate → ▶ Выполнить):
+ * 1) Красиво оформляет лист «Операции» (шапка, ширины, форматы, зебра, подсветка Расход/Доход).
+ * 2) Создаёт/обновляет живой лист «📊 Сводка по категориям» с автоматическими формулами SUMIFS.
+ */
+function setupBeautifulTemplate() {
+  const ss = openSpreadsheet_();
+  let opSheet = ss.getSheetByName(OPERATIONS_SHEET);
+  if (!opSheet) opSheet = ss.insertSheet(OPERATIONS_SHEET);
+
+  // 1. Оформление листа «Операции»
+  const headers = [['Дата', 'Сумма', 'Тип', 'Категория', 'Комментарий', 'Счёт', 'Кто', 'Счёт списания', 'Счёт зачисления']];
+  opSheet.getRange(1, 1, 1, 9).setValues(headers)
+    .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold')
+    .setHorizontalAlignment('center').setVerticalAlignment('middle');
+  opSheet.setRowHeight(1, 32);
+  opSheet.setFrozenRows(1);
+
+  const widths = [110, 115, 95, 165, 240, 120, 100, 125, 125];
+  for (let i = 0; i < widths.length; i++) opSheet.setColumnWidth(i + 1, widths[i]);
+
+  const maxRows = Math.max(opSheet.getMaxRows(), 500);
+  opSheet.getRange(2, 1, maxRows - 1, 1).setNumberFormat('yyyy-mm-dd').setHorizontalAlignment('center');
+  opSheet.getRange(2, 2, maxRows - 1, 1).setNumberFormat('#,##0" ₽"').setHorizontalAlignment('right');
+
+  // Условное форматирование: Расход — мягкий красный, Доход — мягкий зелёный
+  const typeRange = opSheet.getRange(2, 3, maxRows - 1, 1);
+  const rules = [
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo('Расход').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([typeRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo('Доход').setBackground('#DCFCE7').setFontColor('#166534').setRanges([typeRange]).build(),
+    SpreadsheetApp.newConditionalFormatRule()
+      .whenTextEqualTo('Перевод').setBackground('#E0F2FE').setFontColor('#075985').setRanges([typeRange]).build()
+  ];
+  opSheet.setConditionalFormatRules(rules);
+
+  // 2. Живой лист «📊 Сводка по категориям»
+  const dashName = '📊 Сводка по категориям';
+  let dash = ss.getSheetByName(dashName);
+  if (!dash) dash = ss.insertSheet(dashName, 0);
+  dash.clear();
+  dash.setHiddenGridlines(true);
+
+  dash.getRange('A1:D1').merge().setValue('💰 Семейный бюджет — Сводка по категориям')
+    .setBackground('#0F172A').setFontColor('#FFFFFF').setFontSize(14).setFontWeight('bold')
+    .setVerticalAlignment('middle');
+  dash.setRowHeight(1, 40);
+
+  // Карточки итогов (живые формулы)
+  dash.getRange('A3:C3').setValues([['📈 Всего доходов', '📉 Всего расходов', '💎 Баланс']])
+    .setBackground('#F1F5F9').setFontColor('#475569').setFontWeight('bold').setHorizontalAlignment('center');
+  dash.getRange('A4:C4').setFormulas([[
+    '=SUMIF(Операции!C:C,"Доход",Операции!B:B)',
+    '=SUMIF(Операции!C:C,"Расход",Операции!B:B)',
+    '=A4-B4'
+  ]]).setNumberFormat('#,##0" ₽"').setFontSize(13).setFontWeight('bold').setHorizontalAlignment('center');
+  dash.getRange('A4').setBackground('#DCFCE7').setFontColor('#166534');
+  dash.getRange('B4').setBackground('#FEE2E2').setFontColor('#991B1B');
+  dash.getRange('C4').setBackground('#E0F2FE').setFontColor('#075985');
+  dash.setRowHeight(4, 34);
+
+  // Таблица по категориям
+  dash.getRange('A6:D6').setValues([['Категория', 'Потрачено всего', 'Доля', 'Операций']])
+    .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
+  dash.setRowHeight(6, 30);
+
+  // Собираем все категории из листа Операции + базовый список
+  const baseCats = [
+    'Продукты', 'Аренда', 'Кредиты', 'Транспорт', 'Кафе и еда',
+    'Связь и интернет', 'Коммунальные', 'Здоровье', 'Одежда',
+    'Развлечения', 'Дом и быт', 'Подарки', 'Прочее'
+  ];
+  const seen = {};
+  const cats = [];
+  for (let i = 0; i < baseCats.length; i++) { seen[baseCats[i]] = true; cats.push(baseCats[i]); }
+  if (opSheet.getLastRow() > 1) {
+    const cVals = opSheet.getRange(2, 4, opSheet.getLastRow() - 1, 1).getValues();
+    for (let i = 0; i < cVals.length; i++) {
+      const c = String(cVals[i][0] || '').trim();
+      if (c && !seen[c]) { seen[c] = true; cats.push(c); }
+    }
+  }
+
+  const rows = [];
+  for (let i = 0; i < cats.length; i++) {
+    const r = 7 + i;
+    rows.push([
+      cats[i],
+      '=SUMIFS(Операции!$B:$B,Операции!$C:$C,"Расход",Операции!$D:$D,A' + r + ')',
+      '=IF($B$4>0,B' + r + '/$B$4,0)',
+      '=COUNTIFS(Операции!$C:$C,"Расход",Операции!$D:$D,A' + r + ')'
+    ]);
+  }
+  if (rows.length > 0) {
+    const tbl = dash.getRange(7, 1, rows.length, 4);
+    tbl.setValues(rows);
+    dash.getRange(7, 2, rows.length, 1).setNumberFormat('#,##0" ₽"').setHorizontalAlignment('right');
+    dash.getRange(7, 3, rows.length, 1).setNumberFormat('0.0%').setHorizontalAlignment('center');
+    dash.getRange(7, 4, rows.length, 1).setNumberFormat('0').setHorizontalAlignment('center');
+    for (let i = 0; i < rows.length; i++) {
+      dash.getRange(7 + i, 1, 1, 4).setBackground(i % 2 === 0 ? '#FFFFFF' : '#F8FAFC');
+    }
+    tbl.setBorder(true, true, true, true, true, true, '#CBD5E1', SpreadsheetApp.BorderStyle.SOLID);
+  }
+
+  dash.setColumnWidth(1, 210);
+  dash.setColumnWidth(2, 150);
+  dash.setColumnWidth(3, 95);
+  dash.setColumnWidth(4, 100);
+}
+
