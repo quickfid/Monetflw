@@ -59,6 +59,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
     val cur = settings.currency
     var editing by remember { mutableStateOf<Deposit?>(null) }
     var history by remember { mutableStateOf<Deposit?>(null) }
+    var interestPrompt by remember { mutableStateOf<Pair<Deposit, Long>?>(null) }
     var editingGoal by remember { mutableStateOf<ru.familybudget.app.data.SavingsGoal?>(null) }
     val incomeColor = AppColors.income()
     val savingsColor = AppColors.savings()
@@ -162,8 +163,9 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     KeyValueRow("Сумма сейчас", Fmt.money(info.balance, cur))
                     KeyValueRow("Проценты в этом месяце ≈", "+" + Fmt.money(info.expectedMonthly, cur), incomeColor)
                     KeyValueRow("Уже пришло процентов", "+" + Fmt.money(info.received, cur), incomeColor)
-                    Row {
-                        TextButton(onClick = { history = d }) { Text("История процентов") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { interestPrompt = d to info.expectedMonthly }) { Text("+ Проценты") }
+                        TextButton(onClick = { history = d }) { Text("История") }
                         TextButton(onClick = { editing = d }) { Text("Изменить") }
                     }
                 }
@@ -348,6 +350,42 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                 Text("  Добавить цель")
             }
         }
+    }
+
+    interestPrompt?.let { (d, suggestedCents) ->
+        var amountText by remember(d.id, suggestedCents) {
+            mutableStateOf(if (suggestedCents > 0) Fmt.plain(suggestedCents) else "")
+        }
+        val ymNow = remember { YearMonth.now() }
+        val parsed = Fmt.parseCents(amountText)
+        AlertDialog(
+            onDismissRequest = { interestPrompt = null },
+            title = { Text("Проценты · ${d.name}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Запишется в баланс вклада за ${Fmt.monthTitle(ymNow)} и не будет учитываться в общем доходе за месяц.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    MoneyField(amountText, { amountText = it }, "Сумма процентов, $cur")
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = parsed != null && parsed > 0,
+                    onClick = {
+                        if (parsed != null && parsed > 0) {
+                            vm.recordDepositInterest(d.id, ymNow, parsed)
+                            interestPrompt = null
+                        }
+                    }
+                ) { Text("Записать") }
+            },
+            dismissButton = {
+                TextButton(onClick = { interestPrompt = null }) { Text("Отмена") }
+            }
+        )
     }
 
     editing?.let { d ->
