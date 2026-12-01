@@ -74,10 +74,6 @@ export class GasStorage {
     }
   }
   async compareAndSwap(expectedVersion, nextState) {
-    const current = await this.load();
-    if (current.version !== expectedVersion) {
-      return { ok: false, conflict: true, current };
-    }
     const saved = { ...nextState, version: expectedVersion + 1 };
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 8000);
