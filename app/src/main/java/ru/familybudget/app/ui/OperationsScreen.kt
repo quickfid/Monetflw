@@ -215,8 +215,7 @@ private fun SwipeableOperationRow(
                 }
                 SwipeToDismissBoxValue.Settled -> false
             }
-        },
-        positionalThreshold = { totalDistance -> totalDistance * 0.45f }
+        }
     )
     SwipeToDismissBox(
         state = dismissState,
