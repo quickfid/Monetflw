@@ -281,6 +281,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             val end = ym.atEndOfMonth().toEpochDay()
             val now = System.currentTimeMillis()
             var inserted = false
+            var removed = false
             db.withTransaction {
                 val existing = dao.findMandatoryOperationsInRange(m.id, start, end)
                 if (paid) {
@@ -307,7 +308,23 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     if (existing.isNotEmpty()) {
                         dao.softDeleteMandatoryInRange(m.id, start, end, now)
+                        removed = true
                     }
+                }
+            }
+            // Если это связанный Сплит/рассрочка — вычитаем (или возвращаем) платёж из суммы долга
+            if (inserted || removed) {
+                store.update { s ->
+                    val hasMatch = s.installments.any { it.title.equals(m.name.trim(), ignoreCase = true) }
+                    if (!hasMatch) s
+                    else s.copy(installments = s.installments.map { inst ->
+                        if (inst.title.equals(m.name.trim(), ignoreCase = true)) {
+                            val currentRem = (inst.totalDebtCents - inst.paidCents).coerceAtLeast(0L)
+                            val nextDebt = if (inserted) (currentRem - m.amountCents).coerceAtLeast(0L)
+                                           else currentRem + m.amountCents
+                            inst.copy(totalDebtCents = nextDebt, paidCents = 0L)
+                        } else inst
+                    })
                 }
             }
             if (inserted && settings.value.autoSync) sync()
@@ -848,8 +865,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         val target = settings.value.installments.firstOrNull { it.id == id } ?: return
         store.update { s ->
             val list = s.installments.map {
-                if (it.id == id) it.copy(paidCents = (it.paidCents + amountCents).coerceAtMost(it.totalDebtCents))
-                else it
+                if (it.id == id) {
+                    val rem = (it.totalDebtCents - it.paidCents).coerceAtLeast(0L)
+                    it.copy(totalDebtCents = (rem - amountCents).coerceAtLeast(0L), paidCents = 0L)
+                } else it
             }
             s.copy(installments = list)
         }
