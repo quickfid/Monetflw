@@ -699,7 +699,7 @@ function renderCatalog() {
 
 function renderCart() {
   $('cartBadge').textContent = String(items.length);
-  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial' || listStatus === 'completed';
   const pWrap = $('progressWrap');
   pWrap.textContent = '';
 
@@ -852,7 +852,7 @@ function renderAll() {
   renderCatGrid();
   renderCatalog();
   renderCart();
-  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial' || listStatus === 'completed';
   $('sendBtn').disabled = items.length === 0;
   $('sendBtn').textContent = isShopping
     ? '✅ Всё купил'
@@ -989,7 +989,7 @@ $('sendBg').addEventListener('click', e => { if (e.target === $('sendBg')) $('se
 
 $('sendBtn').addEventListener('click', async () => {
   if (!items.length) return;
-  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial';
+  const isShopping = listStatus === 'sent' || listStatus === 'shopping' || listStatus === 'partial' || listStatus === 'completed';
   if (!isShopping) {
     $('sendStep2').style.display = 'none';
     $('sendStep1').style.display = 'block';
