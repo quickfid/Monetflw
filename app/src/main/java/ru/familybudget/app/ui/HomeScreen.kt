@@ -751,8 +751,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 5. Статус бюджета и прогресс плана
-        item {
+        // 5. Статус бюджета и прогресс плана (краткий вид + подробная расшифровка по нажатию)
+        item(key = "budget_forecast_card") {
+            var expanded by remember { mutableStateOf(false) }
             val tone = when (f.verdict) {
                 Verdict.GOOD -> Tone.INCOME
                 Verdict.WARN -> Tone.WARN
@@ -767,92 +768,137 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 f.verdict == Verdict.BAD -> "Риск перерасхода"
                 else -> "Прогноз месяца"
             }
+            val mandatoryPaid = (md.summary.mandatoryTotal - md.summary.mandatoryUnpaid).coerceAtLeast(0L)
+            val freeSpent = (md.summary.expense - mandatoryPaid).coerceAtLeast(0L)
+
             Banner(title, tone) {
-                if (md.budget > 0) {
-                    val fraction = (md.summary.expense.toFloat() / md.budget).coerceIn(0f, 1f)
-                    val animatedFraction by animateFloatAsState(
-                        targetValue = fraction,
-                        animationSpec = tween(450),
-                        label = "budgetProgress"
-                    )
-                    val pct = ((md.summary.expense * 100) / md.budget).toInt().coerceAtLeast(0)
-                    val leftPct = (100 - pct).coerceIn(0, 100)
-                    val over = md.summary.expense > md.budget
-                    val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
-                    Row(
-                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(Modifier.size(68.dp), contentAlignment = Alignment.Center) {
-                            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                                val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                                    width = 8.dp.toPx(),
-                                    cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                )
-                                drawArc(
-                                    color = Color.White.copy(alpha = 0.35f),
-                                    startAngle = 0f,
-                                    sweepAngle = 360f,
-                                    useCenter = false,
-                                    style = stroke
-                                )
-                                drawArc(
-                                    color = ringColor,
-                                    startAngle = -90f,
-                                    sweepAngle = 360f * animatedFraction,
-                                    useCenter = false,
-                                    style = stroke
+                Column(
+                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (md.budget > 0) {
+                        val fraction = (md.summary.expense.toFloat() / md.budget).coerceIn(0f, 1f)
+                        val animatedFraction by animateFloatAsState(
+                            targetValue = fraction,
+                            animationSpec = tween(450),
+                            label = "budgetProgress"
+                        )
+                        val spentPct = ((md.summary.expense * 100) / md.budget).toInt().coerceAtLeast(0)
+                        val leftPct = (100 - spentPct).coerceIn(0, 100)
+                        val over = md.summary.expense > md.budget
+                        val leftAmount = (md.budget - md.summary.expense)
+                        val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
+                                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                                        width = 7.dp.toPx(),
+                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                                    )
+                                    drawArc(
+                                        color = Color.White.copy(alpha = 0.35f),
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        style = stroke
+                                    )
+                                    drawArc(
+                                        color = ringColor,
+                                        startAngle = -90f,
+                                        sweepAngle = 360f * animatedFraction,
+                                        useCenter = false,
+                                        style = stroke
+                                    )
+                                }
+                                Text(
+                                    "${leftPct}%",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (over) expenseColor else MaterialTheme.colorScheme.onSurface
                                 )
                             }
-                            Text(
-                                "${leftPct}%",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = if (over) expenseColor else MaterialTheme.colorScheme.onSurface
-                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    if (over) "Перерасход: ${Fmt.money(-leftAmount, cur, false)}"
+                                    else "Осталось: ${Fmt.money(leftAmount, cur, false)}",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (over) expenseColor else incomeColor
+                                )
+                                Text(
+                                    "Потрачено ${Fmt.money(md.summary.expense, cur, false)} из ${Fmt.money(md.budget, cur, false)} ($spentPct%)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                if (over) "Перерасход плана" else "Осталось $leftPct% от плана",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                "${money(md.summary.expense, false)} из ${money(md.budget, false)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    } else {
+                        KeyValueRow("Потрачено за месяц", Fmt.money(md.summary.expense, cur, false))
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            if (f.isPast) "Итог месяца" else "Прогноз: ${Fmt.money(f.projectedExpense, cur, false)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            if (expanded) "Свернуть ▴" else "Подробнее ▾",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
+                            if (md.summary.mandatoryTotal > 0L) {
+                                KeyValueRow(
+                                    "Обязательные платежи",
+                                    "${Fmt.money(mandatoryPaid, cur, false)} из ${Fmt.money(md.summary.mandatoryTotal, cur, false)}"
+                                )
+                                if (md.summary.mandatoryUnpaid > 0L) {
+                                    KeyValueRow(
+                                        "Ещё к оплате",
+                                        Fmt.money(md.summary.mandatoryUnpaid, cur, false),
+                                        AppColors.warning()
+                                    )
+                                }
+                            }
+                            KeyValueRow("Свободные траты", Fmt.money(freeSpent, cur, false))
+                            if (!f.isPast) {
+                                KeyValueRow(
+                                    "Прогноз расходов",
+                                    Fmt.money(f.projectedExpense, cur, false) + if (md.budget > 0) " из ${Fmt.money(md.budget, cur, false)}" else ""
+                                )
+                                if (f.isCurrent) {
+                                    KeyValueRow(
+                                        "Ожидаемый остаток",
+                                        Fmt.money(f.projectedBalance, cur, false),
+                                        if (f.projectedBalance >= 0) incomeColor else expenseColor
+                                    )
+                                    if (!f.reliable) {
+                                        HelpText("В начале месяца прогноз ориентировочный — через пару дней он станет точнее.")
+                                    }
+                                }
+                            }
+                            if (prevExpense > 0L) {
+                                KeyValueRow("В прошлом месяце", Fmt.money(prevExpense, cur, false))
+                            }
                         }
                     }
-                    KeyValueRow(
-                        if (over) "Превышение плана ($pct%)" else "Осталось по плану ($pct%)",
-                        Fmt.money(kotlin.math.abs(md.budget - md.summary.expense), cur, false),
-                        if (over) expenseColor else incomeColor
-                    )
-                }
-                if (f.isPast) {
-                    KeyValueRow("Потрачено за месяц", Fmt.money(f.spent, cur, false))
-                } else {
-                    KeyValueRow(
-                        "Прогноз расходов",
-                        Fmt.money(f.projectedExpense, cur, false) + if (md.budget > 0) " из ${Fmt.money(md.budget, cur, false)}" else ""
-                    )
-                    if (f.isCurrent) {
-                        KeyValueRow("Ожидаемый остаток", Fmt.money(f.projectedBalance, cur, false))
-                        if (!f.reliable) {
-                            HelpText("В начале месяца прогноз ориентировочный — через пару дней он станет точнее.")
-                        }
-                    }
-                }
-                if (prevExpense > 0L && md.summary.expense > 0L) {
-                    val diffPct = (((md.summary.expense - prevExpense) * 100L) / prevExpense).toInt()
-                    val cmpText = when {
-                        diffPct < 0 -> "На ${-diffPct}% меньше, чем в прошлом месяце 👍"
-                        diffPct > 0 -> "На $diffPct% больше, чем в прошлом месяце"
-                        else -> "На уровне прошлого месяца"
-                    }
-                    KeyValueRow("Сравнение", cmpText, if (diffPct <= 0) incomeColor else expenseColor)
                 }
             }
         }
