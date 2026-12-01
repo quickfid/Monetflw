@@ -133,15 +133,16 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
 }
 
 function shortCatLabel(cat, idx) {
-  const raw = String(cat.name || `Отдел ${idx + 1}`).split(',')[0].trim();
+  const raw = String(cat.name || `Отдел ${idx + 1}`).split(',')[0].split('/')[0].trim();
   const label = `${cat.icon || ''} ${raw}`.trim();
-  return label.length > 22 ? label.slice(0, 21) + '…' : label;
+  return label.length > 18 ? label.slice(0, 17) + '…' : label;
 }
 
 function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = null, auth = null, vkId = 0) {
-  // 6 отделов на экран (3 ряда × 2) + 2 кнопки навигации + 2 нижние кнопки = ровно 10 кнопок (лимит VK)
   const perPage = 6;
-  const start = page * perPage;
+  const totalPages = Math.max(1, Math.ceil(catalog.length / perPage));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * perPage;
   const slice = catalog.slice(start, start + perPage);
   const buttons = [];
   for (let i = 0; i < slice.length; i += 2) {
@@ -156,17 +157,18 @@ function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = n
     buttons.push(row);
   }
   const nav = [];
-  if (page > 0) {
-    nav.push({ action: { type: 'callback', label: '⬅️ Отделы 1–6', payload: JSON.stringify({ shop: `cats:${page - 1}` }) }, color: 'secondary' });
+  if (safePage > 0) {
+    nav.push({ action: { type: 'callback', label: '⬅️ Отделы 1–6', payload: JSON.stringify({ shop: `cats:${safePage - 1}` }) }, color: 'secondary' });
   } else if (start + perPage < catalog.length) {
-    nav.push({ action: { type: 'callback', label: 'Отделы 7–12 ➡️', payload: JSON.stringify({ shop: `cats:${page + 1}` }) }, color: 'secondary' });
+    nav.push({ action: { type: 'callback', label: 'Отделы 7–12 ➡️', payload: JSON.stringify({ shop: `cats:${safePage + 1}` }) }, color: 'secondary' });
   }
-  nav.push({ action: { type: 'callback', label: '🧺 Базовый набор', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' });
+  nav.push({ action: { type: 'callback', label: '🧺 Базовый', payload: JSON.stringify({ shop: 'basic' }) }, color: 'secondary' });
   buttons.push(nav);
 
-  const count = (list && list.items) ? list.items.length : 0;
+  const items = (list && list.items) ? list.items : [];
+  const count = items.length;
   const bottom = [
-    { action: { type: 'callback', label: `🛒 Корзина (${count})`, payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' }
+    { action: { type: 'callback', label: count > 0 ? `🛒 Корзина (${count})` : '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' }
   ];
   if (cfg && auth && vkId && cfg.publicFunctionUrl) {
     const token = auth.signUserToken(cfg, vkId);
@@ -175,17 +177,24 @@ function buildCategoriesPayload(catalog, page = 0, list = { items: [] }, cfg = n
   }
   buttons.push(bottom);
 
-  const header = count > 0
-    ? `🛒 Список покупок (${count} поз.) — выберите отдел:`
-    : '🛒 Список покупок — выберите отдел:';
-  return { text: header, keyboard: { inline: true, buttons } };
+  const lines = count > 0
+    ? [`🛒 Список покупок • в корзине ${count} поз.`, `Выберите отдел (${safePage + 1}/${totalPages}):`]
+    : [`🛒 Список покупок`, `Выберите отдел (${safePage + 1}/${totalPages}):`];
+  if (count > 0) {
+    const preview = items.slice(-3).map(i => `• ${i.name}${i.qty ? ' — ' + i.qty : ''}`);
+    if (count > 3) preview.unshift(`… и ещё ${count - 3}`);
+    lines.push('', ...preview);
+  }
+  return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
 
 function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
   const cat = catalog[catIdx] || catalog[0];
   const catTitle = cat.name || cat.title || 'Отдел';
   const perPage = 6;
-  const start = page * perPage;
+  const totalPages = Math.max(1, Math.ceil(cat.items.length / perPage));
+  const safePage = Math.max(0, Math.min(page, totalPages - 1));
+  const start = safePage * perPage;
   const slice = cat.items.slice(start, start + perPage);
   const buttons = [];
   for (let i = 0; i < slice.length; i += 2) {
@@ -194,21 +203,23 @@ function buildCategoryItemsPayload(catalog, catIdx, page = 0) {
       const itemIdx = start + j;
       const it = slice[j];
       const name = typeof it === 'string' ? it : (it.n || it.name || 'Товар');
+      const shortName = name.length > 18 ? name.slice(0, 17) + '…' : name;
       const hasQtyChoices = typeof it === 'object' && Array.isArray(it.q) && it.q.length > 1;
       row.push({
-        action: { type: 'callback', label: `+ ${name}`.slice(0, 40), payload: JSON.stringify({ shop: hasQtyChoices ? `pick:${catIdx}:${itemIdx}` : `add:${catIdx}:${itemIdx}` }) },
+        action: { type: 'callback', label: shortName, payload: JSON.stringify({ shop: hasQtyChoices ? `pick:${catIdx}:${itemIdx}` : `add:${catIdx}:${itemIdx}` }) },
         color: 'secondary'
       });
     }
     buttons.push(row);
   }
   const nav = [];
-  if (page > 0) nav.push({ action: { type: 'callback', label: '⬅️', payload: JSON.stringify({ shop: `cat:${catIdx}:${page - 1}` }) }, color: 'secondary' });
-  if (start + perPage < cat.items.length) nav.push({ action: { type: 'callback', label: '➡️', payload: JSON.stringify({ shop: `cat:${catIdx}:${page + 1}` }) }, color: 'secondary' });
+  if (safePage > 0) nav.push({ action: { type: 'callback', label: '⬅️', payload: JSON.stringify({ shop: `cat:${catIdx}:${safePage - 1}` }) }, color: 'secondary' });
+  if (safePage < totalPages - 1) nav.push({ action: { type: 'callback', label: '➡️', payload: JSON.stringify({ shop: `cat:${catIdx}:${safePage + 1}` }) }, color: 'secondary' });
   nav.push({ action: { type: 'callback', label: '📋 Отделы', payload: JSON.stringify({ shop: 'cats:0' }) }, color: 'primary' });
   nav.push({ action: { type: 'callback', label: '🛒 Корзина', payload: JSON.stringify({ shop: 'home' }) }, color: 'positive' });
   buttons.push(nav);
-  return { text: `${cat.icon || ''} ${catTitle} — выберите товар:`.trim(), keyboard: { inline: true, buttons } };
+  const pgNote = totalPages > 1 ? ` (${safePage + 1}/${totalPages})` : '';
+  return { text: `${cat.icon || ''} ${catTitle}${pgNote}\nНажмите на товар, чтобы добавить:`.trim(), keyboard: { inline: true, buttons } };
 }
 
 function buildQtyPickerPayload(catalog, catIdx, itemIdx) {
