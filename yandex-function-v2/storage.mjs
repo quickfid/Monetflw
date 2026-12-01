@@ -160,12 +160,12 @@ export class YdbStorage {
 
     return driver.tableClient.withSession(async (session) => {
       const { TypedValues } = await import('ydb-sdk');
-      const txSettings = { serializableReadWrite: {} };
+      const txControl = { beginTx: { serializableReadWrite: {} }, commitTx: true };
       const { resultSets } = await session.executeQuery(
         `DECLARE $key AS Utf8;
          SELECT version, state_json FROM Settings WHERE key = $key;`,
         { '$key': TypedValues.utf8('app_state') },
-        txSettings
+        txControl
       );
       const rows = resultSets[0] && resultSets[0].rows;
       const curVer = rows && rows.length ? Number(rows[0].items[0].uint64Value || 1) : 1;
