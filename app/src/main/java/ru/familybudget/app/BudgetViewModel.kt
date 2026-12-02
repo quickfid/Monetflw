@@ -141,6 +141,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var syncing by mutableStateOf(false)
         private set
+    var manualRefreshing by mutableStateOf(false)
+        private set
     var message by mutableStateOf("")
         private set
     var updateInfo by mutableStateOf<UpdateInfo?>(null)
@@ -1042,20 +1044,25 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         if (syncing) return
         viewModelScope.launch {
             syncing = true
-            message = SheetsSync.syncBoth(db, dao, settings.value, lastPullServerMs) { lastPullServerMs = it }
-            syncing = false
+            manualRefreshing = true
+            try {
+                message = SheetsSync.syncBoth(db, dao, settings.value, lastPullServerMs) { lastPullServerMs = it }
+            } finally {
+                syncing = false
+                manualRefreshing = false
+            }
         }
     }
 
     private var lastForegroundSyncMs = 0L
     private var lastPullServerMs = 0L
 
-    /** Тихая синхронизация при открытии приложения: подтягивает операции из Telegram/таблицы и отправляет локальные. */
+    /** Тихая синхронизация при открытии приложения: подтягивает операции из Telegram/ВК/таблицы и отправляет локальные. */
     fun syncOnForeground() {
         val st = settings.value
         if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
         val now = System.currentTimeMillis()
-        if (now - lastForegroundSyncMs < 45_000L) return
+        if (now - lastForegroundSyncMs < 5_000L) return
         lastForegroundSyncMs = now
         viewModelScope.launch {
             syncing = true
