@@ -269,7 +269,36 @@ function buildQtyPickerPayload(catalog, catIdx, itemIdx, returnPage = 0) {
 
 // Память последних реплик для YandexGPT (по peerId, живёт в тёплом инстансе функции)
 const aiHistoryMap = new Map();
+// Трекер сообщений бота для авто-подчистки после долгой паузы (> 3 часов)
+const botMessagesMap = new Map(); // peerId -> { lastAt: number, cmids: number[] }
 let budgetSummaryCache = { ts: 0, text: '' };
+
+function trackBotMessage(peerId, cmid) {
+  if (!cmid) return;
+  const key = String(peerId);
+  const entry = botMessagesMap.get(key) || { lastAt: Date.now(), cmids: [] };
+  entry.lastAt = Date.now();
+  entry.cmids.push(Number(cmid));
+  if (entry.cmids.length > 40) entry.cmids.splice(0, entry.cmids.length - 40);
+  botMessagesMap.set(key, entry);
+}
+
+async function cleanupOldBotMessagesIfIdle(vkMod, vkToken, peerId, vkOpts, force = false) {
+  const key = String(peerId);
+  const entry = botMessagesMap.get(key);
+  if (!entry || !entry.cmids.length) return;
+  const idleMs = Date.now() - entry.lastAt;
+  // Если пауза больше 3 часов (или вызвано принудительно) — подчищаем старые сообщения бота
+  if (!force && idleMs < 3 * 60 * 60 * 1000) return;
+  const toDelete = entry.cmids.slice();
+  entry.cmids = [];
+  entry.lastAt = Date.now();
+  await vkMod.vkCall(vkToken, 'messages.delete', {
+    peer_id: peerId,
+    cmids: toDelete.join(','),
+    delete_for_all: 1
+  }, vkOpts).catch(() => {});
+}
 
 function pushAiHistory(peerId, role, text) {
   const key = String(peerId);
@@ -784,6 +813,22 @@ async function createApp(env = process.env, deps = {}) {
         const text = String(msg.text || '').trim();
         const cleanText = text.replace(/^[^\p{L}\p{N}/]+/u, '').trim();
 
+        // Авто-подчистка старых сообщений бота, если диалога не было больше 3 часов
+        await cleanupOldBotMessagesIfIdle(m.vk, cfg.vkToken, peerId, vkOpts, false);
+
+        // Команда /очистить — вручную подчистить старые сообщения бота и оставить приветствие
+        if (/^(\/очистить|очистить чат)$/i.test(cleanText)) {
+          await cleanupOldBotMessagesIfIdle(m.vk, cfg.vkToken, peerId, vkOpts, true);
+          aiHistoryMap.delete(String(peerId));
+          const speakerName = userNameById(cfg, fromId);
+          const hi = await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
+            text: `✨ Чат почистил! Привет, ${speakerName} 👋 Чем займёмся сегодня — траты, список покупок или просто поболтаем?`,
+            idempotencyKey: `clr:${data.event_id || Date.now()}`
+          }, vkOpts).catch(() => null);
+          if (hi && hi.cmid) trackBotMessage(peerId, hi.cmid);
+          return textResp(200, 'ok');
+        }
+
         // Команда /id — подсказывает peer_id чата/беседы
         if (/^\/id$/i.test(cleanText)) {
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
@@ -839,8 +884,8 @@ async function createApp(env = process.env, deps = {}) {
             }
           }
           const systemPrompt = [
-            `Ты — умный, грамотный и дружелюбный личный семейный помощник Антона и Даши в чате ВКонтакте.`,
-            `Сейчас тебе пишет ${speakerName}. Обращайся на «ты», естественно, тепло и по делу, без канцелярита и лишней воды.`,
+            `Ты — весёлый, общительный, остроумный и грамотный личный семейный помощник Антона и Даши в чате ВКонтакте.`,
+            `Сейчас тебе пишет ${speakerName}. Общайся на «ты», легко, живо, с тёплым юмором и уместными эмодзи — как близкий друг семьи, с которым приятно болтать, но без навязчивости и лишней воды.`,
             ``,
             `Что ты знаешь о системе семьи:`,
             `• В этом чате ВК траты записываются сообщением с суммой (например: «кофе 250», «продукты 1500», «аптека 800»), доходы — с плюсом («+50000 аванс»).`,
@@ -851,11 +896,11 @@ async function createApp(env = process.env, deps = {}) {
             cartContext ? `\nАктуальный список покупок:${cartContext}` : '',
             ``,
             `Правила твоих ответов:`,
-            `1. Отвечай грамотно на чистом русском языке, структурируй длинные ответы короткими пунктами.`,
+            `1. Отвечай грамотно, живо и с позитивом на чистом русском языке; длинные ответы разбивай на короткие пункты.`,
             `2. В вопросах про бюджет, остаток и крупные покупки опирайся ТОЛЬКО на актуальные цифры выше — никогда не выдумывай суммы. Если цифр нет, честно скажи об этом.`,
             `3. В вопросах про еду, рецепты и магазин учитывай текущий список покупок.`,
-            `4. На любые общие, бытовые, детские, автомобильные, технические и жизненные вопросы давай точный, практичный и понятный ответ.`,
-            `5. Если вопрос неоднозначный — дай лучший ответ и при необходимости задай 1 короткий уточняющий вопрос.`
+            `4. На любые общие, бытовые, детские, автомобильные, технические и жизненные вопросы давай точный, практичный и дружелюбный ответ.`,
+            `5. Поддерживай живой диалог: если уместно, задай лёгкий встречный вопрос или подкинь классную идею.`
           ].filter(Boolean).join('\n');
           const history = getAiHistory(peerId);
           const messages = [
@@ -872,7 +917,7 @@ async function createApp(env = process.env, deps = {}) {
             },
             body: JSON.stringify({
               modelUri: `gpt://${folderId}/yandexgpt-lite/latest`,
-              completionOptions: { stream: false, temperature: 0.45, maxTokens: 1000 },
+              completionOptions: { stream: false, temperature: 0.65, maxTokens: 1000 },
               messages
             })
           }).catch(e => ({ _err: String(e && e.message || e) }));
@@ -898,12 +943,13 @@ async function createApp(env = process.env, deps = {}) {
           if (allowedAiPeer > 0 && peerId !== allowedAiPeer) return textResp(200, 'ok');
           if (!cleanText) return textResp(200, 'ok');
           const res = await askYandexGpt(cleanText);
-          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
+          const sentAi = await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
             text: res === null
               ? '⚠️ Для работы YandexGPT Lite добавьте переменную YC_FOLDER_ID в настройках функции Яндекс Облака (и роль ai.languageModels.user сервисному аккаунту).'
               : (res.text || `⚠️ YandexGPT ответил ошибкой: ${res.error}`),
             idempotencyKey: `ai:${data.event_id || Date.now()}`
           }, vkOpts);
+          if (sentAi && sentAi.cmid) trackBotMessage(peerId, sentAi.cmid);
           return textResp(200, 'ok');
         }
 
@@ -953,10 +999,11 @@ async function createApp(env = process.env, deps = {}) {
         if (!looksLikeTx && !isBudgetCommand && cleanText.length >= 2 && String(env.YC_FOLDER_ID || '').trim()) {
           const res = await askYandexGpt(cleanText);
           if (res && res.text) {
-            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
+            const sentDm = await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
               text: res.text,
               idempotencyKey: `aidm:${data.event_id || Date.now()}`
             }, vkOpts);
+            if (sentDm && sentDm.cmid) trackBotMessage(peerId, sentDm.cmid);
             return textResp(200, 'ok');
           }
         }
