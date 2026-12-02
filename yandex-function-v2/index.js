@@ -949,7 +949,7 @@ async function createApp(env = process.env, deps = {}) {
           try {
             const stH = await service.getState();
             const mapH = stH && stH.aiHistory && Array.isArray(stH.aiHistory[String(peerId)]) ? stH.aiHistory[String(peerId)] : null;
-            if (mapH && mapH.length > persistedHistory.length) persistedHistory = mapH.slice(-10);
+            if (mapH && mapH.length > persistedHistory.length) persistedHistory = mapH.slice(-6);
           } catch {}
           const nowDate = new Date();
           const daysInMonth = new Date(nowDate.getFullYear(), nowDate.getMonth() + 1, 0).getDate();
@@ -1110,34 +1110,55 @@ async function createApp(env = process.env, deps = {}) {
             ackCmid = ack && ack.cmid ? ack.cmid : null;
           }
           const fetchImpl = deps.fetchImpl || globalThis.fetch;
-          // ИИ-подсказка категории для редких/нестандартных трат (если правила GAS не знают слово)
+          // ИИ-классификация с вечным кэшем слов в YDB (повторные слова = 0 токенов, 0 ₽!)
           let gasBody = rawBody;
           if (looksLikeTx && !cleanText.startsWith('+') && String(env.YC_FOLDER_ID || '').trim()) {
             try {
-              const iam = await getYcIamToken();
-              if (iam) {
-                const catsList = 'Продукты, Кофейни и пекарни, Кафе и рестораны, Транспорт, Маркетплейсы, Траты на ребёнка, Здоровье, Дом и быт, Одежда и обувь, Стрижка, маникюр, Спорт, Подарки, Развлечения, Связь и интернет, Коммунальные платежи, Подписки, Аренда квартиры, Кредит, Сплит и рассрочки, Прочие расходы';
-                const ctrl = new AbortController();
-                const t = setTimeout(() => ctrl.abort(), 4000);
-                const cResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iam}`, 'x-folder-id': String(env.YC_FOLDER_ID).trim() },
-                  body: JSON.stringify({
-                    modelUri: `gpt://${String(env.YC_FOLDER_ID).trim()}/yandexgpt-lite/latest`,
-                    completionOptions: { stream: false, temperature: 0.0, maxTokens: '20' },
-                    messages: [
-                      { role: 'system', text: `Определи одну самую подходящую категорию для траты из списка: ${catsList}. Подсказка: любая еда, напитки, соки, алкоголь (пиво, пивасик, вино), закуски и снеки — это «Продукты»; кофе, капучино, булочки и выпечка — это «Кофейни и пекарни». Ответь ТОЛЬКО названием категории без точек и пояснений.` },
-                      { role: 'user', text: cleanText }
-                    ]
-                  }),
-                  signal: ctrl.signal
-                }).then(r => r.json()).catch(() => null);
-                clearTimeout(t);
-                const allowedCats = ['Продукты', 'Кофейни и пекарни', 'Кафе и рестораны', 'Транспорт', 'Маркетплейсы', 'Траты на ребёнка', 'Здоровье', 'Дом и быт', 'Одежда и обувь', 'Стрижка, маникюр', 'Спорт', 'Подарки', 'Развлечения', 'Связь и интернет', 'Коммунальные платежи', 'Подписки', 'Аренда квартиры', 'Кредит', 'Сплит и рассрочки', 'Прочие расходы'];
-                const rawCat = cResp && cResp.result && cResp.result.alternatives && cResp.result.alternatives[0] && cResp.result.alternatives[0].message && cResp.result.alternatives[0].message.text;
-                const cleanCat = rawCat ? String(rawCat).trim().replace(/[.«»"']/g, '') : '';
-                const matchedCat = allowedCats.find(c => c.toLowerCase() === cleanCat.toLowerCase()) || allowedCats.find(c => cleanCat.toLowerCase().includes(c.toLowerCase()));
-                if (matchedCat) gasBody = JSON.stringify({ ...data, aiCategory: matchedCat });
+              const wordKey = cleanText.replace(/\d+([.,]\d+)?/g, '').replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 40);
+              let cachedCat = '';
+              if (wordKey) {
+                const stC = await service.getState().catch(() => null);
+                if (stC && stC.catCache && stC.catCache[wordKey]) cachedCat = String(stC.catCache[wordKey]);
+              }
+              if (cachedCat) {
+                gasBody = JSON.stringify({ ...data, aiCategory: cachedCat });
+              } else {
+                const iam = await getYcIamToken();
+                if (iam) {
+                  const catsList = 'Продукты, Кофейни и пекарни, Кафе и рестораны, Транспорт, Маркетплейсы, Траты на ребёнка, Здоровье, Дом и быт, Одежда и обувь, Стрижка, маникюр, Спорт, Подарки, Развлечения, Связь и интернет, Коммунальные платежи, Подписки, Аренда квартиры, Кредит, Сплит и рассрочки, Прочие расходы';
+                  const ctrl = new AbortController();
+                  const t = setTimeout(() => ctrl.abort(), 4000);
+                  const cResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iam}`, 'x-folder-id': String(env.YC_FOLDER_ID).trim() },
+                    body: JSON.stringify({
+                      modelUri: `gpt://${String(env.YC_FOLDER_ID).trim()}/yandexgpt-lite/latest`,
+                      completionOptions: { stream: false, temperature: 0.0, maxTokens: '15' },
+                      messages: [
+                        { role: 'system', text: `Категория из списка: ${catsList}. Еда/напитки/алкоголь/закуски=Продукты; кофе/выпечка=Кофейни и пекарни. Ответь ТОЛЬКО названием.` },
+                        { role: 'user', text: wordKey || cleanText }
+                      ]
+                    }),
+                    signal: ctrl.signal
+                  }).then(r => r.json()).catch(() => null);
+                  clearTimeout(t);
+                  const allowedCats = ['Продукты', 'Кофейни и пекарни', 'Кафе и рестораны', 'Транспорт', 'Маркетплейсы', 'Траты на ребёнка', 'Здоровье', 'Дом и быт', 'Одежда и обувь', 'Стрижка, маникюр', 'Спорт', 'Подарки', 'Развлечения', 'Связь и интернет', 'Коммунальные платежи', 'Подписки', 'Аренда квартиры', 'Кредит', 'Сплит и рассрочки', 'Прочие расходы'];
+                  const rawCat = cResp && cResp.result && cResp.result.alternatives && cResp.result.alternatives[0] && cResp.result.alternatives[0].message && cResp.result.alternatives[0].message.text;
+                  const cleanCat = rawCat ? String(rawCat).trim().replace(/[.«»"']/g, '') : '';
+                  const matchedCat = allowedCats.find(c => c.toLowerCase() === cleanCat.toLowerCase()) || allowedCats.find(c => cleanCat.toLowerCase().includes(c.toLowerCase()));
+                  if (matchedCat) {
+                    gasBody = JSON.stringify({ ...data, aiCategory: matchedCat });
+                    if (wordKey) {
+                      await service.mutate(fromId, (s) => {
+                        if (!s.catCache || typeof s.catCache !== 'object') s.catCache = {};
+                        s.catCache[wordKey] = matchedCat;
+                        const keys = Object.keys(s.catCache);
+                        if (keys.length > 300) delete s.catCache[keys[0]];
+                        return {};
+                      }).catch(() => {});
+                    }
+                  }
+                }
               }
             } catch {}
           }
