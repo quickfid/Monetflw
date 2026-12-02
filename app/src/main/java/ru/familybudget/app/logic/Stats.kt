@@ -133,8 +133,10 @@ object Stats {
             else -> 0
         }
         val safeDaily = if ((isCurrent || isNextMonthFromEnd) && daysLeft > 0) {
-            val pool = if (budget > 0) budget - summary.expense - billsRemaining
-            else summary.opening + incomeTotal - summary.expense - billsRemaining
+            // Единая формула: Общий доход − Обязательные платежи − уже потраченные обычные траты = свободные деньги / оставшиеся дни
+            val pool = if (incomeTotal > 0L) incomeTotal - summary.expense - billsRemaining
+            else if (budget > 0L) budget - summary.expense - billsRemaining
+            else summary.opening - summary.expense - billsRemaining
             (pool / daysLeft).coerceAtLeast(0L)
         } else 0L
         val verdict = when {
