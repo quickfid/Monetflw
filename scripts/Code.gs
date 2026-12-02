@@ -2260,13 +2260,16 @@ function setupBeautifulTemplate() {
 
 // ═════════════════════════ УТРЕННЯЯ СВОДКА ДЛЯ ОБОИХ (08:30–09:00) ═════════════════════════
 /**
- * Настраивает ежедневный утренний триггер (08:00–09:00 по времени таблицы).
+ * Настраивает ежедневные триггеры:
+ * - Утренняя сводка в ~08:30 (sendMorningDigest)
+ * - Вечерняя сводка и пожелания в ~21:00 (sendEveningDigest)
  * Запустите 1 раз из редактора Apps Script: выбрать setupMorningDigestTrigger → ▶ Выполнить.
  */
 function setupMorningDigestTrigger() {
   const triggers = ScriptApp.getProjectTriggers();
   for (let i = 0; i < triggers.length; i++) {
-    if (triggers[i].getHandlerFunction() === 'sendMorningDigest') {
+    const fn = triggers[i].getHandlerFunction();
+    if (fn === 'sendMorningDigest' || fn === 'sendEveningDigest') {
       ScriptApp.deleteTrigger(triggers[i]);
     }
   }
@@ -2275,6 +2278,12 @@ function setupMorningDigestTrigger() {
     .everyDays(1)
     .atHour(8)
     .nearMinute(30)
+    .create();
+  ScriptApp.newTrigger('sendEveningDigest')
+    .timeBased()
+    .everyDays(1)
+    .atHour(21)
+    .nearMinute(0)
     .create();
 }
 
@@ -2345,5 +2354,71 @@ function sendMorningDigest() {
     }
   }
 }
+
+/**
+ * Вечерняя сводка и пожелания для Антона и Даши в VK (~21:00):
+ * - итоги трат за сегодня (или похвала за день без трат),
+ * - остаток по плану на месяц,
+ * - тёплое вечернее пожелание.
+ */
+function sendEveningDigest() {
+  const ss = openSpreadsheet_();
+  const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
+  const now = new Date();
+  const todayStr = Utilities.formatDate(now, tz, 'yyyy-MM-dd');
+  const dayOfMonth = Number(todayStr.slice(8, 10));
+  const year = Number(todayStr.slice(0, 4));
+  const month = Number(todayStr.slice(5, 7));
+  const daysInMonth = new Date(year, month, 0).getDate();
+  const daysLeft = Math.max(1, daysInMonth - dayOfMonth);
+
+  const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
+  const props = PropertiesService.getScriptProperties();
+  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 94000;
+
+  const wishesAnton = [
+    'Спокойного вечера и хорошего отдыха! 🌙',
+    'Отличный день позади — пора перезагрузиться и отдохнуть 🛋️',
+    'Хорошего вечера! Завтра новый день и новые победы ✨',
+    'Уютного вечера вам обоим! Не забудь отдохнуть 🌙'
+  ];
+  const wishesDasha = [
+    'Уютного и тёплого вечера! Отдохни как следует 🌙✨',
+    'Спокойной ночи и сладких снов! Ты сегодня умница 💛',
+    'Тёплого вечера, чашечку чая и полного отдыха 🍵🌙',
+    'Пусть вечер будет лёгким и приятным! Хорошего отдыха ✨'
+  ];
+
+  const recipients = [PEOPLE.anton, PEOPLE.dasha];
+  for (let i = 0; i < recipients.length; i++) {
+    const who = recipients[i];
+    if (!who || !who.vk) continue;
+    const st = computeStats_(ops, who, todayStr);
+    const remaining = monthBudget - st.monthFam;
+    const wishes = who.key === 'dasha' ? wishesDasha : wishesAnton;
+    const wish = wishes[dayOfMonth % wishes.length];
+
+    const lines = [];
+    lines.push('🌙 Вечерняя сводка, ' + who.nick + '!');
+    lines.push('');
+    if (st.dayFam > 0) {
+      lines.push('🧾 Сегодня потрачено: ' + fmt_(st.dayFam) + ' (из них твои: ' + fmt_(st.dayMe) + ')');
+    } else {
+      lines.push('🎉 Сегодня вообще без трат — отличный результат!');
+    }
+    if (remaining >= 0) {
+      lines.push('💰 Осталось по плану: ' + fmt_(remaining) + ' (на ' + daysLeft + ' дн.)');
+    } else {
+      lines.push('⚠️ План превышен на ' + fmt_(-remaining));
+    }
+    lines.push('');
+    lines.push(wish);
+
+    if (typeof vkSend_ === 'function') {
+      vkSend_(who.vk, lines.join('\n'));
+    }
+  }
+}
+
 
 
