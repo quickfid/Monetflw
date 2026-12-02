@@ -103,7 +103,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     init {
         viewModelScope.launch {
             val existing = dao.categoriesOnce().map { it.name.lowercase() }.toSet()
-            listOf("Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки").forEach { name ->
+            listOf("Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки", "Кофейни и пекарни").forEach { name ->
                 if (name.lowercase() !in existing) {
                     dao.insertCategory(Category(name = name, isIncome = false))
                 }
