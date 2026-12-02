@@ -267,6 +267,22 @@ function buildQtyPickerPayload(catalog, catIdx, itemIdx, returnPage = 0) {
   return { text: `⚖️ ${name} — выберите вес / фасовку:`, keyboard: { inline: true, buttons } };
 }
 
+// Память последних реплик для YandexGPT (по peerId, живёт в тёплом инстансе функции)
+const aiHistoryMap = new Map();
+
+function pushAiHistory(peerId, role, text) {
+  const key = String(peerId);
+  const list = aiHistoryMap.get(key) || [];
+  list.push({ role, text: String(text || '').slice(0, 800) });
+  if (list.length > 8) list.splice(0, list.length - 8);
+  aiHistoryMap.set(key, list);
+  return list;
+}
+
+function getAiHistory(peerId) {
+  return (aiHistoryMap.get(String(peerId)) || []).slice(-8);
+}
+
 async function createApp(env = process.env, deps = {}) {
   const m = await getModules();
   const cfg = m.config.loadConfig(env);
