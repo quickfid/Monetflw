@@ -1118,7 +1118,7 @@ async function createApp(env = process.env, deps = {}) {
               if (iam) {
                 const catsList = 'Продукты, Кофейни и пекарни, Кафе и рестораны, Транспорт, Маркетплейсы, Траты на ребёнка, Здоровье, Дом и быт, Одежда и обувь, Стрижка, маникюр, Спорт, Подарки, Развлечения, Связь и интернет, Коммунальные платежи, Подписки, Аренда квартиры, Кредит, Сплит и рассрочки, Прочие расходы';
                 const ctrl = new AbortController();
-                const t = setTimeout(() => ctrl.abort(), 2200);
+                const t = setTimeout(() => ctrl.abort(), 4000);
                 const cResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
                   method: 'POST',
                   headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iam}`, 'x-folder-id': String(env.YC_FOLDER_ID).trim() },
@@ -1126,7 +1126,7 @@ async function createApp(env = process.env, deps = {}) {
                     modelUri: `gpt://${String(env.YC_FOLDER_ID).trim()}/yandexgpt-lite/latest`,
                     completionOptions: { stream: false, temperature: 0.0, maxTokens: '20' },
                     messages: [
-                      { role: 'system', text: `Определи одну самую подходящую категорию для траты из списка: ${catsList}. Ответь ТОЛЬКО названием категории без точек и пояснений.` },
+                      { role: 'system', text: `Определи одну самую подходящую категорию для траты из списка: ${catsList}. Подсказка: любая еда, напитки, соки, алкоголь (пиво, пивасик, вино), закуски и снеки — это «Продукты»; кофе, капучино, булочки и выпечка — это «Кофейни и пекарни». Ответь ТОЛЬКО названием категории без точек и пояснений.` },
                       { role: 'user', text: cleanText }
                     ]
                   }),
