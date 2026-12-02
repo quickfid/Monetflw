@@ -207,7 +207,7 @@ private fun SwipeableOperationRow(
             when (value) {
                 SwipeToDismissBoxValue.EndToStart -> {
                     onDelete()
-                    false
+                    true
                 }
                 SwipeToDismissBoxValue.StartToEnd -> {
                     onRepeatToday()
