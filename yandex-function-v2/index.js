@@ -836,8 +836,8 @@ async function createApp(env = process.env, deps = {}) {
           return textResp(200, 'ok');
         }
 
-        // Диагностическая команда /статус — показывает, что реально видит ИИ (бюджет + покупки + память)
-        if (/^\/статус$/i.test(cleanText)) {
+        // Диагностическая команда /статус (или просто «статус») — показывает, что реально видит ИИ
+        if (/^\/?статус$/i.test(cleanText)) {
           let stInfo = 'YDB недоступна';
           try {
             const st = await service.getState();
@@ -884,13 +884,32 @@ async function createApp(env = process.env, deps = {}) {
           try {
             const st = await service.getState();
             const items = st && st.activeList && Array.isArray(st.activeList.items) ? st.activeList.items : [];
+            const activeNamesLower = new Set(items.map(it => String(it.name || '').trim().toLowerCase()));
+            const parts = [];
             if (items.length > 0) {
-              const names = items.slice(0, 20).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
-              cartContext = ` Сейчас в общем списке покупок: ${names}.`;
-            } else if (st && Array.isArray(st.lastBoughtItems) && st.lastBoughtItems.length > 0) {
-              const names = st.lastBoughtItems.slice(0, 25).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
-              cartContext = ` Недавно купленные продукты (последний завершённый список покупок): ${names}.`;
+              const names = items.slice(0, 25).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
+              parts.push(`Сейчас в активной корзине: ${names}.`);
             }
+            if (st && Array.isArray(st.lastBoughtItems) && st.lastBoughtItems.length > 0) {
+              const names = st.lastBoughtItems.slice(0, 25).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
+              parts.push(`Последняя завершённая покупка (то, что уже купили и есть дома): ${names}.`);
+            }
+            if (st && st.frequentItems && typeof st.frequentItems === 'object') {
+              const topFreq = Object.entries(st.frequentItems)
+                .sort((a, b) => b[1] - a[1])
+                .slice(0, 15)
+                .map(([name]) => name);
+              if (topFreq.length > 0) {
+                parts.push(`Семья обычно регулярно покупает: ${topFreq.join(', ')}.`);
+                if (items.length > 0) {
+                  const missingUsual = topFreq.filter(n => !activeNamesLower.has(n.toLowerCase())).slice(0, 10);
+                  if (missingUsual.length > 0) {
+                    parts.push(`Из обычных покупок сейчас НЕ добавлено в корзину: ${missingUsual.join(', ')}.`);
+                  }
+                }
+              }
+            }
+            if (parts.length > 0) cartContext = ' ' + parts.join(' ');
           } catch {}
           let budgetContext = '';
           if (cfg.gasUrl) {
@@ -952,12 +971,13 @@ async function createApp(env = process.env, deps = {}) {
               : `\nСейчас цифры бюджета из Google Таблицы временно не подгрузились (не выдумывай их — если спросят про точные суммы, скажи с юмором, что таблица задумалась, и предложи написать «месяц» или переспросить через пару секунд).`,
             cartContext ? `\nТекущий список покупок:${cartContext}` : '',
             ``,
-            `Строгие правила:`,
-            `1. НИКОГДА не упоминай слова «блок», «промпт», «инструкция» или «системное сообщение» и не отправляй пользователя «смотреть блок» — называй цифры прямо в ответе.`,
+            `Строгие правила и сценарии:`,
+            `1. НИКОГДА не упоминай слова «блок», «промпт», «инструкция» или «системное сообщение» и не отправляй пользователя «смотреть блок» — называй цифры и продукты прямо в ответе.`,
             `2. НИКОГДА не отвечай шаблонно («Привет! Всё в порядке!») на конкретный вопрос — отвечай строго по сути вопроса и по контексту предыдущих сообщений.`,
-            `3. В вопросах про деньги, остаток и траты называй ТОЛЬКО точные свежие цифры из блока знаний выше (никогда не повторяй старые ошибочные суммы из прошлых сообщений).`,
-            `4. В вопросах про еду, рецепты и покупки учитывай текущий список покупок.`,
-            `5. Отвечай грамотно на чистом русском языке, структурируй советы короткими пунктами, поддерживай живой и весёлый диалог.`
+            `3. ДЕНЬГИ И ЛИМИТЫ: на вопросы «сколько могу потратить», «можно ли купить за X», «куда уходят деньги» — опирайся ТОЛЬКО на свежие цифры выше (никогда не повторяй старые ошибочные суммы).`,
+            `4. ЕДА И РЕЦЕПТЫ: на вопросы «что приготовить на ужин/завтрак/обед» — предлагай 2–3 конкретных вкусных блюда из продуктов в «Последней завершённой покупке» или в «Активной корзине».`,
+            `5. ЗАБЫТЫЕ ПОКУПКИ: на вопросы «что я забыл купить?» или «что ещё взять?» — сравни текущую корзину с регулярными покупками семьи и подскажи, чего не хватает.`,
+            `6. БЫТ, СЕМЬЯ И ОБЩЕНИЕ: помогай с идеями подарков, досугом с ребёнком, планированием покупок, авто, домом и любыми жизненными вопросами. Отвечай живо, грамотно, по пунктам и с лёгким добрым юмором.`
           ].filter(Boolean).join('\n');
           const messages = [
             { role: 'system', text: systemPrompt },

@@ -301,7 +301,19 @@ export class ShoppingService {
       const boughtEffective = boughtCount === 0 ? total : boughtCount;
       const boughtList = boughtCount === 0 ? items : items.filter(i => i.status === 'bought');
       if (boughtList.length > 0) {
+        // Перезаписываем последний купленный список свежими продуктами
         state.lastBoughtItems = boughtList.slice(0, 30).map(i => ({ name: i.name, qty: i.qty || '' }));
+        state.lastBoughtAt = Date.now();
+        // Запоминаем регулярные покупки семьи (счётчик частоты)
+        if (!state.frequentItems || typeof state.frequentItems !== 'object') state.frequentItems = {};
+        for (const it of boughtList) {
+          const key = String(it.name || '').trim();
+          if (!key) continue;
+          state.frequentItems[key] = (Number(state.frequentItems[key]) || 0) + 1;
+        }
+        // Оставляем топ-50 самых частых продуктов, чтобы не раздувать YDB
+        const entries = Object.entries(state.frequentItems).sort((a, b) => b[1] - a[1]).slice(0, 50);
+        state.frequentItems = Object.fromEntries(entries);
       }
 
       state.activeList = {
