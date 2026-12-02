@@ -810,13 +810,13 @@ async function createApp(env = process.env, deps = {}) {
         // Остальные сообщения (траты) проксируем в Google Apps Script, если настроен
         if (cfg.gasUrl) {
           const looksLikeTx = /\d/.test(cleanText) && cleanText.length <= 120;
-          let ackMsgId = null;
+          let ackCmid = null;
           if (looksLikeTx) {
             const ack = await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
               text: `⏳ Записываю: ${cleanText}...`,
               idempotencyKey: `txack:${data.event_id || Date.now()}`
             }, vkOpts).catch(() => null);
-            ackMsgId = ack && ack.messageId ? ack.messageId : null;
+            ackCmid = ack && ack.cmid ? ack.cmid : null;
           }
           const fetchImpl = deps.fetchImpl || globalThis.fetch;
           await fetchImpl(cfg.gasUrl, {
@@ -825,8 +825,12 @@ async function createApp(env = process.env, deps = {}) {
             body: rawBody,
             redirect: 'follow'
           }).catch(() => {});
-          if (ackMsgId && typeof m.vk.deleteMessage === 'function') {
-            await m.vk.deleteMessage(cfg.vkToken, peerId, ackMsgId, vkOpts).catch(() => {});
+          if (ackCmid) {
+            await m.vk.vkCall(cfg.vkToken, 'messages.delete', {
+              peer_id: peerId,
+              cmids: ackCmid,
+              delete_for_all: 1
+            }, vkOpts).catch(() => {});
           }
         }
         return textResp(200, 'ok');
