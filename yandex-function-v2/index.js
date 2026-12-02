@@ -784,7 +784,7 @@ async function createApp(env = process.env, deps = {}) {
           if (!folderId || (!apiKey && !iamToken)) return null;
           const fetchImpl = deps.fetchImpl || globalThis.fetch;
           const authHeader = apiKey ? `Api-Key ${apiKey}` : `Bearer ${iamToken}`;
-          const aiResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
+          const rawResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -802,10 +802,16 @@ async function createApp(env = process.env, deps = {}) {
                 { role: 'user', text: userText }
               ]
             })
-          }).then(r => r.json()).catch(() => null);
+          }).catch(e => ({ _err: String(e && e.message || e) }));
+          if (rawResp && rawResp._err) return { error: `Сетевая ошибка: ${rawResp._err}` };
+          const status = rawResp ? rawResp.status : 0;
+          const aiResp = rawResp && typeof rawResp.json === 'function' ? await rawResp.json().catch(() => null) : null;
           const reply = aiResp && aiResp.result && aiResp.result.alternatives && aiResp.result.alternatives[0] &&
             aiResp.result.alternatives[0].message && aiResp.result.alternatives[0].message.text;
-          return reply ? String(reply).trim() : '';
+          if (reply) return { text: String(reply).trim() };
+          const errMsg = (aiResp && aiResp.error && (aiResp.error.message || JSON.stringify(aiResp.error))) ||
+            (aiResp && aiResp.message) || `HTTP ${status}`;
+          return { error: errMsg };
         }
 
         // Отдельный чат / беседа сообщества (peer_id >= 2000000000) → живой ИИ YandexGPT Lite
@@ -813,11 +819,11 @@ async function createApp(env = process.env, deps = {}) {
           const allowedAiPeer = Number(env.AI_CHAT_PEER_ID || 0);
           if (allowedAiPeer > 0 && peerId !== allowedAiPeer) return textResp(200, 'ok');
           if (!cleanText) return textResp(200, 'ok');
-          const reply = await askYandexGpt(cleanText);
+          const res = await askYandexGpt(cleanText);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
-            text: reply === null
+            text: res === null
               ? '⚠️ Для работы YandexGPT Lite добавьте переменную YC_FOLDER_ID в настройках функции Яндекс Облака (и роль ai.languageModels.user сервисному аккаунту).'
-              : (reply || 'Не удалось получить ответ от YandexGPT Lite. Проверьте роль ai.languageModels.user у сервисного аккаунта.'),
+              : (res.text || `⚠️ YandexGPT ответил ошибкой: ${res.error}`),
             idempotencyKey: `ai:${data.event_id || Date.now()}`
           }, vkOpts);
           return textResp(200, 'ok');
@@ -867,10 +873,10 @@ async function createApp(env = process.env, deps = {}) {
         const isBudgetCommand = /^(привет|здравствуй|добрый|доброе|хай|hi|hello|сегодня|вчера|неделя|месяц|итоги|баланс|статистика|отмена|удалить|помощь|help|меню|старт|начать|покупки|список|спасибо|спс)(\s|$)/i.test(cleanText);
         const looksLikeTx = /\d/.test(cleanText) && cleanText.length <= 120;
         if (!looksLikeTx && !isBudgetCommand && cleanText.length >= 2 && String(env.YC_FOLDER_ID || '').trim()) {
-          const reply = await askYandexGpt(cleanText);
-          if (reply) {
+          const res = await askYandexGpt(cleanText);
+          if (res && res.text) {
             await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
-              text: reply,
+              text: res.text,
               idempotencyKey: `aidm:${data.event_id || Date.now()}`
             }, vkOpts);
             return textResp(200, 'ok');
