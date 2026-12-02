@@ -57,6 +57,7 @@ function doPost(e) {
       case 'getOperations': return getOperations_(data);
       case 'deleteOperation': return deleteOperation_(data);
       case 'deleteOperationsBatch': return deleteOperationsBatch_(data);
+      case 'getSummary': return getSummary_();
       case 'clearAll': return clearAll_();
       case 'getShopState': return json_({ ok: true, state: PropertiesService.getScriptProperties().getProperty('VK_SHOP_STATE') || '' });
       case 'setShopState':
@@ -143,6 +144,30 @@ function clearAll_() {
     } catch (_) {}
 
     return json_({ ok: true, cleared: clearedOps });
+  });
+}
+
+function getSummary_() {
+  const ss = openSpreadsheet_();
+  const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
+  const todayStr = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
+  const st = computeStats_(ops, PEOPLE.anton, todayStr);
+  const props = PropertiesService.getScriptProperties();
+  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 94000;
+  const topCats = Object.keys(st.cats)
+    .sort(function (a, b) { return st.cats[b] - st.cats[a]; })
+    .slice(0, 6)
+    .map(function (c) { return { name: c, sum: Math.round(st.cats[c]) }; });
+  return json_({
+    ok: true,
+    today: todayStr,
+    daySpent: Math.round(st.dayFam),
+    monthSpent: Math.round(st.monthFam),
+    monthIncome: Math.round(st.monthIncome),
+    monthBudget: monthBudget,
+    remaining: Math.round(monthBudget - st.monthFam),
+    topCats: topCats
   });
 }
 
