@@ -299,6 +299,10 @@ export class ShoppingService {
       const missing = boughtCount === 0 ? [] : items.filter(i => i.status !== 'bought');
       const total = items.length;
       const boughtEffective = boughtCount === 0 ? total : boughtCount;
+      const boughtList = boughtCount === 0 ? items : items.filter(i => i.status === 'bought');
+      if (boughtList.length > 0) {
+        state.lastBoughtItems = boughtList.slice(0, 30).map(i => ({ name: i.name, qty: i.qty || '' }));
+      }
 
       state.activeList = {
         id: crypto.randomUUID(),

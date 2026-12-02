@@ -854,15 +854,9 @@ async function createApp(env = process.env, deps = {}) {
             if (items.length > 0) {
               const names = items.slice(0, 20).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
               cartContext = ` Сейчас в общем списке покупок: ${names}.`;
-            } else if (st && Array.isArray(st.history) && st.history.length > 0) {
-              const lastList = st.history[0];
-              const bought = lastList && Array.isArray(lastList.items)
-                ? lastList.items.filter(it => it.status !== 'missing')
-                : [];
-              if (bought.length > 0) {
-                const names = bought.slice(0, 20).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
-                cartContext = ` Недавно купленные продукты (последний завершённый список покупок): ${names}.`;
-              }
+            } else if (st && Array.isArray(st.lastBoughtItems) && st.lastBoughtItems.length > 0) {
+              const names = st.lastBoughtItems.slice(0, 25).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
+              cartContext = ` Недавно купленные продукты (последний завершённый список покупок): ${names}.`;
             }
           } catch {}
           let budgetContext = '';
