@@ -874,10 +874,11 @@ async function createApp(env = process.env, deps = {}) {
                 }).then(r => r.json()).catch(() => null);
                 clearTimeout(timer);
                 if (sResp && sResp.ok) {
+                  const fmtRub = (n) => `${Math.round(Number(n) || 0).toLocaleString('ru-RU')} ₽`;
                   const catsStr = Array.isArray(sResp.topCats) && sResp.topCats.length
-                    ? ' Главные категории трат: ' + sResp.topCats.map(c => `${c.name} — ${c.sum} ₽`).join(', ') + '.'
+                    ? ' Главные категории трат: ' + sResp.topCats.map(c => `${c.name} — ${fmtRub(c.sum)}`).join(', ') + '.'
                     : '';
-                  budgetContext = ` Реальные финансы семьи за этот месяц (${sResp.today}): потрачено ${sResp.monthSpent} ₽ (сегодня ${sResp.daySpent} ₽), доходы ${sResp.monthIncome} ₽, план на месяц ${sResp.monthBudget} ₽, осталось по плану ${sResp.remaining} ₽.${catsStr}`;
+                  budgetContext = ` Реальные финансы семьи за этот месяц (${sResp.today}): потрачено ${fmtRub(sResp.monthSpent)} (сегодня ${fmtRub(sResp.daySpent)}), доходы ${fmtRub(sResp.monthIncome)}, план на месяц ${fmtRub(sResp.monthBudget)}, осталось по плану ${fmtRub(sResp.remaining)}.${catsStr}`;
                   budgetSummaryCache = { ts: nowTs, text: budgetContext };
                 }
               } catch {}
@@ -993,9 +994,12 @@ async function createApp(env = process.env, deps = {}) {
           return textResp(200, 'ok');
         }
 
-        // Если в личном чате обычный вопрос без цифр и не команда бюджета — отвечает YandexGPT Lite (если настроен YC_FOLDER_ID)
+        // Если в личном чате обычный вопрос или фраза (а не короткая запись траты и не команда бюджета) — отвечает YandexGPT Lite
         const isBudgetCommand = /^(привет|здравствуй|добрый|доброе|хай|hi|hello|сегодня|вчера|неделя|месяц|итоги|баланс|статистика|отмена|удалить|помощь|help|меню|старт|начать|покупки|список|спасибо|спс)(\s|$)/i.test(cleanText);
-        const looksLikeTx = /\d/.test(cleanText) && cleanText.length <= 120;
+        const isQuestion = /\?/.test(cleanText) || /^(почему|зачем|сколько|как|что|где|когда|какой|какая|какие|кто|куда|откуда|можно|могу|можем|подскажи|расскажи|объясни|посчитай|придумай|посоветуй|а\s+почему|а\s+сколько|а\s+как)(\s|$)/i.test(cleanText);
+        const wordsCount = cleanText.split(/\s+/).filter(Boolean).length;
+        // Трата — это короткая запись (1–5 слов) с числом и БЕЗ вопросительных слов/знака вопроса
+        const looksLikeTx = !isQuestion && /\d/.test(cleanText) && wordsCount <= 5 && cleanText.length <= 60;
         if (!looksLikeTx && !isBudgetCommand && cleanText.length >= 2 && String(env.YC_FOLDER_ID || '').trim()) {
           const res = await askYandexGpt(cleanText);
           if (res && res.text) {
