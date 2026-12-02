@@ -156,7 +156,11 @@ function getSummary_() {
   const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
   const st = computeStats_(ops, PEOPLE.anton, todayStr);
   const props = PropertiesService.getScriptProperties();
-  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 94000;
+  const customBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 0;
+  const mandatoryLeft = Number(props.getProperty('MANDATORY_REMAINING_RUB')) || 0;
+  // Единая формула: если есть реальный доход за месяц — считаем от него (минус траты и оставшиеся обязательные)
+  const baseTotal = st.monthIncome > 0 ? st.monthIncome : (customBudget > 0 ? customBudget : 94000);
+  const remaining = Math.max(0, Math.round(baseTotal - st.monthFam - mandatoryLeft));
   const topCats = Object.keys(st.cats)
     .sort(function (a, b) { return st.cats[b] - st.cats[a]; })
     .slice(0, 6)
@@ -167,8 +171,8 @@ function getSummary_() {
     daySpent: Math.round(st.dayFam),
     monthSpent: Math.round(st.monthFam),
     monthIncome: Math.round(st.monthIncome),
-    monthBudget: monthBudget,
-    remaining: Math.round(monthBudget - st.monthFam),
+    monthBudget: Math.round(baseTotal),
+    remaining: remaining,
     topCats: topCats
   });
 }
