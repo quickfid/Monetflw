@@ -498,11 +498,8 @@ private fun BudgetApp() {
                     AnimatedContent(
                         targetState = tab,
                         transitionSpec = {
-                            val dir = if (targetState > initialState) 1 else -1
-                            (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
-                                slideInHorizontally(tween(220, easing = FastOutSlowInEasing)) { dir * it / 18 }) togetherWith
-                                (fadeOut(tween(160, easing = FastOutSlowInEasing)) +
-                                    slideOutHorizontally(tween(160, easing = FastOutSlowInEasing)) { -dir * it / 22 })
+                            fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                                fadeOut(tween(110, easing = FastOutSlowInEasing))
                         },
                         label = "mainTab"
                     ) { currentTab ->
