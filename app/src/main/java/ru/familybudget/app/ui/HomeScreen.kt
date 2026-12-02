@@ -261,8 +261,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
 
     PullToRefreshBox(
-        isRefreshing = vm.syncing,
-        onRefresh = { vm.sync() },
+        isRefreshing = vm.manualRefreshing,
+        onRefresh = { vm.syncAll() },
         modifier = Modifier.fillMaxSize().padding(padding)
     ) {
     LazyColumn(
