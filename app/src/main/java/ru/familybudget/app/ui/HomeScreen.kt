@@ -366,10 +366,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         item(key = "hero_balance") {
             val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
             val totalIncome = if (plannedIncome > 0L) plannedIncome else md.budget
-            val activeBills = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
-            val billsPaid = activeBills.filter { it.id in md.paid }.sumOf { it.amount }
-            val billsRemaining = activeBills.filter { it.id !in md.paid }.sumOf { it.amount }
-            val mandatoryTotal = billsPaid + billsRemaining
+            val mandatoryTotal = md.summary.mandatoryTotal
+            val billsRemaining = md.summary.mandatoryUnpaid
+            val billsPaid = (mandatoryTotal - billsRemaining).coerceAtLeast(0L)
             // Свободные деньги = Общий доход − Обязательные платежи
             val planBudget = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
             // Обычные траты (без оплаченных обязательных, т.к. обязательные уже вычтены из свободных денег)
