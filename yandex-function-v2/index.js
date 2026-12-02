@@ -865,10 +865,10 @@ async function createApp(env = process.env, deps = {}) {
               try {
                 const ctrl = new AbortController();
                 const timer = setTimeout(() => ctrl.abort(), 6000);
-                const sResp = await fetchImpl(cfg.gasUrl, {
-                  method: 'POST',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ action: 'getSummary', token: cfg.gasToken || '' }),
+                const sep = cfg.gasUrl.includes('?') ? '&' : '?';
+                const summaryUrl = `${cfg.gasUrl}${sep}action=getSummary&token=${encodeURIComponent(cfg.gasToken || '')}`;
+                const sResp = await fetchImpl(summaryUrl, {
+                  method: 'GET',
                   redirect: 'follow',
                   signal: ctrl.signal
                 }).then(r => r.json()).catch(() => null);

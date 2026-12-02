@@ -76,6 +76,8 @@ function doGet(e) {
   const token = String((e && e.parameter && e.parameter.token) || '');
   if (!constantTimeEqual_(token, API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
   try {
+    const action = String((e && e.parameter && e.parameter.action) || '');
+    if (action === 'getSummary') return getSummary_();
     const sheet = openSpreadsheet_().getSheetByName(OPERATIONS_SHEET);
     return json_({ ok: true, sheet: OPERATIONS_SHEET, rows: sheet ? Math.max(0, sheet.getLastRow() - 1) : 0 });
   } catch (err) {
