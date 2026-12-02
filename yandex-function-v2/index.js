@@ -874,11 +874,16 @@ async function createApp(env = process.env, deps = {}) {
                 }).then(r => r.json()).catch(() => null);
                 clearTimeout(timer);
                 if (sResp && sResp.ok) {
-                  const fmtRub = (n) => `${Math.round(Number(n) || 0).toLocaleString('ru-RU')} ₽`;
+                  const fmtRub = (n) => `${Math.round(Number(n) || 0)} рублей`;
+                  const nowD = new Date();
+                  const dim = new Date(nowD.getFullYear(), nowD.getMonth() + 1, 0).getDate();
+                  const dLeft = Math.max(1, dim - nowD.getDate() + 1);
+                  const rem = Math.round(Number(sResp.remaining) || 0);
+                  const perDay = rem > 0 ? Math.floor(rem / dLeft) : 0;
                   const catsStr = Array.isArray(sResp.topCats) && sResp.topCats.length
                     ? ' Главные категории трат: ' + sResp.topCats.map(c => `${c.name} — ${fmtRub(c.sum)}`).join(', ') + '.'
                     : '';
-                  budgetContext = ` Реальные финансы семьи за этот месяц (${sResp.today}): потрачено ${fmtRub(sResp.monthSpent)} (сегодня ${fmtRub(sResp.daySpent)}), доходы ${fmtRub(sResp.monthIncome)}, план на месяц ${fmtRub(sResp.monthBudget)}, осталось по плану ${fmtRub(sResp.remaining)}.${catsStr}`;
+                  budgetContext = ` Реальные финансы семьи за этот месяц (${sResp.today}, до конца месяца ${dLeft} дн.): потрачено ${fmtRub(sResp.monthSpent)} (сегодня ${fmtRub(sResp.daySpent)}), доходы ${fmtRub(sResp.monthIncome)}, план на месяц ${fmtRub(sResp.monthBudget)}, осталось по плану на весь месяц ${fmtRub(rem)}, это примерно ${fmtRub(perDay)} в день.${catsStr}`;
                   budgetSummaryCache = { ts: nowTs, text: budgetContext };
                 }
               } catch {}
