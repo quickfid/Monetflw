@@ -1133,9 +1133,11 @@ async function createApp(env = process.env, deps = {}) {
                   signal: ctrl.signal
                 }).then(r => r.json()).catch(() => null);
                 clearTimeout(t);
+                const allowedCats = ['Продукты', 'Кофейни и пекарни', 'Кафе и рестораны', 'Транспорт', 'Маркетплейсы', 'Траты на ребёнка', 'Здоровье', 'Дом и быт', 'Одежда и обувь', 'Стрижка, маникюр', 'Спорт', 'Подарки', 'Развлечения', 'Связь и интернет', 'Коммунальные платежи', 'Подписки', 'Аренда квартиры', 'Кредит', 'Сплит и рассрочки', 'Прочие расходы'];
                 const rawCat = cResp && cResp.result && cResp.result.alternatives && cResp.result.alternatives[0] && cResp.result.alternatives[0].message && cResp.result.alternatives[0].message.text;
                 const cleanCat = rawCat ? String(rawCat).trim().replace(/[.«»"']/g, '') : '';
-                if (cleanCat) gasBody = JSON.stringify({ ...data, aiCategory: cleanCat });
+                const matchedCat = allowedCats.find(c => c.toLowerCase() === cleanCat.toLowerCase()) || allowedCats.find(c => cleanCat.toLowerCase().includes(c.toLowerCase()));
+                if (matchedCat) gasBody = JSON.stringify({ ...data, aiCategory: matchedCat });
               }
             } catch {}
           }

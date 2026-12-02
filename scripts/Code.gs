@@ -1655,11 +1655,11 @@ const INCOME_RULES = [
 var AI_HINT_CATEGORY_ = '';
 
 function detectExpense_(text) {
+  if (AI_HINT_CATEGORY_) return { name: AI_HINT_CATEGORY_, group: 'other' };
   const t = norm_(text);
   for (let i = 0; i < CATEGORY_RULES.length; i++) {
     if (CATEGORY_RULES[i].re.test(t)) return { name: CATEGORY_RULES[i].name, group: CATEGORY_RULES[i].group };
   }
-  if (AI_HINT_CATEGORY_) return { name: AI_HINT_CATEGORY_, group: 'other' };
   return { name: 'Прочие расходы', group: 'other' };
 }
 function detectIncome_(text) {
