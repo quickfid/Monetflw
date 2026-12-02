@@ -776,21 +776,12 @@ async function createApp(env = process.env, deps = {}) {
           return textResp(200, 'ok');
         }
 
-        // Отдельный чат / беседа сообщества (peer_id >= 2000000000) → живой ИИ YandexGPT Lite
-        if (peerId >= 2000000000) {
-          const allowedAiPeer = Number(env.AI_CHAT_PEER_ID || 0);
-          if (allowedAiPeer > 0 && peerId !== allowedAiPeer) return textResp(200, 'ok');
-          if (!cleanText) return textResp(200, 'ok');
+        // Вспомогательная функция запроса к YandexGPT Lite
+        async function askYandexGpt(userText) {
           const folderId = String(env.YC_FOLDER_ID || '').trim();
           const apiKey = String(env.YC_GPT_API_KEY || '').trim();
           const iamToken = String(env.YC_IAM_TOKEN || '').trim();
-          if (!folderId || (!apiKey && !iamToken)) {
-            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
-              text: '⚠️ Для работы YandexGPT Lite добавьте переменную YC_FOLDER_ID в настройках функции Яндекс Облака (и роль ai.languageModels.user сервисному аккаунту).',
-              idempotencyKey: `ainocfg:${data.event_id || Date.now()}`
-            }, vkOpts);
-            return textResp(200, 'ok');
-          }
+          if (!folderId || (!apiKey && !iamToken)) return null;
           const fetchImpl = deps.fetchImpl || globalThis.fetch;
           const authHeader = apiKey ? `Api-Key ${apiKey}` : `Bearer ${iamToken}`;
           const aiResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
@@ -808,14 +799,25 @@ async function createApp(env = process.env, deps = {}) {
                   role: 'system',
                   text: 'Ты дружелюбный, живой и остроумный семейный ИИ-помощник в чате ВКонтакте. Отвечай по-русски, кратко, понятно и по делу.'
                 },
-                { role: 'user', text: cleanText }
+                { role: 'user', text: userText }
               ]
             })
           }).then(r => r.json()).catch(() => null);
           const reply = aiResp && aiResp.result && aiResp.result.alternatives && aiResp.result.alternatives[0] &&
             aiResp.result.alternatives[0].message && aiResp.result.alternatives[0].message.text;
+          return reply ? String(reply).trim() : '';
+        }
+
+        // Отдельный чат / беседа сообщества (peer_id >= 2000000000) → живой ИИ YandexGPT Lite
+        if (peerId >= 2000000000) {
+          const allowedAiPeer = Number(env.AI_CHAT_PEER_ID || 0);
+          if (allowedAiPeer > 0 && peerId !== allowedAiPeer) return textResp(200, 'ok');
+          if (!cleanText) return textResp(200, 'ok');
+          const reply = await askYandexGpt(cleanText);
           await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
-            text: reply ? String(reply).trim() : 'Не удалось получить ответ от YandexGPT Lite. Проверьте роль ai.languageModels.user у сервисного аккаунта.',
+            text: reply === null
+              ? '⚠️ Для работы YandexGPT Lite добавьте переменную YC_FOLDER_ID в настройках функции Яндекс Облака (и роль ai.languageModels.user сервисному аккаунту).'
+              : (reply || 'Не удалось получить ответ от YandexGPT Lite. Проверьте роль ai.languageModels.user у сервисного аккаунта.'),
             idempotencyKey: `ai:${data.event_id || Date.now()}`
           }, vkOpts);
           return textResp(200, 'ok');
@@ -861,9 +863,22 @@ async function createApp(env = process.env, deps = {}) {
           return textResp(200, 'ok');
         }
 
-        // Остальные сообщения (траты) проксируем в Google Apps Script, если настроен
+        // Если в личном чате обычный вопрос без цифр и не команда бюджета — отвечает YandexGPT Lite (если настроен YC_FOLDER_ID)
+        const isBudgetCommand = /^(привет|здравствуй|добрый|доброе|хай|hi|hello|сегодня|вчера|неделя|месяц|итоги|баланс|статистика|отмена|удалить|помощь|help|меню|старт|начать|покупки|список|спасибо|спс)(\s|$)/i.test(cleanText);
+        const looksLikeTx = /\d/.test(cleanText) && cleanText.length <= 120;
+        if (!looksLikeTx && !isBudgetCommand && cleanText.length >= 2 && String(env.YC_FOLDER_ID || '').trim()) {
+          const reply = await askYandexGpt(cleanText);
+          if (reply) {
+            await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
+              text: reply,
+              idempotencyKey: `aidm:${data.event_id || Date.now()}`
+            }, vkOpts);
+            return textResp(200, 'ok');
+          }
+        }
+
+        // Остальные сообщения (траты и команды бюджета) проксируем в Google Apps Script, если настроен
         if (cfg.gasUrl) {
-          const looksLikeTx = /\d/.test(cleanText) && cleanText.length <= 120;
           let ackCmid = null;
           if (looksLikeTx) {
             const ack = await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
