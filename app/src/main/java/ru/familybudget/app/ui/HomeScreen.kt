@@ -365,11 +365,15 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         // 2. Главная акцентная карточка плана на месяц (вместо баланса на карте)
         item(key = "hero_balance") {
             val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
-            val planBudget = if (plannedIncome > 0L) plannedIncome else md.budget
-            val planSpent = f.spent
-            val planLeft = planBudget - planSpent
+            val totalIncome = if (plannedIncome > 0L) plannedIncome else md.budget
+            val mandatoryTotal = f.billsPaid + f.billsRemaining
+            // Свободные деньги = Общий доход − Обязательные платежи
+            val planBudget = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
+            // Обычные траты (без оплаченных обязательных, т.к. обязательные уже вычтены из свободных денег)
+            val planSpent = (f.spent - f.billsPaid).coerceAtLeast(0L)
+            val planLeft = totalIncome - f.spent - f.billsRemaining
             val daysLeft = if (f.daysLeft > 0) f.daysLeft else ym.lengthOfMonth().coerceAtLeast(1)
-            val planDaily = if (planBudget > 0) planLeft.coerceAtLeast(0L) / daysLeft else 0L
+            val planDaily = if (totalIncome > 0L) planLeft.coerceAtLeast(0L) / daysLeft else 0L
             val planWeekly = planDaily * minOf(7, daysLeft)
             val usedPct = if (planBudget > 0) ((planSpent * 100L) / planBudget).toInt().coerceIn(0, 999) else 0
             val progress = if (planBudget > 0) (planSpent.toFloat() / planBudget.toFloat()).coerceIn(0f, 1f) else 0f
