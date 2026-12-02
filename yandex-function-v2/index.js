@@ -269,6 +269,7 @@ function buildQtyPickerPayload(catalog, catIdx, itemIdx, returnPage = 0) {
 
 // Память последних реплик для YandexGPT (по peerId, живёт в тёплом инстансе функции)
 const aiHistoryMap = new Map();
+let budgetSummaryCache = { ts: 0, text: '' };
 
 function pushAiHistory(peerId, role, text) {
   const key = String(peerId);
@@ -792,7 +793,7 @@ async function createApp(env = process.env, deps = {}) {
           return textResp(200, 'ok');
         }
 
-        // Вспомогательная функция запроса к YandexGPT Lite
+        // Вспомогательная функция запроса к YandexGPT Lite (семья + реальные финансы + список покупок + память диалога)
         async function askYandexGpt(userText) {
           const folderId = String(env.YC_FOLDER_ID || '').trim();
           const apiKey = String(env.YC_GPT_API_KEY || '').trim();
@@ -800,6 +801,57 @@ async function createApp(env = process.env, deps = {}) {
           if (!folderId || (!apiKey && !iamToken)) return null;
           const fetchImpl = deps.fetchImpl || globalThis.fetch;
           const authHeader = apiKey ? `Api-Key ${apiKey}` : `Bearer ${iamToken}`;
+          const speakerName = userNameById(cfg, fromId);
+          let cartContext = '';
+          try {
+            const st = await service.getState();
+            const items = st && st.activeList && Array.isArray(st.activeList.items) ? st.activeList.items : [];
+            if (items.length > 0) {
+              const names = items.slice(0, 15).map(it => it.name + (it.qty ? ` (${it.qty})` : '')).join(', ');
+              cartContext = ` Сейчас в общем списке покупок: ${names}.`;
+            }
+          } catch {}
+          let budgetContext = '';
+          if (cfg.gasUrl) {
+            const nowTs = Date.now();
+            if (budgetSummaryCache.text && (nowTs - budgetSummaryCache.ts) < 120000) {
+              budgetContext = budgetSummaryCache.text;
+            } else {
+              try {
+                const ctrl = new AbortController();
+                const timer = setTimeout(() => ctrl.abort(), 2500);
+                const sResp = await fetchImpl(cfg.gasUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'getSummary', token: cfg.gasToken || '' }),
+                  redirect: 'follow',
+                  signal: ctrl.signal
+                }).then(r => r.json()).catch(() => null);
+                clearTimeout(timer);
+                if (sResp && sResp.ok) {
+                  const catsStr = Array.isArray(sResp.topCats) && sResp.topCats.length
+                    ? ' Главные категории трат: ' + sResp.topCats.map(c => `${c.name} — ${c.sum} ₽`).join(', ') + '.'
+                    : '';
+                  budgetContext = ` Реальные финансы семьи за этот месяц (${sResp.today}): потрачено ${sResp.monthSpent} ₽ (сегодня ${sResp.daySpent} ₽), доходы ${sResp.monthIncome} ₽, план на месяц ${sResp.monthBudget} ₽, осталось по плану ${sResp.remaining} ₽.${catsStr}`;
+                  budgetSummaryCache = { ts: nowTs, text: budgetContext };
+                }
+              } catch {}
+            }
+          }
+          const systemPrompt =
+            `Ты дружелюбный, живой и умный семейный ИИ-помощник Антона и Даши в чате «Семейный бюджет» ВКонтакте. ` +
+            `Сейчас тебе пишет ${speakerName}. ` +
+            `Ты помогаешь с семейным бюджетом, экономией, рецептами, планами на день и любыми вопросами. ` +
+            `В этом чате траты записываются сообщением с суммой (например «кофе 250»), статистика — командами «сегодня», «неделя», «месяц», а список покупок — кнопкой «🛒 Список покупок».` +
+            budgetContext +
+            cartContext +
+            ` Отвечай по-русски, естественно, кратко и по делу, как живой помощник.`;
+          const history = getAiHistory(peerId);
+          const messages = [
+            { role: 'system', text: systemPrompt },
+            ...history,
+            { role: 'user', text: userText }
+          ];
           const rawResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
             method: 'POST',
             headers: {
@@ -810,13 +862,7 @@ async function createApp(env = process.env, deps = {}) {
             body: JSON.stringify({
               modelUri: `gpt://${folderId}/yandexgpt-lite/latest`,
               completionOptions: { stream: false, temperature: 0.6, maxTokens: 700 },
-              messages: [
-                {
-                  role: 'system',
-                  text: 'Ты дружелюбный, живой и остроумный семейный ИИ-помощник в чате ВКонтакте. Отвечай по-русски, кратко, понятно и по делу.'
-                },
-                { role: 'user', text: userText }
-              ]
+              messages
             })
           }).catch(e => ({ _err: String(e && e.message || e) }));
           if (rawResp && rawResp._err) return { error: `Сетевая ошибка: ${rawResp._err}` };
@@ -824,7 +870,12 @@ async function createApp(env = process.env, deps = {}) {
           const aiResp = rawResp && typeof rawResp.json === 'function' ? await rawResp.json().catch(() => null) : null;
           const reply = aiResp && aiResp.result && aiResp.result.alternatives && aiResp.result.alternatives[0] &&
             aiResp.result.alternatives[0].message && aiResp.result.alternatives[0].message.text;
-          if (reply) return { text: String(reply).trim() };
+          if (reply) {
+            const cleanReply = String(reply).trim();
+            pushAiHistory(peerId, 'user', userText);
+            pushAiHistory(peerId, 'assistant', cleanReply);
+            return { text: cleanReply };
+          }
           const errMsg = (aiResp && aiResp.error && (aiResp.error.message || JSON.stringify(aiResp.error))) ||
             (aiResp && aiResp.message) || `HTTP ${status}`;
           return { error: errMsg };
