@@ -816,16 +816,49 @@ async function createApp(env = process.env, deps = {}) {
         // Авто-подчистка старых сообщений бота, если диалога не было больше 3 часов
         await cleanupOldBotMessagesIfIdle(m.vk, cfg.vkToken, peerId, vkOpts, false);
 
-        // Команда /очистить — вручную подчистить старые сообщения бота и оставить приветствие
+        // Команда /очистить — вручную подчистить старые сообщения бота, память ИИ в YDB и кэш бюджета
         if (/^(\/очистить|очистить чат)$/i.test(cleanText)) {
           await cleanupOldBotMessagesIfIdle(m.vk, cfg.vkToken, peerId, vkOpts, true);
           aiHistoryMap.delete(String(peerId));
+          budgetSummaryCache = { ts: 0, text: '' };
+          try {
+            await service.mutate(fromId, (s) => {
+              if (s.aiHistory && typeof s.aiHistory === 'object') delete s.aiHistory[String(peerId)];
+              return {};
+            });
+          } catch {}
           const speakerName = userNameById(cfg, fromId);
           const hi = await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
-            text: `✨ Чат почистил! Привет, ${speakerName} 👋 Чем займёмся сегодня — траты, список покупок или просто поболтаем?`,
+            text: `✨ Чат и память почистил! Привет, ${speakerName} 👋 Чем займёмся сегодня — траты, список покупок или просто поболтаем?`,
             idempotencyKey: `clr:${data.event_id || Date.now()}`
           }, vkOpts).catch(() => null);
           if (hi && hi.cmid) trackBotMessage(peerId, hi.cmid);
+          return textResp(200, 'ok');
+        }
+
+        // Диагностическая команда /статус — показывает, что реально видит ИИ (бюджет + покупки + память)
+        if (/^\/статус$/i.test(cleanText)) {
+          let stInfo = 'YDB недоступна';
+          try {
+            const st = await service.getState();
+            const act = st && st.activeList && Array.isArray(st.activeList.items) ? st.activeList.items.map(i => i.name) : [];
+            const last = st && Array.isArray(st.lastBoughtItems) ? st.lastBoughtItems.map(i => i.name) : [];
+            const mem = st && st.aiHistory && Array.isArray(st.aiHistory[String(peerId)]) ? st.aiHistory[String(peerId)].length : 0;
+            stInfo = `Активная корзина (${act.length}): ${act.join(', ') || 'пусто'}\nПоследняя покупка (${last.length}): ${last.join(', ') || 'пусто'}\nПамять ИИ в YDB: ${mem} реплик`;
+          } catch {}
+          let gasInfo = 'GAS_URL не задан';
+          if (cfg.gasUrl) {
+            try {
+              const sep = cfg.gasUrl.includes('?') ? '&' : '?';
+              const r = await fetchImpl(`${cfg.gasUrl}${sep}action=getSummary&token=${encodeURIComponent(cfg.gasToken || '')}`, { method: 'GET', redirect: 'follow' });
+              const j = await r.json().catch(() => null);
+              gasInfo = j ? JSON.stringify(j).slice(0, 400) : `HTTP ${r.status}`;
+            } catch (e) { gasInfo = String(e.message || e); }
+          }
+          await m.vk.sendOrEditMessage(cfg.vkToken, peerId, {
+            text: `🔍 Диагностика ИИ:\n\n${stInfo}\n\nGoogle Таблица (getSummary):\n${gasInfo}`,
+            idempotencyKey: `stat:${data.event_id || Date.now()}`
+          }, vkOpts).catch(() => null);
           return textResp(200, 'ok');
         }
 
