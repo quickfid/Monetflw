@@ -2291,25 +2291,56 @@ function setupBeautifulTemplate() {
  * Запустите 1 раз из редактора Apps Script: выбрать setupMorningDigestTrigger → ▶ Выполнить.
  */
 function setupMorningDigestTrigger() {
+  const managed = {
+    sendMorningDigest: true,
+    cleanupMorningDigest: true,
+    sendEveningDigest: true,
+    cleanupEveningDigest: true
+  };
   const triggers = ScriptApp.getProjectTriggers();
   for (let i = 0; i < triggers.length; i++) {
-    const fn = triggers[i].getHandlerFunction();
-    if (fn === 'sendMorningDigest' || fn === 'sendEveningDigest') {
+    if (managed[triggers[i].getHandlerFunction()]) {
       ScriptApp.deleteTrigger(triggers[i]);
     }
   }
-  ScriptApp.newTrigger('sendMorningDigest')
-    .timeBased()
-    .everyDays(1)
-    .atHour(8)
-    .nearMinute(30)
-    .create();
-  ScriptApp.newTrigger('sendEveningDigest')
-    .timeBased()
-    .everyDays(1)
-    .atHour(21)
-    .nearMinute(0)
-    .create();
+  ScriptApp.newTrigger('sendMorningDigest').timeBased().everyDays(1).atHour(8).nearMinute(30).create();
+  ScriptApp.newTrigger('cleanupEveningDigest').timeBased().everyDays(1).atHour(9).nearMinute(0).create();
+  ScriptApp.newTrigger('cleanupMorningDigest').timeBased().everyDays(1).atHour(18).nearMinute(0).create();
+  ScriptApp.newTrigger('sendEveningDigest').timeBased().everyDays(1).atHour(21).nearMinute(0).create();
+}
+
+function deleteDigestMessages_(propKey) {
+  const props = PropertiesService.getScriptProperties();
+  const raw = props.getProperty(propKey);
+  if (!raw) return;
+  props.deleteProperty(propKey);
+  let list = [];
+  try { list = JSON.parse(raw) || []; } catch (e) { return; }
+  for (let i = 0; i < list.length; i++) {
+    const it = list[i];
+    if (!it || !it.peerId || !it.cmid) continue;
+    UrlFetchApp.fetch('https://api.vk.com/method/messages.delete', {
+      method: 'post',
+      payload: {
+        peer_id: String(it.peerId),
+        cmids: String(it.cmid),
+        delete_for_all: '1',
+        access_token: VK_TOKEN,
+        v: '5.199'
+      },
+      muteHttpExceptions: true
+    });
+  }
+}
+
+/** Удаляет утреннюю сводку в 18:00 этого же дня. */
+function cleanupMorningDigest() {
+  deleteDigestMessages_('MORNING_DIGEST_IDS');
+}
+
+/** Удаляет вчерашнюю вечернюю сводку в 09:00 следующего дня. */
+function cleanupEveningDigest() {
+  deleteDigestMessages_('EVENING_DIGEST_IDS');
 }
 
 /**
@@ -2349,6 +2380,7 @@ function sendMorningDigest() {
     return !paidAlready && diff >= 0 && diff <= 3;
   });
 
+  const sentMorning = [];
   const recipients = [PEOPLE.anton, PEOPLE.dasha];
   for (let i = 0; i < recipients.length; i++) {
     const who = recipients[i];
@@ -2374,10 +2406,12 @@ function sendMorningDigest() {
       lines.push('');
       lines.push('✨ Ближайших обязательных платежей в следующие 3 дня нет. Хорошего дня!');
     }
-    if (typeof vkSend_ === 'function') {
-      vkSend_(who.vk, lines.join('\n'));
+    if (typeof sendVk_ === 'function') {
+      const cmid = sendVk_(who.vk, lines.join('\n'));
+      if (cmid) sentMorning.push({ peerId: who.vk, cmid: cmid });
     }
   }
+  if (sentMorning.length) props.setProperty('MORNING_DIGEST_IDS', JSON.stringify(sentMorning));
 }
 
 /**
@@ -2414,6 +2448,7 @@ function sendEveningDigest() {
     'Пусть вечер будет лёгким и приятным! Хорошего отдыха ✨'
   ];
 
+  const sentEvening = [];
   const recipients = [PEOPLE.anton, PEOPLE.dasha];
   for (let i = 0; i < recipients.length; i++) {
     const who = recipients[i];
@@ -2439,10 +2474,12 @@ function sendEveningDigest() {
     lines.push('');
     lines.push(wish);
 
-    if (typeof vkSend_ === 'function') {
-      vkSend_(who.vk, lines.join('\n'));
+    if (typeof sendVk_ === 'function') {
+      const cmid = sendVk_(who.vk, lines.join('\n'));
+      if (cmid) sentEvening.push({ peerId: who.vk, cmid: cmid });
     }
   }
+  if (sentEvening.length) props.setProperty('EVENING_DIGEST_IDS', JSON.stringify(sentEvening));
 }
 
 
