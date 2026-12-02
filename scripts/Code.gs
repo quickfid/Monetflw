@@ -1728,7 +1728,7 @@ function composeReply_(ctx, p, date, st) {
     stat = label + ': ' + st.dayCount + ' ' + plural_(st.dayCount, TRATA) + ' · ' + fmt_(st.daySum);
   } else {
     stat = label + ': ' + fmt_(st.daySum) + ' (' + st.dayCount + ' ' + plural_(st.dayCount, TRATA) + ')\n' +
-      'Семья в ' + monthWord + ': ' + fmt_(st.monthFam);
+      'Вы потратили вдвоём за ' + MONTHS_ACC[Number(date.slice(5, 7)) - 1] + ': ' + fmt_(st.monthFam);
     if (st.prevToDate > 0) {
       const d = Math.round((st.monthFam - st.prevToDate) / st.prevToDate * 100);
       stat += ' · ' + (d === 0 ? 'как и в прошлом месяце к этому дню' : (d > 0 ? '+' : '') + d + '% к этому дню прошлого месяца');
