@@ -1110,10 +1110,39 @@ async function createApp(env = process.env, deps = {}) {
             ackCmid = ack && ack.cmid ? ack.cmid : null;
           }
           const fetchImpl = deps.fetchImpl || globalThis.fetch;
+          // ИИ-подсказка категории для редких/нестандартных трат (если правила GAS не знают слово)
+          let gasBody = rawBody;
+          if (looksLikeTx && !cleanText.startsWith('+') && String(env.YC_FOLDER_ID || '').trim()) {
+            try {
+              const iam = await getYcIamToken();
+              if (iam) {
+                const catsList = 'Продукты, Кофейни и пекарни, Кафе и рестораны, Транспорт, Маркетплейсы, Траты на ребёнка, Здоровье, Дом и быт, Одежда и обувь, Стрижка, маникюр, Спорт, Подарки, Развлечения, Связь и интернет, Коммунальные платежи, Подписки, Аренда квартиры, Кредит, Сплит и рассрочки, Прочие расходы';
+                const ctrl = new AbortController();
+                const t = setTimeout(() => ctrl.abort(), 2200);
+                const cResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iam}`, 'x-folder-id': String(env.YC_FOLDER_ID).trim() },
+                  body: JSON.stringify({
+                    modelUri: `gpt://${String(env.YC_FOLDER_ID).trim()}/yandexgpt-lite/latest`,
+                    completionOptions: { stream: false, temperature: 0.0, maxTokens: '20' },
+                    messages: [
+                      { role: 'system', text: `Определи одну самую подходящую категорию для траты из списка: ${catsList}. Ответь ТОЛЬКО названием категории без точек и пояснений.` },
+                      { role: 'user', text: cleanText }
+                    ]
+                  }),
+                  signal: ctrl.signal
+                }).then(r => r.json()).catch(() => null);
+                clearTimeout(t);
+                const rawCat = cResp && cResp.result && cResp.result.alternatives && cResp.result.alternatives[0] && cResp.result.alternatives[0].message && cResp.result.alternatives[0].message.text;
+                const cleanCat = rawCat ? String(rawCat).trim().replace(/[.«»"']/g, '') : '';
+                if (cleanCat) gasBody = JSON.stringify({ ...data, aiCategory: cleanCat });
+              }
+            } catch {}
+          }
           await fetchImpl(cfg.gasUrl, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: rawBody,
+            body: gasBody,
             redirect: 'follow'
           }).catch(() => {});
           if (ackCmid) {

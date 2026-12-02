@@ -48,7 +48,10 @@ function doPost(e) {
   try {
     const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     if (data.type === 'confirmation') return ContentService.createTextOutput(VK_CONFIRMATION);
-    if (data.type === 'message_new') return handleVkUpdate_(data);
+    if (data.type === 'message_new') {
+      AI_HINT_CATEGORY_ = String(data.aiCategory || '').trim();
+      return handleVkUpdate_(data);
+    }
     if (data.callback_query || data.message) return handleTelegramUpdate_(data);
 
     if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
@@ -1649,11 +1652,14 @@ const INCOME_RULES = [
   { name: 'Подработка', group: 'side', re: kwRegex_(['подработ', 'фриланс', 'халтур']) }
 ];
 
+var AI_HINT_CATEGORY_ = '';
+
 function detectExpense_(text) {
   const t = norm_(text);
   for (let i = 0; i < CATEGORY_RULES.length; i++) {
     if (CATEGORY_RULES[i].re.test(t)) return { name: CATEGORY_RULES[i].name, group: CATEGORY_RULES[i].group };
   }
+  if (AI_HINT_CATEGORY_) return { name: AI_HINT_CATEGORY_, group: 'other' };
   return { name: 'Прочие расходы', group: 'other' };
 }
 function detectIncome_(text) {
