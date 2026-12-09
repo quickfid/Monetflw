@@ -2137,11 +2137,13 @@ function formatBeautifulSheets_(ss) {
     .setBackground('#0F172A').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(14).setVerticalAlignment('middle');
   dash.setRowHeight(1, 42);
 
-  // 4 KPI-карточки (текущий месяц) — ссылки на 'Операции' в одинарных кавычках для любой локали
+  // 4 KPI-карточки (текущий месяц) — автоподбор разделителя аргументов (';' для ru_RU, ',' для en_US)
+  const locale = String(ss.getSpreadsheetLocale() || 'ru_RU').toLowerCase();
+  const sep = (locale.indexOf('en_') === 0 || locale === 'en') ? ',' : ';';
   const kpiTitles = [['💰 Доходы (мес.)', '', '💸 Расходы (мес.)', '', '⚖️ Баланс месяца', '', '📈 Всего операций']];
   dash.getRange('A3:G3').setValues(kpiTitles).setFontWeight('bold').setFontSize(10).setFontColor('#475569');
-  dash.getRange('A4').setFormula("=SUMIFS('Операции'!D:D,'Операции'!B:B,\"Доход\",'Операции'!A:A,\">=\"&EOMONTH(TODAY(),-1)+1,'Операции'!A:A,\"<=\"&EOMONTH(TODAY(),0))");
-  dash.getRange('C4').setFormula("=SUMIFS('Операции'!D:D,'Операции'!B:B,\"Расход\",'Операции'!A:A,\">=\"&EOMONTH(TODAY(),-1)+1,'Операции'!A:A,\"<=\"&EOMONTH(TODAY(),0))");
+  dash.getRange('A4').setFormula("=SUMIFS('Операции'!D:D" + sep + "'Операции'!B:B" + sep + "\"Доход\"" + sep + "'Операции'!A:A" + sep + "\">=\"&EOMONTH(TODAY()" + sep + "-1)+1" + sep + "'Операции'!A:A" + sep + "\"<=\"&EOMONTH(TODAY()" + sep + "0))");
+  dash.getRange('C4').setFormula("=SUMIFS('Операции'!D:D" + sep + "'Операции'!B:B" + sep + "\"Расход\"" + sep + "'Операции'!A:A" + sep + "\">=\"&EOMONTH(TODAY()" + sep + "-1)+1" + sep + "'Операции'!A:A" + sep + "\"<=\"&EOMONTH(TODAY()" + sep + "0))");
   dash.getRange('E4').setFormula('=A4-C4');
   dash.getRange('G4').setFormula("=COUNTA('Операции'!A2:A)");
   dash.getRange('A4:G4').setFontWeight('bold').setFontSize(15).setVerticalAlignment('middle');
@@ -2154,16 +2156,16 @@ function formatBeautifulSheets_(ss) {
   // Блок 1: Топ категорий расходов за всё время (колонки A-C)
   dash.getRange('A6:C6').setValues([['Категория расходов', 'Сумма', 'Доля']])
     .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
-  dash.getRange('A7').setFormula("=IFERROR(QUERY('Операции'!A2:G,\"select C, sum(D) where B='Расход' group by C order by sum(D) desc label C '', sum(D) ''\",0),\"Пока нет расходов\")");
+  dash.getRange('A7').setFormula("=IFERROR(QUERY('Операции'!A2:G" + sep + "\"select C, sum(D) where B='Расход' group by C order by sum(D) desc label C '', sum(D) ''\"" + sep + "0)" + sep + "\"Пока нет расходов\")");
   dash.getRange('B7:B30').setNumberFormat('#,##0" ₽"');
-  dash.getRange('C7:C30').setFormulaR1C1('=IF(RC[-1]="","",IFERROR(RC[-1]/SUM($B$7:$B$30),0))').setNumberFormat('0.0%');
+  dash.getRange('C7:C30').setFormulaR1C1('=IF(RC[-1]=""' + sep + '""' + sep + 'IFERROR(RC[-1]/SUM($B$7:$B$30)' + sep + '0))').setNumberFormat('0.0%');
 
   // Блок 2: Расходы по членам семьи (колонки E-G)
   dash.getRange('E6:G6').setValues([['Кто', 'Потрачено', 'Доля']])
     .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
-  dash.getRange('E7').setFormula("=IFERROR(QUERY('Операции'!A2:G,\"select F, sum(D) where B='Расход' and F is not null group by F order by sum(D) desc label F '', sum(D) ''\",0),\"\")");
+  dash.getRange('E7').setFormula("=IFERROR(QUERY('Операции'!A2:G" + sep + "\"select F, sum(D) where B='Расход' and F is not null group by F order by sum(D) desc label F '', sum(D) ''\"" + sep + "0)" + sep + "\"\")");
   dash.getRange('F7:F12').setNumberFormat('#,##0" ₽"');
-  dash.getRange('G7:G12').setFormulaR1C1('=IF(RC[-1]="","",IFERROR(RC[-1]/SUM($F$7:$F$12),0))').setNumberFormat('0.0%');
+  dash.getRange('G7:G12').setFormulaR1C1('=IF(RC[-1]=""' + sep + '""' + sep + 'IFERROR(RC[-1]/SUM($F$7:$F$12)' + sep + '0))').setNumberFormat('0.0%');
 
   // Ширины колонок дашборда
   dash.setColumnWidth(1, 220);
