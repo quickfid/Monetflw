@@ -118,15 +118,84 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         var bonusTxt by remember(settings.expectedBonus) {
             mutableStateOf(if (settings.expectedBonus > 0L) (settings.expectedBonus / 100L).toString() else "")
         }
+        var newBillName by remember { mutableStateOf("") }
+        var newBillAmt by remember { mutableStateOf("") }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showEditHeroDialog = false },
-            title = { Text("План и ожидаемый доход") },
+            title = { Text("Бюджет и обязательные") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    MoneyField(budgetTxt, { budgetTxt = it }, "План трат на месяц ($cur)")
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     MoneyField(salTxt, { salTxt = it }, "Зарплата без премий ($cur)")
-                    MoneyField(allwTxt, { allwTxt = it }, "Пособие ($cur)")
+                    MoneyField(allwTxt, { allwTxt = it }, "Пособие / доп. доход ($cur)")
+                    MoneyField(budgetTxt, { budgetTxt = it }, "План трат (если без дохода) ($cur)")
                     MoneyField(bonusTxt, { bonusTxt = it }, "Ожидаемая премия ($cur)")
+
+                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
+                    val mandSum = mandatory.sumOf { it.amountCents }
+                    Text(
+                        "Обязательные расходы: ${Fmt.money(mandSum, cur, false)}",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Вычитаются из дохода сразу, чтобы «Можно потратить» показывало чистые свободные деньги.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    mandatory.forEach { m ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "${m.name} (${Fmt.money(m.amountCents, cur, false)})",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = { vm.deleteMandatory(m) }) { Text("✕") }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = newBillName,
+                            onValueChange = { newBillName = it },
+                            placeholder = { Text("Название") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.3f)
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = newBillAmt,
+                            onValueChange = { newBillAmt = it },
+                            placeholder = { Text("Сумма") },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            val cents = Fmt.parseCents(newBillAmt) ?: 0L
+                            if (newBillName.isNotBlank() && cents > 0L) {
+                                vm.saveMandatory(
+                                    ru.familybudget.app.data.Mandatory(
+                                        name = newBillName.trim(),
+                                        day = 1,
+                                        amountCents = cents,
+                                        category = newBillName.trim()
+                                    )
+                                )
+                                newBillName = ""
+                                newBillAmt = ""
+                            }
+                        }
+                    ) { Text("+ Добавить обязательный расход") }
                 }
             },
             confirmButton = {
@@ -376,7 +445,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 BudgetPaceStatus.EXCEEDED -> Color(0xFFFCA5A5)
                 BudgetPaceStatus.RISK -> Color(0xFFFDBA74)
                 BudgetPaceStatus.ABOVE_PACE -> Color(0xFFFDE68A)
-                BudgetPaceStatus.ON_TRACK -> Color(0xFF9EEAC2)
+                BudgetPaceStatus.ON_TRACK -> Color.White
             }
 
             limitHint?.let { hintText ->
@@ -409,8 +478,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     if (f.cumulative.size >= 2 && snap.spentMonth > 0) {
                         HeroSpendingSparkline(
                             points = f.cumulative,
-                            lineColor = Color(0xFF6EE7B7),
-                            modifier = Modifier.matchParentSize()
+                            lineColor = Color(0xFF6EE7B7).copy(alpha = 0.25f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .align(Alignment.BottomCenter)
                         )
                     }
                 Column(
@@ -447,13 +519,27 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         animationSpec = tween(550, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                         label = "heroPlanLeft"
                     )
-                    Text(
-                        if (snap.monthlyLimit > 0L) money(animatedLeft.toLong(), false)
-                        else "Потрачено: ${money(animatedLeft.toLong(), false)}",
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) Color(0xFFFCA5A5) else Color.White
-                    )
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { showEditHeroDialog = true }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            if (snap.monthlyLimit > 0L) money(animatedLeft.toLong(), false)
+                            else "Потрачено: ${money(animatedLeft.toLong(), false)}",
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) Color(0xFFFCA5A5) else Color.White
+                        )
+                        Text(
+                            "✏️",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White.copy(alpha = 0.75f)
+                        )
+                    }
 
                     if (snap.monthlyLimit > 0L) {
                         Row(
@@ -522,7 +608,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     money(snap.dailyLimit, false),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color(0xFFA7F3D0)
+                                    color = Color.White
                                 )
                             }
                             Column(
@@ -579,7 +665,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                             else "+${money(-snap.remainingToday, false)}",
                                             style = MaterialTheme.typography.bodyMedium,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (snap.remainingToday >= 0L) Color(0xFFA7F3D0) else Color(0xFFFCA5A5)
+                                            color = if (snap.remainingToday >= 0L) Color.White else Color(0xFFFCA5A5)
                                         )
                                     }
                                 }
@@ -732,159 +818,174 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 2а. Структура свободных расходов (Месяц / Неделя / Сегодня) + Прогноз до конца месяца
+        // 2а. Структура свободных расходов (свёрнута по умолчанию в 1 строчку) + Прогноз
         item(key = "spending_structure_and_forecast") {
             val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            var expanded by remember { mutableStateOf(false) }
             var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTH) }
-            var showAllCats by remember { mutableStateOf(false) }
             val (periodTotal, shares) = remember(md.ops, selectedPeriod, today) {
                 BudgetControl.categoryBreakdown(md.ops, selectedPeriod, today)
             }
-            val visibleShares = if (showAllCats) shares else shares.take(5)
 
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.fillMaxWidth()) {
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { expanded = !expanded }
+                            .padding(horizontal = 16.dp, vertical = 13.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Структура расходов", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            money(periodTotal, false),
+                            "Структура расходов",
                             style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = AppColors.expense()
+                            fontWeight = FontWeight.SemiBold
                         )
-                    }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(BudgetPeriod.MONTH, BudgetPeriod.WEEK, BudgetPeriod.TODAY).forEach { p ->
-                            val sel = selectedPeriod == p
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { selectedPeriod = p }
-                            ) {
-                                Text(
-                                    p.label,
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                    }
-
-                    if (visibleShares.isEmpty()) {
-                        Text(
-                            "За период «${selectedPeriod.label}» свободных трат пока нет.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            visibleShares.forEach { cat ->
-                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            cat.name,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Text(
-                                            "${money(cat.spentCents, false)} · ${BudgetControl.formatPercent(cat.percent)}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    LinearProgressIndicator(
-                                        progress = { (cat.percent / 100.0).toFloat().coerceIn(0f, 1f) },
-                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                    )
-                                }
-                            }
-                        }
-                        if (shares.size > 5) {
-                            TextButton(
-                                onClick = { showAllCats = !showAllCats },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (showAllCats) "Свернуть категории" else "Показать все категории (${shares.size})")
-                            }
-                        }
-                    }
-
-                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Прогноз до конца месяца", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                        if (!snap.hasEnoughDataForForecast) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                "Недостаточно данных для точного прогноза — появится после 3 дней учёта расходов.",
-                                style = MaterialTheme.typography.bodySmall,
+                                money(periodTotal, false),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = AppColors.expense()
+                            )
+                            Text(
+                                if (expanded) "▴" else "▾",
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        } else {
+                        }
+                    }
+
+                    androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+                        Column(
+                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             Row(
                                 Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("В среднем/день", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(money(snap.avgPerDay, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                listOf(BudgetPeriod.MONTH, BudgetPeriod.WEEK, BudgetPeriod.TODAY).forEach { p ->
+                                    val sel = selectedPeriod == p
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(50))
+                                            .clickable { selectedPeriod = p }
+                                    ) {
+                                        Text(
+                                            p.label,
+                                            modifier = Modifier.padding(vertical = 6.dp),
+                                            textAlign = TextAlign.Center,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                        )
+                                    }
                                 }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("Прогноз трат", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(money(snap.projectedMonth, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                            }
+
+                            if (shares.isEmpty()) {
+                                Text(
+                                    "За период «${selectedPeriod.label}» свободных трат пока нет.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    shares.forEach { cat ->
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Row(
+                                                Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    cat.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    fontWeight = FontWeight.Medium,
+                                                    maxLines = 1,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    "${money(cat.spentCents, false)} · ${BudgetControl.formatPercent(cat.percent)}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                            LinearProgressIndicator(
+                                                progress = { (cat.percent / 100.0).toFloat().coerceIn(0f, 1f) },
+                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                                color = MaterialTheme.colorScheme.primary,
+                                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                            )
+                                        }
+                                    }
                                 }
-                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            }
+
+                            HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("Прогноз до конца месяца", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                                if (!snap.hasEnoughDataForForecast) {
                                     Text(
-                                        if (snap.projectedRemaining >= 0L) "Остаток" else "Превышение",
-                                        style = MaterialTheme.typography.labelSmall,
+                                        "Недостаточно данных для точного прогноза — появится после 3 дней учёта расходов.",
+                                        style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
+                                } else {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text("В среднем/день", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(money(snap.avgPerDay, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text("Прогноз трат", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(money(snap.projectedMonth, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                        }
+                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Text(
+                                                if (snap.projectedRemaining >= 0L) "Остаток" else "Превышение",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                            Text(
+                                                if (snap.projectedRemaining >= 0L) money(snap.projectedRemaining, false)
+                                                else "+${money(-snap.projectedRemaining, false)}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (snap.projectedRemaining >= 0L) AppColors.income() else AppColors.expense()
+                                            )
+                                        }
+                                    }
                                     Text(
-                                        if (snap.projectedRemaining >= 0L) money(snap.projectedRemaining, false)
-                                        else "+${money(-snap.projectedRemaining, false)}",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (snap.projectedRemaining >= 0L) AppColors.income() else AppColors.expense()
+                                        "Ориентировочный расчёт по текущему темпу — не является гарантированным результатом.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                                     )
                                 }
                             }
-                            Text(
-                                "Ориентировочный расчёт по текущему темпу — не является гарантированным результатом.",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                            )
                         }
                     }
                 }
