@@ -64,7 +64,7 @@ object Sheet {
 }
 
 object AppColors {
-    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF0A6E43)
+    @Composable fun income(): Color = MaterialTheme.colorScheme.onSurface
     @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF87171) else Color(0xFFD14845)
     @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFC47A10)
     @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF59E0B) else Color(0xFFB87B12)
