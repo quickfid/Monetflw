@@ -410,15 +410,28 @@ private fun BudgetApp() {
                         containerColor = Color.Transparent,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         bottomBar = {
-                            Surface(
-                                shape = RoundedCornerShape(32.dp),
-                                color = Sheet.glass(),
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                border = BorderStroke(1.3.dp, Sheet.glassBorderBrush()),
+                            Column(
                                 modifier = Modifier
-                                    .navigationBarsPadding()
-                                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    .fillMaxWidth()
+                                    .background(
+                                        androidx.compose.ui.graphics.Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                                                MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+                                            )
+                                        )
+                                    )
                             ) {
+                                Surface(
+                                    shape = RoundedCornerShape(32.dp),
+                                    color = Sheet.glass(),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    border = BorderStroke(1.3.dp, Sheet.glassBorderBrush()),
+                                    modifier = Modifier
+                                        .navigationBarsPadding()
+                                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)
+                                ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -486,6 +499,7 @@ private fun BudgetApp() {
                                         }
                                     }
                                 }
+                            }
                             }
                         },
                     floatingActionButton = {
