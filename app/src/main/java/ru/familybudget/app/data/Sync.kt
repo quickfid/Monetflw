@@ -183,7 +183,8 @@ object SheetsSync {
             val payload = JSONObject().apply {
                 put("token", settings.token)
                 put("action", "getOperations")
-                if (sinceMs > 0L) put("since", sinceMs)
+                // Запас 2 минуты, чтобы операции из ВК-бота, записанные в момент предыдущего синка, никогда не пропускались
+                if (sinceMs > 120_000L) put("since", sinceMs - 120_000L)
             }
             val request = Request.Builder().url(settings.apiUrl)
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))

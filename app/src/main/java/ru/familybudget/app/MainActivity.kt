@@ -260,8 +260,12 @@ private fun BudgetApp() {
         if (newlyUnlocked != null) {
             vm.markBadgesSeen(currentTitles)
             trophyToast = newlyUnlocked
+        }
+    }
+    LaunchedEffect(trophyToast) {
+        if (trophyToast != null) {
             delay(3500)
-            if (trophyToast?.title == newlyUnlocked.title) trophyToast = null
+            trophyToast = null
         }
     }
     val askMonthlyGoals = settings.onboarded && settings.fixedPromptYm != nowMonth.toString() &&
@@ -580,6 +584,7 @@ private fun BudgetApp() {
                             TrophyTier.BRONZE -> R.drawable.trophy_bronze
                         }
                         Surface(
+                            modifier = Modifier.clickable { trophyToast = null },
                             shape = RoundedCornerShape(24.dp),
                             color = Color(0xEB101B24),
                             border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())

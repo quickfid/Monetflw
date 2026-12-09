@@ -1046,7 +1046,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             syncing = true
             manualRefreshing = true
             try {
-                message = SheetsSync.syncBoth(db, dao, settings.value, lastPullServerMs) { lastPullServerMs = it }
+                // При ручном обновлении делаем полный pull (sinceMs = 0), чтобы 100% подтянуть всё из таблицы
+                message = SheetsSync.syncBoth(db, dao, settings.value, 0L) { lastPullServerMs = it }
             } finally {
                 syncing = false
                 manualRefreshing = false
