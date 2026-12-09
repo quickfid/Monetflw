@@ -564,10 +564,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             color = statusColor,
                             trackColor = Color.White.copy(alpha = 0.2f)
                         )
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 "Использовано ${BudgetControl.formatPercent(snap.usedPercent)} · Осталось ${BudgetControl.formatPercent(snap.leftPercent)}",
                                 style = MaterialTheme.typography.labelSmall,
@@ -575,7 +572,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             )
                             if (snap.mandatoryTotal > 0L) {
                                 Text(
-                                    "Обязательные: ${money(snap.mandatoryTotal, false)}",
+                                    "Обязательные отложены: ${money(snap.mandatoryTotal, false)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.72f)
                                 )
