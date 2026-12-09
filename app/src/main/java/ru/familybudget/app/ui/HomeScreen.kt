@@ -1194,7 +1194,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     color = if (over) expenseColor else incomeColor
                                 )
                                 Text(
-                                    "Потрачено ${Fmt.money(md.summary.expense, cur, false)} из ${Fmt.money(md.budget, cur, false)} (план, $spentPct%)",
+                                    "Потрачено ${Fmt.money(snap.spentMonth, cur, false)} из ${Fmt.money(snap.monthlyLimit, cur, false)} (${BudgetControl.formatPercent(snap.usedPercent)})",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
