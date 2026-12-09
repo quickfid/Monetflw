@@ -97,8 +97,8 @@ object BudgetControl {
             freeOps.filter { it.date == todayEpoch }.sumOf { it.amountCents }
         } else 0L
 
-        // Дневной ориентир на начало сегодняшнего дня (не прыгает после каждой мелкой покупки)
-        val dailyLimit = if (monthlyLimit > 0L && daysLeft > 0) {
+        // Дневной ориентир на начало сегодняшнего дня (при превышении месячного бюджета = 0)
+        val dailyLimit = if (monthlyLimit > 0L && daysLeft > 0 && remainingMonth > 0L) {
             (remainingMonth + spentToday).coerceAtLeast(0L) / daysLeft
         } else 0L
         val remainingToday = dailyLimit - spentToday
