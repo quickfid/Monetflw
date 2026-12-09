@@ -67,6 +67,9 @@ import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.R
 import ru.familybudget.app.data.OpType
+import ru.familybudget.app.logic.BudgetControl
+import ru.familybudget.app.logic.BudgetPaceStatus
+import ru.familybudget.app.logic.BudgetPeriod
 import ru.familybudget.app.logic.Deposits
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Game
@@ -362,44 +365,28 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 2. Главная акцентная карточка плана на месяц (Вариант А: чистые свободные деньги)
+        // 2. Главная карточка контроля бюджета (единая логика BudgetControl)
         item(key = "hero_balance") {
-            val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
-            val totalIncome = if (plannedIncome > 0L) plannedIncome else md.budget
-            val mandatoryTotal = md.summary.mandatoryTotal
-            // Свободный бюджет месяца = Общий доход − все обязательные платежи (отложены сразу)
-            val planBudget = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
-            // Считаем только обычные (свободные) траты — оплата аренды/кредитов не дёргает остаток и лимит
-            val planSpent = md.ops
-                .filter { it.type == OpType.EXPENSE && it.mandatoryId == null && !Fmt.isBill(it.category) }
-                .sumOf { it.amountCents }
-            val planLeft = planBudget - planSpent
-            val daysLeft = if (f.daysLeft > 0) f.daysLeft else ym.lengthOfMonth().coerceAtLeast(1)
-            val todayEpoch = today.toEpochDay()
-            val todaySpent = if (f.isCurrent) {
-                md.ops
-                    .filter { it.type == OpType.EXPENSE && it.date == todayEpoch && it.mandatoryId == null && !Fmt.isBill(it.category) }
-                    .sumOf { it.amountCents }
-            } else 0L
-            // Дневной лимит на начало сегодняшнего дня (не прыгает после каждой мелкой покупки)
-            val planDaily = if (totalIncome > 0L) (planLeft + todaySpent).coerceAtLeast(0L) / daysLeft else 0L
-            val planWeekly = if (totalIncome > 0L) {
-                val weekDays = minOf(7, daysLeft)
-                (planLeft.coerceAtLeast(0L) / daysLeft) * weekDays
-            } else 0L
-            val usedPct = if (planBudget > 0) ((planSpent * 100L) / planBudget).toInt().coerceIn(0, 999) else 0
-            val progress = if (planBudget > 0) (planSpent.toFloat() / planBudget.toFloat()).coerceIn(0f, 1f) else 0f
-            val statusColor = when {
-                planBudget <= 0L -> Color.White.copy(alpha = 0.85f)
-                planLeft < 0L -> Color(0xFFFCA5A5)
-                usedPct >= 85 -> Color(0xFFFDE68A)
-                else -> Color(0xFF9EEAC2)
+            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            var limitHint by remember { mutableStateOf<String?>(null) }
+            val progress = if (snap.monthlyLimit > 0L) (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f) else 0f
+            val statusColor = when (snap.status) {
+                BudgetPaceStatus.NO_BUDGET -> Color.White.copy(alpha = 0.85f)
+                BudgetPaceStatus.EXCEEDED -> Color(0xFFFCA5A5)
+                BudgetPaceStatus.RISK -> Color(0xFFFDBA74)
+                BudgetPaceStatus.ABOVE_PACE -> Color(0xFFFDE68A)
+                BudgetPaceStatus.ON_TRACK -> Color(0xFF9EEAC2)
             }
-            val statusLabel = when {
-                planBudget <= 0L -> "Задайте план"
-                planLeft < 0L -> "⚠️ Перерасход"
-                usedPct >= 85 -> "⚡ На грани ($usedPct%)"
-                else -> "✓ Укладываемся ($usedPct%)"
+
+            limitHint?.let { hintText ->
+                AlertDialog(
+                    onDismissRequest = { limitHint = null },
+                    title = { Text("Как считается лимит") },
+                    text = { Text(hintText, style = MaterialTheme.typography.bodyMedium) },
+                    confirmButton = {
+                        TextButton(onClick = { limitHint = null }) { Text("Понятно") }
+                    }
+                )
             }
 
             Surface(
@@ -418,7 +405,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         .fillMaxWidth()
                         .background(AppColors.heroBrush())
                 ) {
-                    if (f.cumulative.size >= 2 && f.spent > 0) {
+                    if (f.cumulative.size >= 2 && snap.spentMonth > 0) {
                         HeroSpendingSparkline(
                             points = f.cumulative,
                             lineColor = Color(0xFF6EE7B7),
@@ -427,7 +414,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     }
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -435,9 +422,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            if (planBudget > 0) "Можно потратить" else "План на месяц",
+                            if (snap.monthlyLimit > 0L) "Можно потратить" else "План на месяц",
                             style = MaterialTheme.typography.labelLarge,
-                            color = Color.White.copy(alpha = 0.85f)
+                            color = Color.White.copy(alpha = 0.88f)
                         )
                         Surface(
                             shape = RoundedCornerShape(50),
@@ -445,7 +432,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.5f))
                         ) {
                             Text(
-                                statusLabel,
+                                snap.status.badge,
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
@@ -455,86 +442,156 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     }
 
                     val animatedLeft by animateFloatAsState(
-                        targetValue = if (planBudget > 0) planLeft.toFloat() else planSpent.toFloat(),
-                        animationSpec = tween(720, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                        targetValue = if (snap.monthlyLimit > 0L) snap.remainingMonth.toFloat() else snap.spentMonth.toFloat(),
+                        animationSpec = tween(550, easing = androidx.compose.animation.core.FastOutSlowInEasing),
                         label = "heroPlanLeft"
                     )
                     Text(
-                        if (planBudget > 0) money(animatedLeft.toLong(), false)
+                        if (snap.monthlyLimit > 0L) money(animatedLeft.toLong(), false)
                         else "Потрачено: ${money(animatedLeft.toLong(), false)}",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
-                        color = if (planBudget > 0 && planLeft < 0L) Color(0xFFFCA5A5) else Color.White
+                        color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) Color(0xFFFCA5A5) else Color.White
                     )
 
-                    if (planBudget > 0) {
+                    if (snap.monthlyLimit > 0L) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                "Бюджет: ${money(snap.monthlyLimit, false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White.copy(alpha = 0.85f)
+                            )
+                            Text(
+                                "Потрачено: ${money(snap.spentMonth, false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
+                            )
+                        }
                         LinearProgressIndicator(
                             progress = { progress },
                             modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
                             color = statusColor,
                             trackColor = Color.White.copy(alpha = 0.2f)
                         )
-                        Text(
-                            "Обычные траты: ${money(planSpent, false)} из ${money(planBudget, false)}" +
-                                if (mandatoryTotal > 0L) "  ·  Обязательные отложены: ${money(mandatoryTotal, false)}" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.85f)
-                        )
-                    }
-
-                    if (planBudget > 0 && f.daysLeft > 0) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(vertical = 4.dp),
-                            color = Color.White.copy(alpha = 0.22f)
-                        )
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Использовано ${BudgetControl.formatPercent(snap.usedPercent)} · Осталось ${BudgetControl.formatPercent(snap.leftPercent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.82f)
+                            )
+                            if (snap.mandatoryTotal > 0L) {
                                 Text(
-                                    "Можно в день (${f.daysLeft} дн.)",
+                                    "Обязательные: ${money(snap.mandatoryTotal, false)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.72f)
+                                )
+                            }
+                        }
+                    }
+
+                    if (snap.monthlyLimit > 0L && snap.daysLeft > 0) {
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.2f))
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        limitHint = "Дневной ориентир = Остаток на начало дня (${money(snap.remainingMonth + snap.spentToday, false)}) ÷ ${snap.daysLeft} дн. до конца месяца (включая сегодня).\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) уже отложены отдельно и не уменьшают этот лимит."
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    "Можно в день (${snap.daysLeft} дн.) ⓘ",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.78f)
                                 )
                                 Text(
-                                    money(planDaily, false),
+                                    money(snap.dailyLimit, false),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFFA7F3D0)
                                 )
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        limitHint = "Недельный ориентир = Дневной лимит × ${snap.weekDaysCount} дн. (не больше общего остатка ${money(snap.remainingMonth.coerceAtLeast(0L), false)})."
+                                    }
+                                    .padding(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
                                 Text(
-                                    "Можно в неделю",
+                                    "Можно в неделю (${snap.weekDaysCount} дн.) ⓘ",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.78f)
                                 )
                                 Text(
-                                    money(planWeekly, false),
+                                    money(snap.weeklyLimit, false),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     color = Color(0xFF93C5FD)
                                 )
                             }
                         }
-                        if (f.isCurrent && planDaily > 0L) {
-                            val todayLeft = planDaily - todaySpent
-                            val todayColor = when {
-                                todayLeft < 0L -> Color(0xFFFCA5A5)
-                                todaySpent >= (planDaily * 80L) / 100L -> Color(0xFFFDE68A)
-                                else -> Color(0xFFA7F3D0)
+
+                        if (snap.isCurrentMonth) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = Color.White.copy(alpha = 0.1f),
+                                border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.18f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("Потрачено сегодня", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                        Text(money(snap.spentToday, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
+                                    }
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("Доступно", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                        Text(money(snap.dailyLimit, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
+                                    }
+                                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(
+                                            if (snap.remainingToday >= 0L) "Осталось" else "Перерасход",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White.copy(alpha = 0.75f)
+                                        )
+                                        Text(
+                                            if (snap.remainingToday >= 0L) money(snap.remainingToday, false)
+                                            else "+${money(-snap.remainingToday, false)}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (snap.remainingToday >= 0L) Color(0xFFA7F3D0) else Color(0xFFFCA5A5)
+                                        )
+                                    }
+                                }
                             }
-                            Text(
-                                if (todayLeft >= 0L)
-                                    "Сегодня: потрачено ${money(todaySpent, false)} · осталось ${money(todayLeft, false)}"
-                                else
-                                    "Сегодня: потрачено ${money(todaySpent, false)} · перерасход +${money(-todayLeft, false)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = todayColor
-                            )
                         }
+                    }
+
+                    if (snap.status == BudgetPaceStatus.ABOVE_PACE || snap.status == BudgetPaceStatus.RISK || snap.status == BudgetPaceStatus.EXCEEDED) {
+                        Text(
+                            snap.status.message,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = statusColor
+                        )
                     }
 
                     val plannedIncome = settings.monthlyIncome + settings.fixedAllowance

@@ -1,0 +1,123 @@
+package ru.familybudget.app.logic
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import ru.familybudget.app.data.Account
+import ru.familybudget.app.data.AppSettings
+import ru.familybudget.app.data.Category
+import ru.familybudget.app.data.Mandatory
+import ru.familybudget.app.data.OpType
+import ru.familybudget.app.data.Operation
+import java.time.LocalDate
+import java.time.YearMonth
+
+class BudgetControlTest {
+
+    private fun makeMonthData(
+        ops: List<Operation>,
+        mandatory: List<Mandatory> = emptyList(),
+        ym: YearMonth = YearMonth.of(2026, 5),
+        today: LocalDate = LocalDate.of(2026, 5, 9),
+        monthlyIncome: Long = 150_000_00L
+    ): Pair<MonthData, AppSettings> {
+        val settings = AppSettings(monthlyIncome = monthlyIncome)
+        val md = Plans.monthData(
+            ops = ops,
+            accounts = listOf(Account(1, "Карта", 0L)),
+            mandatory = mandatory,
+            plans = emptyList(),
+            categories = listOf(Category(1, "Продукты", false, 0L)),
+            settings = settings,
+            ym = ym,
+            today = today
+        )
+        return md to settings
+    }
+
+    @Test
+    fun `mandatory payments are not subtracted twice when paid`() {
+        val today = LocalDate.of(2026, 5, 9)
+        val rent = Mandatory(id = 1, name = "Аренда квартиры", amountCents = 50_000_00L, day = 5)
+        val (mdUnpaid, st) = makeMonthData(
+            ops = listOf(Operation(1, today.toEpochDay(), OpType.EXPENSE, "Продукты", 10_000_00L, "Карта", "Антон", "")),
+            mandatory = listOf(rent),
+            today = today,
+            monthlyIncome = 150_000_00L
+        )
+        val snapUnpaid = BudgetControl.compute(mdUnpaid, st, today)
+
+        val (mdPaid, _) = makeMonthData(
+            ops = listOf(
+                Operation(1, today.toEpochDay(), OpType.EXPENSE, "Продукты", 10_000_00L, "Карта", "Антон", ""),
+                Operation(2, today.toEpochDay(), OpType.EXPENSE, "Аренда квартиры", 50_000_00L, "Карта", "Антон", "", mandatoryId = 1L)
+            ),
+            mandatory = listOf(rent),
+            today = today,
+            monthlyIncome = 150_000_00L
+        )
+        val snapPaid = BudgetControl.compute(mdPaid, st, today)
+
+        assertEquals(100_000_00L, snapUnpaid.monthlyLimit)
+        assertEquals(90_000_00L, snapUnpaid.remainingMonth)
+        assertEquals(snapUnpaid.remainingMonth, snapPaid.remainingMonth)
+        assertEquals(snapUnpaid.dailyLimit, snapPaid.dailyLimit)
+    }
+
+    @Test
+    fun `daily and weekly limits and today spending match spec`() {
+        val today = LocalDate.of(2026, 5, 9) // 23 дня осталось (9..31 включительно)
+        val (md, st) = makeMonthData(
+            ops = listOf(
+                Operation(1, LocalDate.of(2026, 5, 5).toEpochDay(), OpType.EXPENSE, "Продукты", 15_416_00L, "Карта", "Антон", ""),
+                Operation(2, today.toEpochDay(), OpType.EXPENSE, "Кофейни и пекарни", 2_000_00L, "Карта", "Антон", "")
+            ),
+            today = today,
+            monthlyIncome = 103_300_00L
+        )
+        val snap = BudgetControl.compute(md, st, today)
+
+        assertEquals(23, snap.daysLeft)
+        assertEquals(103_300_00L, snap.monthlyLimit)
+        assertEquals(17_416_00L, snap.spentMonth)
+        assertEquals(85_884_00L, snap.remainingMonth)
+        assertEquals(2_000_00L, snap.spentToday)
+        assertTrue(snap.weeklyLimit <= snap.remainingMonth)
+        assertEquals(BudgetPaceStatus.ON_TRACK, snap.status)
+    }
+
+    @Test
+    fun `zero budget does not divide by zero`() {
+        val today = LocalDate.of(2026, 5, 9)
+        val (md, st) = makeMonthData(ops = emptyList(), today = today, monthlyIncome = 0L)
+        val snap = BudgetControl.compute(md, st, today)
+
+        assertEquals(0L, snap.monthlyLimit)
+        assertEquals(0L, snap.dailyLimit)
+        assertEquals(0L, snap.weeklyLimit)
+        assertEquals(BudgetPaceStatus.NO_BUDGET, snap.status)
+    }
+
+    @Test
+    fun `exceeded budget sets EXCEEDED status`() {
+        val today = LocalDate.of(2026, 5, 10)
+        val (md, st) = makeMonthData(
+            ops = listOf(Operation(1, today.toEpochDay(), OpType.EXPENSE, "Продукты", 60_000_00L, "Карта", "Антон", "")),
+            today = today,
+            monthlyIncome = 50_000_00L
+        )
+        val snap = BudgetControl.compute(md, st, today)
+        assertEquals(BudgetPaceStatus.EXCEEDED, snap.status)
+        assertEquals(-10_000_00L, snap.remainingMonth)
+    }
+
+    @Test
+    fun `leap year february has 29 days`() {
+        val today = LocalDate.of(2028, 2, 1)
+        val (md, st) = makeMonthData(ops = emptyList(), ym = YearMonth.of(2028, 2), today = today, monthlyIncome = 29_000_00L)
+        val snap = BudgetControl.compute(md, st, today)
+        assertEquals(29, snap.daysInMonth)
+        assertEquals(29, snap.daysLeft)
+        assertEquals(1_000_00L, snap.dailyLimit)
+    }
+}

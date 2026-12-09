@@ -1,0 +1,184 @@
+package ru.familybudget.app.logic
+
+import ru.familybudget.app.data.AppSettings
+import ru.familybudget.app.data.OpType
+import ru.familybudget.app.data.Operation
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.roundToInt
+
+enum class BudgetPeriod(val label: String) {
+    TODAY("Сегодня"),
+    WEEK("Неделя"),
+    MONTH("Месяц")
+}
+
+enum class BudgetPaceStatus(val badge: String, val message: String) {
+    NO_BUDGET("Задайте бюджет", "Укажите доход или план на месяц для контроля расходов."),
+    ON_TRACK("В рамках бюджета", "Вы укладываетесь в бюджет."),
+    ABOVE_PACE("Расходы выше плана", "Расходы идут быстрее запланированного. Рекомендуем немного сократить траты."),
+    RISK("Риск превышения", "При текущем темпе бюджет может быть превышен до конца месяца."),
+    EXCEEDED("Бюджет превышен", "Вы превысили установленный бюджет.")
+}
+
+data class CategoryShare(
+    val name: String,
+    val spentCents: Long,
+    val percent: Double
+)
+
+data class BudgetSnapshot(
+    val monthlyLimit: Long,
+    val mandatoryTotal: Long,
+    val spentMonth: Long,
+    val remainingMonth: Long,
+    val usedPercent: Double,
+    val leftPercent: Double,
+    val daysInMonth: Int,
+    val elapsedDays: Int,
+    val daysLeft: Int,
+    val spentToday: Long,
+    val dailyLimit: Long,
+    val remainingToday: Long,
+    val weeklyLimit: Long,
+    val weekDaysCount: Int,
+    val avgPerDay: Long,
+    val projectedMonth: Long,
+    val projectedRemaining: Long,
+    val hasEnoughDataForForecast: Boolean,
+    val status: BudgetPaceStatus,
+    val isCurrentMonth: Boolean
+)
+
+/**
+ * Единый централизованный расчёт контроля бюджета (свободные расходы, лимиты, прогноз, структура).
+ * Обязательные платежи и переводы/накопления НЕ смешиваются со свободными расходами и не вычитаются дважды.
+ */
+object BudgetControl {
+
+    fun isFreeExpense(op: Operation): Boolean =
+        op.type == OpType.EXPENSE && op.mandatoryId == null && !Fmt.isBill(op.category)
+
+    fun compute(
+        md: MonthData,
+        settings: AppSettings,
+        today: LocalDate
+    ): BudgetSnapshot {
+        val ym = md.ym
+        val currentYm = YearMonth.from(today)
+        val isCurrent = ym == currentYm
+        val isPast = ym.isBefore(currentYm)
+        val daysInMonth = ym.lengthOfMonth().coerceAtLeast(1)
+        val elapsedDays = when {
+            isCurrent -> today.dayOfMonth.coerceIn(1, daysInMonth)
+            isPast -> daysInMonth
+            else -> 0
+        }
+        val daysLeft = when {
+            isCurrent -> (daysInMonth - today.dayOfMonth + 1).coerceAtLeast(1)
+            isPast -> 0
+            else -> daysInMonth
+        }
+
+        val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
+        val totalIncome = if (plannedIncome > 0L) plannedIncome else md.budget
+        val mandatoryTotal = md.summary.mandatoryTotal
+        val monthlyLimit = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
+
+        val freeOps = md.ops.filter { isFreeExpense(it) }
+        val spentMonth = freeOps.sumOf { it.amountCents }
+        val remainingMonth = monthlyLimit - spentMonth
+
+        val usedPercent = if (monthlyLimit > 0L) (spentMonth.toDouble() / monthlyLimit.toDouble()) * 100.0 else 0.0
+        val leftPercent = if (monthlyLimit > 0L) (100.0 - usedPercent).coerceAtLeast(0.0) else 0.0
+
+        val todayEpoch = today.toEpochDay()
+        val spentToday = if (isCurrent) {
+            freeOps.filter { it.date == todayEpoch }.sumOf { it.amountCents }
+        } else 0L
+
+        // Дневной ориентир на начало сегодняшнего дня (не прыгает после каждой мелкой покупки)
+        val dailyLimit = if (monthlyLimit > 0L && daysLeft > 0) {
+            (remainingMonth + spentToday).coerceAtLeast(0L) / daysLeft
+        } else 0L
+        val remainingToday = dailyLimit - spentToday
+
+        val weekDaysCount = if (daysLeft > 0) minOf(7, daysLeft) else 0
+        val weeklyLimit = if (monthlyLimit > 0L && daysLeft > 0 && remainingMonth > 0L) {
+            val baseDaily = remainingMonth / daysLeft
+            (baseDaily * weekDaysCount).coerceAtMost(remainingMonth)
+        } else 0L
+
+        val avgPerDay = if (elapsedDays > 0) spentMonth / elapsedDays else 0L
+        val projectedMonth = if (elapsedDays > 0) avgPerDay * daysInMonth else 0L
+        val projectedRemaining = monthlyLimit - projectedMonth
+        val hasEnoughData = elapsedDays >= 3 && spentMonth > 0L
+
+        val elapsedPct = if (daysInMonth > 0) (elapsedDays.toDouble() / daysInMonth.toDouble()) * 100.0 else 0.0
+        val status = when {
+            monthlyLimit <= 0L -> BudgetPaceStatus.NO_BUDGET
+            remainingMonth < 0L -> BudgetPaceStatus.EXCEEDED
+            isCurrent && elapsedDays >= 2 && (usedPercent > elapsedPct + 20.0 || (hasEnoughData && projectedMonth > (monthlyLimit * 110L) / 100L)) ->
+                BudgetPaceStatus.RISK
+            isCurrent && elapsedDays >= 2 && usedPercent > elapsedPct + 8.0 ->
+                BudgetPaceStatus.ABOVE_PACE
+            else -> BudgetPaceStatus.ON_TRACK
+        }
+
+        return BudgetSnapshot(
+            monthlyLimit = monthlyLimit,
+            mandatoryTotal = mandatoryTotal,
+            spentMonth = spentMonth,
+            remainingMonth = remainingMonth,
+            usedPercent = usedPercent,
+            leftPercent = leftPercent,
+            daysInMonth = daysInMonth,
+            elapsedDays = elapsedDays,
+            daysLeft = daysLeft,
+            spentToday = spentToday,
+            dailyLimit = dailyLimit,
+            remainingToday = remainingToday,
+            weeklyLimit = weeklyLimit,
+            weekDaysCount = weekDaysCount,
+            avgPerDay = avgPerDay,
+            projectedMonth = projectedMonth,
+            projectedRemaining = projectedRemaining,
+            hasEnoughDataForForecast = hasEnoughData,
+            status = status,
+            isCurrentMonth = isCurrent
+        )
+    }
+
+    /** Структура свободных расходов по категориям за выбранный период (без смешивания периодов). */
+    fun categoryBreakdown(
+        monthOps: List<Operation>,
+        period: BudgetPeriod,
+        today: LocalDate
+    ): Pair<Long, List<CategoryShare>> {
+        val todayEpoch = today.toEpochDay()
+        val weekStartEpoch = today.minusDays(6).toEpochDay()
+        val filtered = monthOps.filter { op ->
+            if (!isFreeExpense(op)) return@filter false
+            when (period) {
+                BudgetPeriod.TODAY -> op.date == todayEpoch
+                BudgetPeriod.WEEK -> op.date in weekStartEpoch..todayEpoch
+                BudgetPeriod.MONTH -> true
+            }
+        }
+        val total = filtered.sumOf { it.amountCents }
+        if (total <= 0L) return 0L to emptyList()
+        val shares = filtered
+            .groupBy { it.category.ifBlank { "Прочие расходы" } }
+            .map { (cat, list) ->
+                val sum = list.sumOf { it.amountCents }
+                CategoryShare(cat, sum, (sum.toDouble() / total.toDouble()) * 100.0)
+            }
+            .sortedByDescending { it.spentCents }
+        return total to shares
+    }
+
+    fun formatPercent(p: Double): String {
+        val rounded = (p * 10.0).roundToInt() / 10.0
+        return if (rounded % 1.0 == 0.0) "${rounded.toInt()}%" else "${"%.1f".format(rounded).replace('.', ',')}%"
+    }
+}
