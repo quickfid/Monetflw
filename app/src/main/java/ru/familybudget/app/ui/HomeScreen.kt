@@ -1114,42 +1114,43 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 5. Статус бюджета и прогресс плана (краткий вид + подробная расшифровка по нажатию)
+        // 5. Статус бюджета и прогресс плана (единый источник BudgetControl — 100% совпадает с «Можно потратить»)
         item(key = "budget_forecast_card") {
+            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
             var expanded by remember { mutableStateOf(false) }
-            val tone = when (f.verdict) {
-                Verdict.GOOD -> Tone.INCOME
-                Verdict.WARN -> Tone.WARN
-                Verdict.BAD -> Tone.EXPENSE
-                Verdict.NONE -> Tone.NEUTRAL
+            val tone = when (snap.status) {
+                BudgetPaceStatus.ON_TRACK -> Tone.INCOME
+                BudgetPaceStatus.ABOVE_PACE, BudgetPaceStatus.RISK -> Tone.WARN
+                BudgetPaceStatus.EXCEEDED -> Tone.EXPENSE
+                BudgetPaceStatus.NO_BUDGET -> Tone.NEUTRAL
             }
             val title = when {
                 f.isPast -> "Итоги месяца"
                 !f.isCurrent -> "План по тратам"
-                f.verdict == Verdict.GOOD -> "Всё по плану"
-                f.verdict == Verdict.WARN -> "Близко к лимиту"
-                f.verdict == Verdict.BAD -> "Тратим быстрее плана"
+                snap.status == BudgetPaceStatus.ON_TRACK -> "Всё по плану"
+                snap.status == BudgetPaceStatus.ABOVE_PACE -> "Близко к лимиту"
+                snap.status == BudgetPaceStatus.RISK -> "Риск превышения"
+                snap.status == BudgetPaceStatus.EXCEEDED -> "Бюджет превышен"
                 else -> "Прогноз месяца"
             }
             val mandatoryPaid = (md.summary.mandatoryTotal - md.summary.mandatoryUnpaid).coerceAtLeast(0L)
-            val freeSpent = (md.summary.expense - mandatoryPaid).coerceAtLeast(0L)
+            val freeSpent = snap.spentMonth
 
             Banner(title, tone) {
                 Column(
                     modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (md.budget > 0) {
-                        val fraction = (md.summary.expense.toFloat() / md.budget).coerceIn(0f, 1f)
+                    if (snap.monthlyLimit > 0L) {
+                        val fraction = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f)
                         val animatedFraction by animateFloatAsState(
                             targetValue = fraction,
                             animationSpec = tween(450),
                             label = "budgetProgress"
                         )
-                        val spentPct = ((md.summary.expense * 100) / md.budget).toInt().coerceAtLeast(0)
-                        val leftPct = (100 - spentPct).coerceIn(0, 100)
-                        val over = md.summary.expense > md.budget
-                        val leftAmount = (md.budget - md.summary.expense)
+                        val leftPct = snap.leftPercent.toInt().coerceIn(0, 100)
+                        val over = snap.remainingMonth < 0L
+                        val leftAmount = snap.remainingMonth
                         val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
                         Row(
                             Modifier.fillMaxWidth().padding(vertical = 2.dp),
