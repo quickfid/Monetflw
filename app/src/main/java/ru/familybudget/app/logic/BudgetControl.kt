@@ -57,7 +57,7 @@ data class BudgetSnapshot(
 object BudgetControl {
 
     fun isFreeExpense(op: Operation): Boolean =
-        op.type == OpType.EXPENSE && op.mandatoryId == null && !Fmt.isBill(op.category)
+        op.type == OpType.EXPENSE && op.mandatoryId == null
 
     fun compute(
         md: MonthData,
