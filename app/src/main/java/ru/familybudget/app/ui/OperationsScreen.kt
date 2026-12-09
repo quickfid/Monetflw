@@ -281,7 +281,14 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     modifier = Modifier.weight(1f)
                 )
                 androidx.compose.material3.TextButton(onClick = {
-                    vm.saveOperation(del.copy(id = 0, synced = false, deleted = false))
+                    vm.saveOperation(
+                        del.copy(
+                            id = 0,
+                            uid = java.util.UUID.randomUUID().toString(),
+                            synced = false,
+                            deleted = false
+                        )
+                    )
                     lastDeleted = null
                 }) {
                     Text("Отменить", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.inversePrimary)
