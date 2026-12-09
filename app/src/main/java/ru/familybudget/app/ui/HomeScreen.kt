@@ -731,6 +731,165 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
+        // 2а. Структура свободных расходов (Месяц / Неделя / Сегодня) + Прогноз до конца месяца
+        item(key = "spending_structure_and_forecast") {
+            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTH) }
+            var showAllCats by remember { mutableStateOf(false) }
+            val (periodTotal, shares) = remember(md.ops, selectedPeriod, today) {
+                BudgetControl.categoryBreakdown(md.ops, selectedPeriod, today)
+            }
+            val visibleShares = if (showAllCats) shares else shares.take(5)
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Sheet.glass(),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Структура расходов", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            money(periodTotal, false),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = AppColors.expense()
+                        )
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        listOf(BudgetPeriod.MONTH, BudgetPeriod.WEEK, BudgetPeriod.TODAY).forEach { p ->
+                            val sel = selectedPeriod == p
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable { selectedPeriod = p }
+                            ) {
+                                Text(
+                                    p.label,
+                                    modifier = Modifier.padding(vertical = 6.dp),
+                                    textAlign = TextAlign.Center,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+
+                    if (visibleShares.isEmpty()) {
+                        Text(
+                            "За период «${selectedPeriod.label}» свободных трат пока нет.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            visibleShares.forEach { cat ->
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            cat.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            "${money(cat.spentCents, false)} · ${BudgetControl.formatPercent(cat.percent)}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    LinearProgressIndicator(
+                                        progress = { (cat.percent / 100.0).toFloat().coerceIn(0f, 1f) },
+                                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    )
+                                }
+                            }
+                        }
+                        if (shares.size > 5) {
+                            TextButton(
+                                onClick = { showAllCats = !showAllCats },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(if (showAllCats) "Свернуть категории" else "Показать все категории (${shares.size})")
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Прогноз до конца месяца", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        if (!snap.hasEnoughDataForForecast) {
+                            Text(
+                                "Недостаточно данных для точного прогноза — появится после 3 дней учёта расходов.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("В среднем/день", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(money(snap.avgPerDay, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text("Прогноз трат", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(money(snap.projectedMonth, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                }
+                                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        if (snap.projectedRemaining >= 0L) "Остаток" else "Превышение",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        if (snap.projectedRemaining >= 0L) money(snap.projectedRemaining, false)
+                                        else "+${money(-snap.projectedRemaining, false)}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (snap.projectedRemaining >= 0L) AppColors.income() else AppColors.expense()
+                                    )
+                                }
+                            }
+                            Text(
+                                "Ориентировочный расчёт по текущему темпу — не является гарантированным результатом.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // 2б. Объединённый блок: Таймлайн и обязательные платежи месяца (сворачиваемый)
         if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
             item(key = "timeline_and_bills") {
