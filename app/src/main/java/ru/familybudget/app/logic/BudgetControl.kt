@@ -149,7 +149,7 @@ object BudgetControl {
         )
     }
 
-    /** Структура свободных расходов по категориям за выбранный период (без смешивания периодов). */
+    /** Структура всех расходов по категориям за выбранный период (совпадает с разделом «Траты»). */
     fun categoryBreakdown(
         monthOps: List<Operation>,
         period: BudgetPeriod,
@@ -158,7 +158,7 @@ object BudgetControl {
         val todayEpoch = today.toEpochDay()
         val weekStartEpoch = today.minusDays(6).toEpochDay()
         val filtered = monthOps.filter { op ->
-            if (!isFreeExpense(op)) return@filter false
+            if (op.type != OpType.EXPENSE) return@filter false
             when (period) {
                 BudgetPeriod.TODAY -> op.date == todayEpoch
                 BudgetPeriod.WEEK -> op.date in weekStartEpoch..todayEpoch
