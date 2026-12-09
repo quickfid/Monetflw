@@ -2087,6 +2087,7 @@ function setupBeautifulSheet() {
 }
 
 function formatBeautifulSheets_(ss) {
+  // 1. Лист «Операции» — чистый реестр для приложения и ручного просмотра
   let opsSh = ss.getSheetByName(OPERATIONS_SHEET);
   if (!opsSh) {
     opsSh = ss.getSheets()[0];
@@ -2096,36 +2097,93 @@ function formatBeautifulSheets_(ss) {
     opsSh.appendRow(['Дата', 'Тип', 'Категория', 'Сумма', 'Счёт', 'Кто', 'Комментарий', 'ID']);
   }
   opsSh.setFrozenRows(1);
-  const hdr = opsSh.getRange(1, 1, 1, 8);
-  hdr.setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
+  opsSh.getRange(1, 1, 1, 8)
+    .setBackground('#0F172A').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
+  opsSh.setRowHeight(1, 32);
   opsSh.setColumnWidth(1, 110);
   opsSh.setColumnWidth(2, 95);
-  opsSh.setColumnWidth(3, 180);
-  opsSh.setColumnWidth(4, 115);
-  opsSh.setColumnWidth(5, 100);
-  opsSh.setColumnWidth(6, 95);
-  opsSh.setColumnWidth(7, 240);
+  opsSh.setColumnWidth(3, 190);
+  opsSh.setColumnWidth(4, 120);
+  opsSh.setColumnWidth(5, 105);
+  opsSh.setColumnWidth(6, 100);
+  opsSh.setColumnWidth(7, 260);
+  opsSh.setColumnWidth(8, 130);
   opsSh.getRange('D2:D').setNumberFormat('#,##0" ₽"');
+  opsSh.getRange('A2:A').setNumberFormat('yyyy-mm-dd');
+  // Условное форматирование: Доход = мягкий зелёный, Расход = мягкий красный
+  const typeRange = opsSh.getRange('B2:B1000');
+  const ruleInc = SpreadsheetApp.newConditionalFormatRule()
+    .whenTextEqualTo('Доход').setBackground('#DCFCE7').setFontColor('#166534').setRanges([typeRange]).build();
+  const ruleExp = SpreadsheetApp.newConditionalFormatRule()
+    .whenTextEqualTo('Расход').setBackground('#FEE2E2').setFontColor('#991B1B').setRanges([typeRange]).build();
+  opsSh.setConditionalFormatRules([ruleInc, ruleExp]);
 
-  let dash = ss.getSheetByName('📊 Сводка');
-  if (!dash) dash = ss.insertSheet('📊 Сводка', 0);
-  dash.clear();
-  dash.getRange('A1:C1').setValues([['📊 Семейный бюджет — Сводка', '', '']])
-    .setBackground('#0F172A').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(13);
-  dash.getRange('A3:B6').setValues([
-    ['Всего доходов', '=SUMIF(Операции!B:B,"Доход",Операции!D:D)'],
-    ['Всего расходов', '=SUMIF(Операции!B:B,"Расход",Операции!D:D)'],
-    ['Баланс', '=B3-B4'],
-    ['Всего операций', '=COUNTA(Операции!A2:A)']
-  ]);
-  dash.getRange('A3:A6').setFontWeight('bold');
-  dash.getRange('B3:B5').setNumberFormat('#,##0" ₽"');
-  dash.getRange('A8:B8').setValues([['Категория', 'Сумма расходов']])
+  // 2. Лист «📊 Дашборд» — главный финансовый центр семьи
+  let dash = ss.getSheetByName('📊 Дашборд') || ss.getSheetByName('📊 Сводка');
+  if (!dash) {
+    dash = ss.insertSheet('📊 Дашборд', 0);
+  } else {
+    dash.setName('📊 Дашборд');
+    dash.clear();
+    dash.getCharts().forEach(function (c) { dash.removeChart(c); });
+  }
+  dash.setHiddenGridlines(true);
+
+  // Шапка
+  dash.getRange('A1:G1').merge()
+    .setValue('📊  СЕМЕЙНЫЙ БЮДЖЕТ · ФИНАНСОВЫЙ ДАШБОРД')
+    .setBackground('#0F172A').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(14).setVerticalAlignment('middle');
+  dash.setRowHeight(1, 42);
+
+  // 4 KPI-карточки (текущий месяц)
+  const kpiTitles = [['💰 Доходы (мес.)', '', '💸 Расходы (мес.)', '', '⚖️ Баланс месяца', '', '📈 Всего операций']];
+  dash.getRange('A3:G3').setValues(kpiTitles).setFontWeight('bold').setFontSize(10).setFontColor('#475569');
+  dash.getRange('A4').setFormula('=SUMIFS(Операции!D:D,Операции!B:B,"Доход",Операции!A:A,">="&EOMONTH(TODAY(),-1)+1,Операции!A:A,"<="&EOMONTH(TODAY(),0))');
+  dash.getRange('C4').setFormula('=SUMIFS(Операции!D:D,Операции!B:B,"Расход",Операции!A:A,">="&EOMONTH(TODAY(),-1)+1,Операции!A:A,"<="&EOMONTH(TODAY(),0))');
+  dash.getRange('E4').setFormula('=A4-C4');
+  dash.getRange('G4').setFormula('=COUNTA(Операции!A2:A)');
+  dash.getRange('A4:G4').setFontWeight('bold').setFontSize(15).setVerticalAlignment('middle');
+  dash.setRowHeight(4, 34);
+  dash.getRange('A4').setNumberFormat('#,##0" ₽"').setBackground('#F0FDF4').setFontColor('#166534');
+  dash.getRange('C4').setNumberFormat('#,##0" ₽"').setBackground('#FEF2F2').setFontColor('#991B1B');
+  dash.getRange('E4').setNumberFormat('#,##0" ₽"').setBackground('#EFF6FF').setFontColor('#1E40AF');
+  dash.getRange('G4').setNumberFormat('#,##0').setBackground('#F8FAFC').setFontColor('#0F172A');
+
+  // Блок 1: Топ категорий расходов за всё время (колонки A-C)
+  dash.getRange('A6:C6').setValues([['Категория расходов', 'Сумма', 'Доля']])
     .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
-  dash.getRange('A9').setFormula('=QUERY(Операции!A2:G,"select C, sum(D) where B=\'Расход\' group by C order by sum(D) desc label C \'\', sum(D) \'\'",0)');
-  dash.getRange('B9:B50').setNumberFormat('#,##0" ₽"');
+  dash.getRange('A7').setFormula('=IFERROR(QUERY(Операции!A2:G,"select C, sum(D) where B=\'Расход\' group by C order by sum(D) desc label C \'\', sum(D) \'\'",0),"Пока нет расходов")');
+  dash.getRange('B7:B30').setNumberFormat('#,##0" ₽"');
+  dash.getRange('C7:C30').setFormulaR1C1('=IF(RC[-1]="","",IFERROR(RC[-1]/SUM($B$7:$B$30),0))').setNumberFormat('0.0%');
+
+  // Блок 2: Расходы по членам семьи (колонки E-G)
+  dash.getRange('E6:G6').setValues([['Кто', 'Потрачено', 'Доля']])
+    .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
+  dash.getRange('E7').setFormula('=IFERROR(QUERY(Операции!A2:G,"select F, sum(D) where B=\'Расход\' and F is not null group by F order by sum(D) desc label F \'\', sum(D) \'\'",0),"")');
+  dash.getRange('F7:F12').setNumberFormat('#,##0" ₽"');
+  dash.getRange('G7:G12').setFormulaR1C1('=IF(RC[-1]="","",IFERROR(RC[-1]/SUM($F$7:$F$12),0))').setNumberFormat('0.0%');
+
+  // Ширины колонок дашборда
   dash.setColumnWidth(1, 220);
-  dash.setColumnWidth(2, 150);
+  dash.setColumnWidth(2, 130);
+  dash.setColumnWidth(3, 85);
+  dash.setColumnWidth(4, 24);
+  dash.setColumnWidth(5, 160);
+  dash.setColumnWidth(6, 130);
+  dash.setColumnWidth(7, 110);
+
+  // Живая круговая диаграмма расходов по категориям
+  const pieChart = dash.newChart()
+    .setChartType(Charts.ChartType.PIE)
+    .addRange(dash.getRange('A6:B20'))
+    .setOption('title', 'Структура расходов по категориям')
+    .setOption('pieHole', 0.45)
+    .setOption('legend', { position: 'right' })
+    .setPosition(14, 5, 0, 0)
+    .setOption('width', 420)
+    .setOption('height', 280)
+    .build();
+  dash.insertChart(pieChart);
 }
 
 function getRequestsSheet_(ss) {
