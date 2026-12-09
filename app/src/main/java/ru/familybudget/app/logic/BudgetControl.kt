@@ -181,4 +181,79 @@ object BudgetControl {
         val rounded = (p * 10.0).roundToInt() / 10.0
         return if (rounded % 1.0 == 0.0) "${rounded.toInt()}%" else "${"%.1f".format(rounded).replace('.', ',')}%"
     }
+
+    /**
+     * Совет по стратегиям выхода в плюс на основе текущего снимка бюджета.
+     */
+    data class PlusAdvice(
+        val strategy: String,
+        val headline: String,
+        val detail: String,
+        val dailyTargetCents: Long,
+        val targetPlusCents: Long
+    )
+
+    fun buildPlusAdvices(snap: BudgetSnapshot, cur: String): List<PlusAdvice> {
+        if (snap.monthlyLimit <= 0L) {
+            return listOf(
+                PlusAdvice(
+                    strategy = "Старт бюджета",
+                    headline = "Добавьте доход или лимит на месяц",
+                    detail = "Тогда рассчитаю, сколько можно тратить в день, чтобы закрыть месяц в плюс.",
+                    dailyTargetCents = 0L,
+                    targetPlusCents = 0L
+                )
+            )
+        }
+        val days = snap.daysLeft.coerceAtLeast(1)
+        val rem = snap.remainingMonth
+        val list = mutableListOf<PlusAdvice>()
+
+        if (rem <= 0L) {
+            val deficit = -rem
+            list += PlusAdvice(
+                strategy = "Антикризис · Заморозка",
+                headline = "Лимит превышен на ${Fmt.money(deficit, cur, false)}",
+                detail = "Устройте 2–3 дня без лишних трат, чтобы не увеличивать минус до конца месяца.",
+                dailyTargetCents = 0L,
+                targetPlusCents = 0L
+            )
+            return list
+        }
+
+        // Стратегия 1: Правило 50/30/20 (отложить 20% от остатка в плюс)
+        val save20 = (rem * 20L) / 100L
+        val daily20 = (rem - save20) / days
+        list += PlusAdvice(
+            strategy = "Стратегия 50/30/20",
+            headline = "До ${Fmt.money(daily20, cur, false)}/день → выйдете в +${Fmt.money(save20, cur, false)}",
+            detail = "20% остатка уходит в накопления, а на каждый из $days дн. остаётся комфортный лимит.",
+            dailyTargetCents = daily20,
+            targetPlusCents = save20
+        )
+
+        // Стратегия 2: Мягкая подушка +10%
+        val save10 = (rem * 10L) / 100L
+        val daily10 = (rem - save10) / days
+        list += PlusAdvice(
+            strategy = "Мягкая подушка +10%",
+            headline = "До ${Fmt.money(daily10, cur, false)}/день → гарантированный +${Fmt.money(save10, cur, false)}",
+            detail = "Легко держать без стресса: режем дневной лимит всего на 10%.",
+            dailyTargetCents = daily10,
+            targetPlusCents = save10
+        )
+
+        // Стратегия 3: Ускоренный плюс +30% («Сначала заплати себе»)
+        val save30 = (rem * 30L) / 100L
+        val daily30 = (rem - save30) / days
+        list += PlusAdvice(
+            strategy = "Сначала заплати себе +30%",
+            headline = "Держите ${Fmt.money(daily30, cur, false)}/день → накопите +${Fmt.money(save30, cur, false)}",
+            detail = "Интенсивный режим на $days дн.: переводите остаток дня в копилку вечером.",
+            dailyTargetCents = daily30,
+            targetPlusCents = save30
+        )
+
+        return list
+    }
 }

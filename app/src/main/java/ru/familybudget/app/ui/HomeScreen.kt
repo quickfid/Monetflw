@@ -1,9 +1,17 @@
 package ru.familybudget.app.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -809,6 +817,91 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             softWrap = false,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+            }
+        }
+
+        // 2б. Плавно всплывающий совет при открытии приложения: сколько тратить, чтобы выйти в плюс
+        item(key = "plus_strategy_advice") {
+            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            val advices = remember(snap, cur) { BudgetControl.buildPlusAdvices(snap, cur) }
+            var visible by remember { mutableStateOf(false) }
+            var dismissed by remember { mutableStateOf(false) }
+            var strategyIdx by remember { mutableStateOf(0) }
+
+            LaunchedEffect(Unit) {
+                delay(320)
+                if (!dismissed) visible = true
+            }
+
+            AnimatedVisibility(
+                visible = visible && !dismissed && advices.isNotEmpty(),
+                enter = fadeIn(tween(420)) + expandVertically(tween(420)) + slideInVertically(tween(420)) { -it / 4 },
+                exit = fadeOut(tween(240)) + shrinkVertically(tween(240))
+            ) {
+                val advice = advices[strategyIdx % advices.size]
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Sheet.glass(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = BorderStroke(1.1.dp, Sheet.glassBorderBrush()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            if (advices.size > 1) strategyIdx = (strategyIdx + 1) % advices.size
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("💡", fontSize = 18.sp, modifier = Modifier.padding(top = 1.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    advice.strategy,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                if (advices.size > 1) {
+                                    Text(
+                                        "· нажми для другой (${(strategyIdx % advices.size) + 1}/${advices.size})",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    )
+                                }
+                            }
+                            Text(
+                                advice.headline,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                advice.detail,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            "✕",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            modifier = Modifier
+                                .clickable { dismissed = true }
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                         )
                     }
                 }

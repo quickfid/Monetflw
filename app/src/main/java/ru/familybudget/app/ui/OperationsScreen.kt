@@ -58,6 +58,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var personFilter by rememberSaveable { mutableStateOf(ALL) }
     var query by rememberSaveable { mutableStateOf("") }
+    var onlyDuplicates by rememberSaveable { mutableStateOf(false) }
     var lastDeleted by remember { mutableStateOf<Operation?>(null) }
 
     androidx.compose.runtime.LaunchedEffect(lastDeleted?.id, lastDeleted?.amountCents) {
@@ -68,8 +69,22 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
 
     val monthOps = remember(ops, ym) { Stats.opsInMonth(ops, ym) }
-    val list = remember(monthOps, filter, personFilter, query) {
+    // Похожие операции в один день: одинаковые дата + сумма + тип + категория
+    val duplicateIds = remember(monthOps) {
+        monthOps
+            .groupBy { "${it.date}|${it.amountCents}|${it.type}|${it.category.trim().lowercase()}" }
+            .values
+            .filter { it.size > 1 }
+            .flatten()
+            .map { it.id }
+            .toSet()
+    }
+    if (onlyDuplicates && duplicateIds.isEmpty()) {
+        onlyDuplicates = false
+    }
+    val list = remember(monthOps, filter, personFilter, query, onlyDuplicates, duplicateIds) {
         monthOps.filter { o ->
+            (!onlyDuplicates || o.id in duplicateIds) &&
             (filter == ALL || o.type == filter) &&
                 (personFilter == ALL || o.person == personFilter) &&
                 (query.isBlank() ||
@@ -136,14 +151,29 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             (listOf(ALL) + OpType.all).forEach { t ->
-                                val sel = filter == t
+                                val sel = filter == t && !onlyDuplicates
                                 FilterChip(
                                     selected = sel,
-                                    onClick = { filter = t },
+                                    onClick = {
+                                        onlyDuplicates = false
+                                        filter = t
+                                    },
                                     label = { Text(t) },
                                     border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = sel,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant
+                                    )
+                                )
+                            }
+                            if (duplicateIds.isNotEmpty()) {
+                                FilterChip(
+                                    selected = onlyDuplicates,
+                                    onClick = { onlyDuplicates = !onlyDuplicates },
+                                    label = { Text("⚠️ Дубли (${duplicateIds.size})") },
+                                    border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = onlyDuplicates,
                                         borderColor = MaterialTheme.colorScheme.outlineVariant
                                     )
                                 )
@@ -242,13 +272,22 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     op = op,
                                     currency = cur,
                                     iconOverrides = settings.categoryIcons,
+                                    isPossibleDuplicate = op.id in duplicateIds,
                                     onClick = { vm.edit(op) },
                                     onDelete = {
                                         lastDeleted = op
                                         vm.deleteOperation(op)
                                     },
                                     onRepeatToday = {
-                                        vm.saveOperation(op.copy(id = 0, date = LocalDate.now().toEpochDay()))
+                                        vm.saveOperation(
+                                            op.copy(
+                                                id = 0,
+                                                uid = java.util.UUID.randomUUID().toString(),
+                                                date = LocalDate.now().toEpochDay(),
+                                                synced = false,
+                                                deleted = false
+                                            )
+                                        )
                                     }
                                 )
                             }
@@ -305,6 +344,7 @@ private fun SwipeableOperationRow(
     op: Operation,
     currency: String,
     iconOverrides: Map<String, String>,
+    isPossibleDuplicate: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onRepeatToday: () -> Unit
@@ -354,7 +394,7 @@ private fun SwipeableOperationRow(
             }
         },
         content = {
-            OperationRow(op, currency, iconOverrides, onClick)
+            OperationRow(op, currency, iconOverrides, isPossibleDuplicate, onClick)
         }
     )
 }
@@ -364,6 +404,7 @@ private fun OperationRow(
     op: Operation,
     currency: String,
     iconOverrides: Map<String, String>,
+    isPossibleDuplicate: Boolean,
     onClick: () -> Unit
 ) {
     val transfer = op.type == OpType.TRANSFER
@@ -394,6 +435,14 @@ private fun OperationRow(
             Text(title, fontWeight = FontWeight.Medium)
             if (subtitle.isNotEmpty()) {
                 Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+            if (isPossibleDuplicate) {
+                Text(
+                    "⚠️ Возможный дубль · свайп влево чтобы удалить",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = AppColors.expense()
+                )
             }
         }
         Text(sign + Fmt.money(op.amountCents, currency), color = color, fontWeight = FontWeight.SemiBold)
