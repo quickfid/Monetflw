@@ -24,10 +24,10 @@ class BudgetControlTest {
         val settings = AppSettings(monthlyIncome = monthlyIncome)
         val md = Plans.monthData(
             ops = ops,
-            accounts = listOf(Account(1, "Карта", 0L)),
+            accounts = listOf(Account(id = 1, name = "Карта", initialCents = 0L)),
             mandatory = mandatory,
             plans = emptyList(),
-            categories = listOf(Category(1, "Продукты", false, 0L)),
+            categories = listOf(Category(id = 1, name = "Продукты", isIncome = false, limitCents = 0L)),
             settings = settings,
             ym = ym,
             today = today
@@ -38,9 +38,11 @@ class BudgetControlTest {
     @Test
     fun `mandatory payments are not subtracted twice when paid`() {
         val today = LocalDate.of(2026, 5, 9)
-        val rent = Mandatory(id = 1, name = "Аренда квартиры", amountCents = 50_000_00L, day = 5)
+        val rent = Mandatory(id = 1, name = "Аренда квартиры", day = 5, amountCents = 50_000_00L)
         val (mdUnpaid, st) = makeMonthData(
-            ops = listOf(Operation(1, today.toEpochDay(), OpType.EXPENSE, "Продукты", 10_000_00L, "Карта", "Антон", "")),
+            ops = listOf(
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 10_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта", person = "Антон")
+            ),
             mandatory = listOf(rent),
             today = today,
             monthlyIncome = 150_000_00L
@@ -49,8 +51,8 @@ class BudgetControlTest {
 
         val (mdPaid, _) = makeMonthData(
             ops = listOf(
-                Operation(1, today.toEpochDay(), OpType.EXPENSE, "Продукты", 10_000_00L, "Карта", "Антон", ""),
-                Operation(2, today.toEpochDay(), OpType.EXPENSE, "Аренда квартиры", 50_000_00L, "Карта", "Антон", "", mandatoryId = 1L)
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 10_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта", person = "Антон"),
+                Operation(id = 2, date = today.toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Аренда квартиры", account = "Карта", person = "Антон", mandatoryId = 1L)
             ),
             mandatory = listOf(rent),
             today = today,
@@ -69,8 +71,8 @@ class BudgetControlTest {
         val today = LocalDate.of(2026, 5, 9) // 23 дня осталось (9..31 включительно)
         val (md, st) = makeMonthData(
             ops = listOf(
-                Operation(1, LocalDate.of(2026, 5, 5).toEpochDay(), OpType.EXPENSE, "Продукты", 15_416_00L, "Карта", "Антон", ""),
-                Operation(2, today.toEpochDay(), OpType.EXPENSE, "Кофейни и пекарни", 2_000_00L, "Карта", "Антон", "")
+                Operation(id = 1, date = LocalDate.of(2026, 5, 5).toEpochDay(), amountCents = 15_416_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта", person = "Антон"),
+                Operation(id = 2, date = today.toEpochDay(), amountCents = 2_000_00L, type = OpType.EXPENSE, category = "Кофейни и пекарни", account = "Карта", person = "Антон")
             ),
             today = today,
             monthlyIncome = 103_300_00L
@@ -102,7 +104,9 @@ class BudgetControlTest {
     fun `exceeded budget sets EXCEEDED status`() {
         val today = LocalDate.of(2026, 5, 10)
         val (md, st) = makeMonthData(
-            ops = listOf(Operation(1, today.toEpochDay(), OpType.EXPENSE, "Продукты", 60_000_00L, "Карта", "Антон", "")),
+            ops = listOf(
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 60_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта", person = "Антон")
+            ),
             today = today,
             monthlyIncome = 50_000_00L
         )
