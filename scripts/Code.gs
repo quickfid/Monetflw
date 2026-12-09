@@ -2051,7 +2051,81 @@ function withLock_(seconds, fn) {
 }
 
 function openSpreadsheet_() {
-  return SPREADSHEET_ID ? SpreadsheetApp.openById(SPREADSHEET_ID) : SpreadsheetApp.getActiveSpreadsheet();
+  const props = PropertiesService.getScriptProperties();
+  const candidates = [
+    String(SPREADSHEET_ID || '').trim(),
+    String(props.getProperty('AUTO_SPREADSHEET_ID') || '').trim()
+  ];
+  for (let i = 0; i < candidates.length; i++) {
+    const id = candidates[i];
+    if (!id) continue;
+    try {
+      const ss = SpreadsheetApp.openById(id);
+      if (ss) return ss;
+    } catch (e) {}
+  }
+  try {
+    const active = SpreadsheetApp.getActiveSpreadsheet();
+    if (active) {
+      props.setProperty('AUTO_SPREADSHEET_ID', active.getId());
+      return active;
+    }
+  } catch (e) {}
+  // Если таблица ещё не привязана — создаём новую красивую таблицу автоматически!
+  const created = SpreadsheetApp.create('Семейный бюджет (Monetflw)');
+  props.setProperty('AUTO_SPREADSHEET_ID', created.getId());
+  formatBeautifulSheets_(created);
+  return created;
+}
+
+/** Создаёт и красиво оформляет листы «Операции» и «📊 Сводка» — запустите 1 раз, чтобы получить ссылку на таблицу. */
+function setupBeautifulSheet() {
+  const ss = openSpreadsheet_();
+  formatBeautifulSheets_(ss);
+  Logger.log('✅ Готово! Ваша таблица: ' + ss.getUrl());
+  return ss.getUrl();
+}
+
+function formatBeautifulSheets_(ss) {
+  let opsSh = ss.getSheetByName(OPERATIONS_SHEET);
+  if (!opsSh) {
+    opsSh = ss.getSheets()[0];
+    opsSh.setName(OPERATIONS_SHEET);
+  }
+  if (opsSh.getLastRow() === 0) {
+    opsSh.appendRow(['Дата', 'Тип', 'Категория', 'Сумма', 'Счёт', 'Кто', 'Комментарий', 'ID']);
+  }
+  opsSh.setFrozenRows(1);
+  const hdr = opsSh.getRange(1, 1, 1, 8);
+  hdr.setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
+  opsSh.setColumnWidth(1, 110);
+  opsSh.setColumnWidth(2, 95);
+  opsSh.setColumnWidth(3, 180);
+  opsSh.setColumnWidth(4, 115);
+  opsSh.setColumnWidth(5, 100);
+  opsSh.setColumnWidth(6, 95);
+  opsSh.setColumnWidth(7, 240);
+  opsSh.getRange('D2:D').setNumberFormat('#,##0" ₽"');
+
+  let dash = ss.getSheetByName('📊 Сводка');
+  if (!dash) dash = ss.insertSheet('📊 Сводка', 0);
+  dash.clear();
+  dash.getRange('A1:C1').setValues([['📊 Семейный бюджет — Сводка', '', '']])
+    .setBackground('#0F172A').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(13);
+  dash.getRange('A3:B6').setValues([
+    ['Всего доходов', '=SUMIF(Операции!B:B,"Доход",Операции!D:D)'],
+    ['Всего расходов', '=SUMIF(Операции!B:B,"Расход",Операции!D:D)'],
+    ['Баланс', '=B3-B4'],
+    ['Всего операций', '=COUNTA(Операции!A2:A)']
+  ]);
+  dash.getRange('A3:A6').setFontWeight('bold');
+  dash.getRange('B3:B5').setNumberFormat('#,##0" ₽"');
+  dash.getRange('A8:B8').setValues([['Категория', 'Сумма расходов']])
+    .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold');
+  dash.getRange('A9').setFormula('=QUERY(Операции!A2:G,"select C, sum(D) where B=\'Расход\' group by C order by sum(D) desc label C \'\', sum(D) \'\'",0)');
+  dash.getRange('B9:B50').setNumberFormat('#,##0" ₽"');
+  dash.setColumnWidth(1, 220);
+  dash.setColumnWidth(2, 150);
 }
 
 function getRequestsSheet_(ss) {
