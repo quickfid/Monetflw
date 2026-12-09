@@ -313,8 +313,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val balance = remember(accounts, ops) { accounts.sumOf { it.initialCents } + ops.sumOf { it.delta() } }
     val depositInfos = remember(deposits, interest) { deposits.map { Deposits.info(it, interest) } }
     val savings = remember(depositInfos) { depositInfos.sumOf { it.balance } }
-    val expectedInterest = remember(depositInfos, settings.excludeInterestFromIncome) {
-        if (settings.excludeInterestFromIncome) 0L else depositInfos.sumOf { it.expectedMonthly }
+    val expectedInterest = remember(depositInfos) {
+        depositInfos.sumOf { it.expectedMonthly }
     }
     val recentOps = remember(md.ops) {
         md.ops.sortedWith(compareByDescending<ru.familybudget.app.data.Operation> { it.date }.thenByDescending { it.id }).take(5)
@@ -328,18 +328,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val todayDay = today.toEpochDay()
     val paidCount = mandatory.count { it.id in md.paid }
     val canPlan = !f.isPast
-
-    val tip = remember(md, f, savings, cur) {
-        when {
-            !md.hasPlan && canPlan -> "Составьте план на месяц — так приложение сможет точно подсказывать, сколько безопасно тратить каждый день."
-            f.isCurrent && f.verdict == Verdict.BAD -> "Темп трат выше плана. Попробуйте держаться в пределах ${Fmt.money(f.safeDaily, cur, false)} в день, чтобы вернуться в бюджет."
-            f.isCurrent && f.verdict == Verdict.WARN -> "Расходы близки к границе плана. Проверьте необязательные покупки на ближайшие дни."
-            f.isCurrent && md.summary.mandatoryUnpaid > 0 -> "В этом месяце остались неоплаченные обязательные платежи на ${Fmt.money(md.summary.mandatoryUnpaid, cur, false)}."
-            savings == 0L && md.summary.closing > 0 -> "У вас есть свободный остаток. Даже небольшая сумма на накопительном счёте создаёт финансовую подушку."
-            f.isCurrent && f.verdict == Verdict.GOOD -> "Отличный темп! Вы уверенно укладываетесь в бюджет и можете спокойно тратить до ${Fmt.money(f.safeDaily, cur, false)} в день."
-            else -> "Записывайте покупки сразу — это занимает пару секунд и помогает видеть реальную картину месяца."
-        }
-    }
 
     PullToRefreshBox(
         isRefreshing = vm.manualRefreshing,
@@ -1127,7 +1115,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Text(
                                 if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         androidx.compose.animation.AnimatedVisibility(visible = billsOpen) {
@@ -1155,9 +1143,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                                 modifier = Modifier.size(20.dp)
                                             )
                                             Text(
-                                                "${m.day}-го",
+                                                if (m.endDay > m.day) "с ${m.day} по ${m.endDay}" else "${m.day}-го",
                                                 style = MaterialTheme.typography.labelMedium,
-                                                color = if (isPaid) incomeColor else MaterialTheme.colorScheme.primary,
+                                                color = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                                 fontWeight = FontWeight.SemiBold
                                             )
                                             Text(
@@ -1915,67 +1903,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         // 9. Краткая сводка по накоплениям
         if (depositInfos.isNotEmpty()) {
             item {
+                val totalExpectedMonthly = remember(depositInfos) { depositInfos.sumOf { it.expectedMonthly } }
                 Section("Накопления и вклады") {
                     KeyValueRow("Общая сумма накоплений", Fmt.money(savings, cur, false), savingsColor)
-                    KeyValueRow("Ожидаемые проценты за месяц", "+" + Fmt.money(expectedInterest, cur, false), incomeColor)
-                }
-            }
-        }
-
-        // 10. Полезная финансовая подсказка и совет дня
-        item {
-            var tipIdx by remember { mutableIntStateOf(0) }
-            val extraTips = remember {
-                listOf(
-                    "Переводите 10% от любого дохода в накопления в тот же день — привычка работает лучше силы воли.",
-                    "Правило 24 часов: отложите спонтанную покупку на сутки — часто оказывается, что она не так уж нужна.",
-                    "Раз в неделю заглядывайте в «Траты»: 2 минуты анализа экономят до 15% месячного бюджета.",
-                    "Финансовая подушка на 3 месяца расходов даёт спокойствие при любых неожиданных ситуациях.",
-                    "Поддерживайте серию дней: ежедневная запись трат занимает 10 секунд и приносит +10 XP.",
-                    "Правило 24 часов: перед покупкой на маркетплейсе подождите сутки — 60% импульсивных трат отпадают сами.",
-                    "Переводите 10% от каждого дохода в финансовую подушку сразу в день зарплаты, пока деньги не разошлись.",
-                    "День без трат — лучший тренажёр дисциплины: нажмите «🧘 Сегодня без трат» в квестах дня и получите +20 XP.",
-                    "Проверяйте активные подписки раз в месяц: часто 2–3 ненужные подписки съедают 1 500–3 000 ₽.",
-                    "Отмечайте рассрочки и сплит в виджете на Главной, чтобы видеть реальную нагрузку на бюджет.",
-                    "Свободный остаток в конце месяца можно в 1 касание перенести в финансовую подушку в разделе «Накопления».",
-                    "Используйте быструю строку вроде «продукты 1450» — так запись расхода занимает меньше 3 секунд.",
-                    "Разделяйте крупные цели на этапы: когда видите прогресс-бар цели, копить гораздо проще и приятнее.",
-                    "Сравнивайте траты текущего месяца с прошлым — даже небольшое снижение на 5% даёт заметный плюс за год."
-                )
-            }
-            val shownTip = if (tipIdx == 0) tip else extraTips[(tipIdx - 1) % extraTips.size]
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { tipIdx = (tipIdx + 1) % (extraTips.size + 1) },
-                shape = RoundedCornerShape(16.dp),
-                color = AppColors.accentBlue(),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-            ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            if (tipIdx == 0) "💡 Персональная подсказка" else "✨ Совет по финансам",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        TextButton(
-                            onClick = { tipIdx = (tipIdx + 1) % (extraTips.size + 1) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
-                        ) {
-                            Text("Другой совет", fontSize = 12.sp)
-                        }
-                    }
-                    AnimatedContent(targetState = shownTip, label = "tipText") { text ->
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    KeyValueRow("Ожидаемые проценты за месяц", "+" + Fmt.money(totalExpectedMonthly, cur, false), incomeColor)
                 }
             }
         }
