@@ -148,7 +148,9 @@ object Stats {
             }
             else -> if (projectedBalance >= 0) Verdict.GOOD else Verdict.BAD
         }
-        val daily = dailyExpenses(monthOps, ym)
+        // График показывает только свободные (обычные) траты — без резких скачков от аренды/кредитов/ЖКХ
+        val freeOps = monthOps.filter { it.mandatoryId == null && !Fmt.isBill(it.category) }
+        val daily = dailyExpenses(freeOps, ym)
         val cumulative = ArrayList<Long>()
         var running = 0L
         for (i in 0 until elapsed.coerceAtMost(days)) {

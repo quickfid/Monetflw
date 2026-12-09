@@ -3,6 +3,8 @@ package ru.familybudget.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +58,14 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var personFilter by rememberSaveable { mutableStateOf(ALL) }
     var query by rememberSaveable { mutableStateOf("") }
+    var lastDeleted by remember { mutableStateOf<Operation?>(null) }
+
+    androidx.compose.runtime.LaunchedEffect(lastDeleted?.id, lastDeleted?.amountCents) {
+        if (lastDeleted != null) {
+            kotlinx.coroutines.delay(4500L)
+            lastDeleted = null
+        }
+    }
 
     val monthOps = remember(ops, ym) { Stats.opsInMonth(ops, ym) }
     val list = remember(monthOps, filter, personFilter, query) {
@@ -70,40 +80,95 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
     val grouped = remember(list) { list.groupBy { it.date } }
 
+    Box(Modifier.fillMaxSize().padding(padding)) {
     LazyColumn(
-        Modifier.fillMaxSize().padding(padding),
+        Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "ops_header") {
+            val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
+            val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = Sheet.glass(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
                 ) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            (listOf(ALL) + OpType.all).forEach { t ->
-                                FilterChip(selected = filter == t, onClick = { filter = t }, label = { Text(t) })
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Расходы", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(Fmt.money(filteredExp, cur, false), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.expense())
                             }
-                        }
-                        if (settings.persons.size > 1) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                (listOf(ALL) + settings.persons).forEach { p ->
-                                    FilterChip(selected = personFilter == p, onClick = { personFilter = p }, label = { Text(p) })
+                            if (filteredInc > 0L) {
+                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Доходы", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.income())
                                 }
+                            }
+                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Операций", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                             }
                         }
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            label = { Text("🔍 Поиск") },
+                            placeholder = { Text("🔍 Поиск по категории или комментарию") },
                             singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    androidx.compose.material3.TextButton(onClick = { query = "" }) { Text("✕") }
+                                }
+                            } else null,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            (listOf(ALL) + OpType.all).forEach { t ->
+                                val sel = filter == t
+                                FilterChip(
+                                    selected = sel,
+                                    onClick = { filter = t },
+                                    label = { Text(t) },
+                                    border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = sel,
+                                        borderColor = MaterialTheme.colorScheme.outlineVariant
+                                    )
+                                )
+                            }
+                        }
+                        if (settings.persons.size > 1) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                (listOf(ALL) + settings.persons).forEach { p ->
+                                    val sel = personFilter == p
+                                    FilterChip(
+                                        selected = sel,
+                                        onClick = { personFilter = p },
+                                        label = { Text(p) },
+                                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = sel,
+                                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                                        )
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -178,7 +243,10 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     currency = cur,
                                     iconOverrides = settings.categoryIcons,
                                     onClick = { vm.edit(op) },
-                                    onDelete = { vm.deleteOperation(op) },
+                                    onDelete = {
+                                        lastDeleted = op
+                                        vm.deleteOperation(op)
+                                    },
                                     onRepeatToday = {
                                         vm.saveOperation(op.copy(id = 0, date = LocalDate.now().toEpochDay()))
                                     }
@@ -189,6 +257,38 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
         }
+    }
+    lastDeleted?.let { del ->
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 6.dp
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    "Удалено: ${del.category} (${Fmt.money(del.amountCents, cur, false)})",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    modifier = Modifier.weight(1f)
+                )
+                androidx.compose.material3.TextButton(onClick = {
+                    vm.saveOperation(del.copy(id = 0))
+                    lastDeleted = null
+                }) {
+                    Text("Отменить", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.inversePrimary)
+                }
+            }
+        }
+    }
     }
 }
 

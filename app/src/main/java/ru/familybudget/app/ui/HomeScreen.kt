@@ -362,21 +362,31 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 2. Главная акцентная карточка плана на месяц (вместо баланса на карте)
+        // 2. Главная акцентная карточка плана на месяц (Вариант А: чистые свободные деньги)
         item(key = "hero_balance") {
             val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
             val totalIncome = if (plannedIncome > 0L) plannedIncome else md.budget
             val mandatoryTotal = md.summary.mandatoryTotal
-            val billsRemaining = md.summary.mandatoryUnpaid
-            val billsPaid = (mandatoryTotal - billsRemaining).coerceAtLeast(0L)
-            // Свободные деньги = Общий доход − Обязательные платежи
+            // Свободный бюджет месяца = Общий доход − все обязательные платежи (отложены сразу)
             val planBudget = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
-            // Обычные траты (без оплаченных обязательных, т.к. обязательные уже вычтены из свободных денег)
-            val planSpent = (f.spent - billsPaid).coerceAtLeast(0L)
-            val planLeft = totalIncome - f.spent - billsRemaining
+            // Считаем только обычные (свободные) траты — оплата аренды/кредитов не дёргает остаток и лимит
+            val planSpent = md.ops
+                .filter { it.type == OpType.EXPENSE && it.mandatoryId == null && !Fmt.isBill(it.category) }
+                .sumOf { it.amountCents }
+            val planLeft = planBudget - planSpent
             val daysLeft = if (f.daysLeft > 0) f.daysLeft else ym.lengthOfMonth().coerceAtLeast(1)
-            val planDaily = if (totalIncome > 0L) planLeft.coerceAtLeast(0L) / daysLeft else 0L
-            val planWeekly = planDaily * minOf(7, daysLeft)
+            val todayEpoch = today.toEpochDay()
+            val todaySpent = if (f.isCurrent) {
+                md.ops
+                    .filter { it.type == OpType.EXPENSE && it.date == todayEpoch && it.mandatoryId == null && !Fmt.isBill(it.category) }
+                    .sumOf { it.amountCents }
+            } else 0L
+            // Дневной лимит на начало сегодняшнего дня (не прыгает после каждой мелкой покупки)
+            val planDaily = if (totalIncome > 0L) (planLeft + todaySpent).coerceAtLeast(0L) / daysLeft else 0L
+            val planWeekly = if (totalIncome > 0L) {
+                val weekDays = minOf(7, daysLeft)
+                (planLeft.coerceAtLeast(0L) / daysLeft) * weekDays
+            } else 0L
             val usedPct = if (planBudget > 0) ((planSpent * 100L) / planBudget).toInt().coerceIn(0, 999) else 0
             val progress = if (planBudget > 0) (planSpent.toFloat() / planBudget.toFloat()).coerceIn(0f, 1f) else 0f
             val statusColor = when {
@@ -465,7 +475,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             trackColor = Color.White.copy(alpha = 0.2f)
                         )
                         Text(
-                            "Потрачено: ${money(planSpent, false)} из ${money(planBudget, false)}",
+                            "Обычные траты: ${money(planSpent, false)} из ${money(planBudget, false)}" +
+                                if (mandatoryTotal > 0L) "  ·  Обязательные отложены: ${money(mandatoryTotal, false)}" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.85f)
                         )
@@ -506,6 +517,23 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     color = Color(0xFF93C5FD)
                                 )
                             }
+                        }
+                        if (f.isCurrent && planDaily > 0L) {
+                            val todayLeft = planDaily - todaySpent
+                            val todayColor = when {
+                                todayLeft < 0L -> Color(0xFFFCA5A5)
+                                todaySpent >= (planDaily * 80L) / 100L -> Color(0xFFFDE68A)
+                                else -> Color(0xFFA7F3D0)
+                            }
+                            Text(
+                                if (todayLeft >= 0L)
+                                    "Сегодня: потрачено ${money(todaySpent, false)} · осталось ${money(todayLeft, false)}"
+                                else
+                                    "Сегодня: потрачено ${money(todaySpent, false)} · перерасход +${money(-todayLeft, false)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.Medium,
+                                color = todayColor
+                            )
                         }
                     }
 
