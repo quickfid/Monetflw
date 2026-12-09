@@ -2140,21 +2140,28 @@ function formatBeautifulSheets_(ss) {
     .setBackground('#0F172A').setFontColor('#FFFFFF').setFontWeight('bold').setFontSize(14).setVerticalAlignment('middle');
   dash.setRowHeight(1, 42);
 
-  // 4 KPI-карточки (текущий месяц) — автоподбор разделителя (';' для ru_RU, ',' для en_US)
+  // 4 KPI-карточки (текущий месяц) — ровная сетка по колонкам A | B:C | (D отступ) | E:F | G
   // Операции: A=Дата, B=Сумма, C=Тип, D=Категория, E=Комментарий, F=Счёт, G=Кто
   const locale = String(ss.getSpreadsheetLocale() || 'ru_RU').toLowerCase();
   const sep = (locale.indexOf('en_') === 0 || locale === 'en') ? ',' : ';';
-  const kpiTitles = [['💰 Доходы (мес.)', '', '💸 Расходы (мес.)', '', '⚖️ Баланс месяца', '', '📈 Всего операций']];
-  dash.getRange('A3:G3').setValues(kpiTitles).setFontWeight('bold').setFontSize(10).setFontColor('#475569');
+  dash.getRange('B3:C3').merge();
+  dash.getRange('B4:C4').merge();
+  dash.getRange('E3:F3').merge();
+  dash.getRange('E4:F4').merge();
+  dash.getRange('A3').setValue('💰 Доходы (мес.)');
+  dash.getRange('B3').setValue('💸 Расходы (мес.)');
+  dash.getRange('E3').setValue('⚖️ Баланс месяца');
+  dash.getRange('G3').setValue('📈 Операций');
+  dash.getRange('A3:G3').setFontWeight('bold').setFontSize(10).setFontColor('#475569').setHorizontalAlignment('center');
   dash.getRange('A4').setFormula("=SUMIFS('Операции'!B:B" + sep + "'Операции'!C:C" + sep + "\"Доход\"" + sep + "'Операции'!A:A" + sep + "\">=\"&EOMONTH(TODAY()" + sep + "-1)+1" + sep + "'Операции'!A:A" + sep + "\"<=\"&EOMONTH(TODAY()" + sep + "0))");
-  dash.getRange('C4').setFormula("=SUMIFS('Операции'!B:B" + sep + "'Операции'!C:C" + sep + "\"Расход\"" + sep + "'Операции'!A:A" + sep + "\">=\"&EOMONTH(TODAY()" + sep + "-1)+1" + sep + "'Операции'!A:A" + sep + "\"<=\"&EOMONTH(TODAY()" + sep + "0))");
-  dash.getRange('E4').setFormula('=A4-C4');
+  dash.getRange('B4').setFormula("=SUMIFS('Операции'!B:B" + sep + "'Операции'!C:C" + sep + "\"Расход\"" + sep + "'Операции'!A:A" + sep + "\">=\"&EOMONTH(TODAY()" + sep + "-1)+1" + sep + "'Операции'!A:A" + sep + "\"<=\"&EOMONTH(TODAY()" + sep + "0))");
+  dash.getRange('E4').setFormula('=A4-B4');
   dash.getRange('G4').setFormula("=COUNTA('Операции'!A2:A)");
-  dash.getRange('A4:G4').setFontWeight('bold').setFontSize(15).setVerticalAlignment('middle');
-  dash.setRowHeight(4, 34);
+  dash.getRange('A4:G4').setFontWeight('bold').setFontSize(15).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  dash.setRowHeight(4, 36);
   dash.getRange('A4').setNumberFormat('#,##0" ₽"').setBackground('#F0FDF4').setFontColor('#166534');
-  dash.getRange('C4').setNumberFormat('#,##0" ₽"').setBackground('#FEF2F2').setFontColor('#991B1B');
-  dash.getRange('E4').setNumberFormat('#,##0" ₽"').setBackground('#EFF6FF').setFontColor('#1E40AF');
+  dash.getRange('B4:C4').setNumberFormat('#,##0" ₽"').setBackground('#FEF2F2').setFontColor('#991B1B');
+  dash.getRange('E4:F4').setNumberFormat('#,##0" ₽"').setBackground('#EFF6FF').setFontColor('#1E40AF');
   dash.getRange('G4').setNumberFormat('#,##0').setBackground('#F8FAFC').setFontColor('#0F172A');
 
   // Блок 1: Топ категорий расходов за всё время (колонки A-C)
