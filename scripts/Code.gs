@@ -2579,16 +2579,20 @@ function sendMorningDigest() {
   const remaining = monthBudget - st.monthFam;
   const perDay = remaining > 0 ? Math.floor(remaining / daysLeft) : 0;
 
-  // Ближайшие обязательные платежи (в следующие 3 дня, если ещё не оплачены в этом месяце)
+  // Ближайшие обязательные платежи (в следующие 3 дня или в активном окне оплаты, если ещё не оплачены)
   const upcomingBills = [
-    { name: 'Аренда квартиры', day: 5, cat: 'Аренда квартиры' },
-    { name: 'Кредит', day: 10, cat: 'Кредит' },
-    { name: 'Связь и интернет', day: 10, cat: 'Связь и интернет' },
-    { name: 'Коммунальные платежи', day: 15, cat: 'Коммунальные платежи' }
+    { name: 'Аренда квартиры', day: 10, endDay: 15, cat: 'Аренда квартиры' },
+    { name: 'Связь и интернет', day: 10, endDay: 0, cat: 'Связь и интернет' },
+    { name: 'Коммунальные платежи', day: 15, endDay: 0, cat: 'Коммунальные платежи' },
+    { name: 'Кредит', day: 25, endDay: 0, cat: 'Кредит' }
   ].filter(function (b) {
-    const diff = b.day - dayOfMonth;
     const paidAlready = (st.cats[b.cat] || 0) > 0;
-    return !paidAlready && diff >= 0 && diff <= 3;
+    if (paidAlready) return false;
+    if (b.endDay && b.endDay > b.day) {
+      return dayOfMonth >= (b.day - 2) && dayOfMonth <= b.endDay;
+    }
+    const diff = b.day - dayOfMonth;
+    return diff >= 0 && diff <= 3;
   });
 
   const sentMorning = [];
