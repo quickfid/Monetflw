@@ -2614,7 +2614,9 @@ function sendMorningDigest() {
       lines.push('🔔 Ближайшие обязательные платежи:');
       for (let j = 0; j < upcomingBills.length; j++) {
         const b = upcomingBills[j];
-        const when = b.day === dayOfMonth ? 'сегодня' : ('до ' + b.day + '-го числа');
+        const when = (b.endDay && b.endDay > b.day)
+          ? ('с ' + b.day + ' по ' + b.endDay + '-е число')
+          : (b.day === dayOfMonth ? 'сегодня' : ('до ' + b.day + '-го числа'));
         lines.push('• ' + b.name + ' — ' + when);
       }
     } else {
