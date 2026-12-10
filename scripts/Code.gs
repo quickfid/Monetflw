@@ -2585,7 +2585,7 @@ function sendMorningDigest() {
 
   // Читаем план на месяц и обязательные платежи из PropertiesService (если заданы) или дефолты
   const props = PropertiesService.getScriptProperties();
-  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 94000;
+  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 108500;
   const remaining = monthBudget - st.monthFam;
   const perDay = remaining > 0 ? Math.floor(remaining / daysLeft) : 0;
 
@@ -2660,7 +2660,7 @@ function sendEveningDigest() {
 
   const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
   const props = PropertiesService.getScriptProperties();
-  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 94000;
+  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 108500;
 
   const wishesAnton = [
     'Спокойного вечера и хорошего отдыха! 🌙',
