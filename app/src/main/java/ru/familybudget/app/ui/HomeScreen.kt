@@ -328,6 +328,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val todayDay = today.toEpochDay()
     val paidCount = mandatory.count { it.id in md.paid }
     val canPlan = !f.isPast
+    // Единый снимок контроля бюджета на весь экран (вместо 4 повторных вычислений при рекомпозе)
+    val budgetSnap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
 
     PullToRefreshBox(
         isRefreshing = vm.manualRefreshing,
@@ -433,7 +435,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
         // 2. Главная карточка контроля бюджета (единая логика BudgetControl)
         item(key = "hero_balance") {
-            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            val snap = budgetSnap
             var limitHint by remember { mutableStateOf<String?>(null) }
             val progress = if (snap.monthlyLimit > 0L) (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f) else 0f
             val statusColor = when (snap.status) {
@@ -813,7 +815,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
         // 2б. Плавно всплывающий совет при открытии приложения: сколько тратить, чтобы выйти в плюс
         item(key = "plus_strategy_advice") {
-            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            val snap = budgetSnap
             val advices = remember(snap, cur) { BudgetControl.buildPlusAdvices(snap, cur) }
             var visible by remember { mutableStateOf(false) }
             var dismissed by remember { mutableStateOf(false) }
@@ -898,7 +900,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
         // 2а. Структура свободных расходов (свёрнута по умолчанию в 1 строчку) + Прогноз
         item(key = "spending_structure_and_forecast") {
-            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            val snap = budgetSnap
             var expanded by remember { mutableStateOf(false) }
             var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTH) }
             val (periodTotal, shares) = remember(md.ops, selectedPeriod, today) {
@@ -1194,7 +1196,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
         // 5. Статус бюджета и прогресс плана (единый источник BudgetControl — 100% совпадает с «Можно потратить»)
         item(key = "budget_forecast_card") {
-            val snap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+            val snap = budgetSnap
             var expanded by remember { mutableStateOf(false) }
             val tone = when (snap.status) {
                 BudgetPaceStatus.ON_TRACK -> Tone.INCOME
@@ -2023,7 +2025,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     Text(
                         if (trophiesExpanded) "Свернуть ▴" else "Развернуть ▾",
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 androidx.compose.animation.AnimatedVisibility(visible = trophiesExpanded) {
@@ -2031,32 +2033,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     val hasUnlockedPlatinum = remember(game.badges) {
                         game.badges.any { it.unlocked && it.tier == TrophyTier.PLATINUM }
                     }
-                    val platScale: Float
-                    val platGlowAlpha: Float
-                    if (hasUnlockedPlatinum) {
-                        val infiniteTransition = androidx.compose.animation.core.rememberInfiniteTransition(label = "platGlow")
-                        platScale = infiniteTransition.animateFloat(
-                            initialValue = 1.0f,
-                            targetValue = 1.09f,
-                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                animation = tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                            ),
-                            label = "platScale"
-                        ).value
-                        platGlowAlpha = infiniteTransition.animateFloat(
-                            initialValue = 0.35f,
-                            targetValue = 0.85f,
-                            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
-                                animation = tween(1400, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                                repeatMode = androidx.compose.animation.core.RepeatMode.Reverse
-                            ),
-                            label = "platGlowAlpha"
-                        ).value
-                    } else {
-                        platScale = 1.0f
-                        platGlowAlpha = 0f
-                    }
+                    // Статичный мягкий акцент вместо бесконечной анимации (экономит GPU и заряд АКБ)
+                    val platScale = if (hasUnlockedPlatinum) 1.03f else 1.0f
+                    val platGlowAlpha = if (hasUnlockedPlatinum) 0.55f else 0f
                     game.badges.chunked(3).forEach { rowBadges ->
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             rowBadges.forEach { b ->

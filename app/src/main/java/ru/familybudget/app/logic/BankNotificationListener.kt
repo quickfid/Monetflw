@@ -82,8 +82,8 @@ class BankNotificationListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        // 1. Мгновенный выход без аллокаций, если авто-учёт выключен
-        if (!autoTrackEnabled || sbn == null) return
+        // 1. Мгновенный выход без аллокаций, если авто-учёт выключен или уведомление постоянное (ongoing)
+        if (!autoTrackEnabled || sbn == null || sbn.isOngoing) return
 
         // 2. O(1) проверка пакета банка ДО чтения Notification и extras
         val pkg = sbn.packageName ?: return

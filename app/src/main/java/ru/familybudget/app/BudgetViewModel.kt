@@ -1063,7 +1063,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         val st = settings.value
         if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
         val now = System.currentTimeMillis()
-        if (now - lastForegroundSyncMs < 5_000L) return
+        // Пауза 45 сек между автосинхронизациями при возврате в приложение (бережет радиомодуль и АКБ)
+        if (now - lastForegroundSyncMs < 45_000L) return
         lastForegroundSyncMs = now
         viewModelScope.launch {
             syncing = true
