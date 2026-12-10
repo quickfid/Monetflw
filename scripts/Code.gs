@@ -2514,7 +2514,7 @@ function setupMorningDigestTrigger() {
       ScriptApp.deleteTrigger(triggers[i]);
     }
   }
-  ScriptApp.newTrigger('sendMorningDigest').timeBased().everyDays(1).atHour(8).nearMinute(30).create();
+  ScriptApp.newTrigger('sendMorningDigest').timeBased().everyDays(1).atHour(8).nearMinute(0).create();
   ScriptApp.newTrigger('cleanupEveningDigest').timeBased().everyDays(1).atHour(9).nearMinute(0).create();
   ScriptApp.newTrigger('cleanupMorningDigest').timeBased().everyDays(1).atHour(18).nearMinute(0).create();
   ScriptApp.newTrigger('sendEveningDigest').timeBased().everyDays(1).atHour(21).nearMinute(0).create();
