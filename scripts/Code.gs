@@ -264,7 +264,7 @@ function getOperations_(data) {
 
 function validateOp_(data) {
   const requestId = String((data && data.requestId) || '').trim();
-  if (!/^[A-Za-z0-9-]{16,64}$/.test(requestId)) return { error: 'invalid_request_id' };
+  if (!/^[A-Za-z0-9_-]{3,80}$/.test(requestId)) return { error: 'invalid_request_id' };
   const amount = Number(String(data.amount).replace(',', '.'));
   const type = String(data.type || '');
   if (!isFinite(amount) || amount <= 0 || amount > 1e9 || ['Доход', 'Расход', 'Перевод'].indexOf(type) < 0) return { error: 'invalid_operation' };
