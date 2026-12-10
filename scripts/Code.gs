@@ -2689,7 +2689,7 @@ function sendEveningDigest() {
     lines.push('🌙 Вечерняя сводка, ' + who.nick + '!');
     lines.push('');
     if (st.dayFam > 0) {
-      lines.push('🧾 Сегодня потрачено: ' + fmt_(st.dayFam) + ' (из них твои: ' + fmt_(st.dayMe) + ')');
+      lines.push('🧾 Сегодня потрачено: ' + fmt_(st.dayFam) + ' (из них твои: ' + fmt_(st.daySum) + ')');
     } else {
       lines.push('🎉 Сегодня вообще без трат — отличный результат!');
     }
