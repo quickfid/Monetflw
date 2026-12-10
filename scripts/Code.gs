@@ -304,6 +304,16 @@ function upsertOps_(ops, opts) {
       results.push({ requestId: op.requestId, row: ex.sheetRow, updated: true });
       return;
     }
+    const rowMatch = /^row-(\d+)$/.exec(op.requestId);
+    if (rowMatch) {
+      const targetRow = Number(rowMatch[1]);
+      if (targetRow > 1 && targetRow <= sheet.getLastRow()) {
+        sheet.getRange(targetRow, 1, 1, 9).setValues([op.rowValues]);
+        newReqs.push([op.requestId, targetRow, new Date(nowMs), false, nowMs]);
+        results.push({ requestId: op.requestId, row: targetRow, updated: true });
+        return;
+      }
+    }
     const row = nextRow++;
     newRows.push(op.rowValues);
     if (ex) { // ранее удалённый requestId: оживляем запись реестра на новой строке
