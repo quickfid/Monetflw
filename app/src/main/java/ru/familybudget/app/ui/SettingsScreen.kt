@@ -888,8 +888,13 @@ private fun SyncPage(vm: BudgetViewModel) {
             enabled = !vm.syncing,
             modifier = Modifier.fillMaxWidth()
         ) { Text("Загрузить изменения из таблицы") }
+        OutlinedButton(
+            onClick = { vm.setApi(url, token); vm.forcePushAllToSheets() },
+            enabled = !vm.syncing,
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Перевыгрузить всё в таблицу") }
         if (vm.syncing) CircularProgressIndicator()
-        if (vm.message.isNotEmpty()) Text(vm.message, color = MaterialTheme.colorScheme.primary)
+        if (vm.message.isNotEmpty()) Text(vm.message, color = MaterialTheme.colorScheme.onSurface)
         Text(
             "При закрытии приложения данные синхронизируются с таблицей автоматически. " +
                 "Токен хранится на устройстве; не публикуйте URL и токен.",
