@@ -160,6 +160,9 @@ interface BudgetDao {
     @Query("UPDATE operations SET synced = 1 WHERE id IN (:ids)")
     suspend fun markSyncedBatch(ids: List<Long>)
 
+    @Query("UPDATE operations SET synced = 0 WHERE deleted = 0")
+    suspend fun markAllUnsynced()
+
     @Query("SELECT * FROM operations WHERE mandatoryId = :mandatoryId AND deleted = 0 AND date >= :fromDay AND date <= :toDay")
     suspend fun findMandatoryOperationsInRange(mandatoryId: Long, fromDay: Long, toDay: Long): List<Operation>
 

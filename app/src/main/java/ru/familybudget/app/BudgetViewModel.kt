@@ -1055,6 +1055,20 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Принудительная полная перевыгрузка всех локальных операций в Google Таблицу (без дублей по uid). */
+    fun forcePushAllToSheets() {
+        if (syncing) return
+        viewModelScope.launch {
+            syncing = true
+            try {
+                dao.markAllUnsynced()
+                message = SheetsSync.syncBoth(db, dao, settings.value, 0L) { lastPullServerMs = it }
+            } finally {
+                syncing = false
+            }
+        }
+    }
+
     private var lastForegroundSyncMs = 0L
     private var lastPullServerMs = 0L
 
