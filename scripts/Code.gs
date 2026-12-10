@@ -2711,3 +2711,31 @@ function sendEveningDigest() {
 
 
 
+
+/**
+ * Разовая очистка 100% дублей в листе «Операции» (одинаковые дата, сумма, тип, категория, комментарий, кто).
+ * Очищает содержимое лишних строк, не сдвигая номера строк.
+ */
+function removeDuplicates() {
+  const ss = openSpreadsheet_();
+  const sh = ss.getSheetByName(OPERATIONS_SHEET);
+  if (!sh || sh.getLastRow() < 3) return;
+  const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
+  const lastRow = sh.getLastRow();
+  const vals = sh.getRange(2, 1, lastRow - 1, 9).getValues();
+  const seen = {};
+  let removed = 0;
+  for (let i = 0; i < vals.length; i++) {
+    const r = vals[i];
+    if (!r[0] || !r[1]) continue;
+    const ds = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
+    const key = [ds, Number(r[1]).toFixed(2), String(r[2] || '').trim(), String(r[3] || '').trim(), String(r[4] || '').trim(), String(r[6] || '').trim()].join('|');
+    if (seen[key]) {
+      sh.getRange(i + 2, 1, 1, 9).clearContent();
+      removed++;
+    } else {
+      seen[key] = true;
+    }
+  }
+  Logger.log('Удалено дублей: ' + removed);
+}
