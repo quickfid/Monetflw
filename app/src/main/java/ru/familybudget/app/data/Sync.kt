@@ -180,11 +180,16 @@ object SheetsSync {
             return@withContext "Синхронизация не настроена: укажите URL и токен."
         }
         try {
+            val mandatoryTotal = dao.mandatoryOnce().sumOf { it.amountCents }
+            val freeBudgetRub = if (settings.monthlyIncome > 0L) {
+                (settings.monthlyIncome - mandatoryTotal).coerceAtLeast(0L) / 100L
+            } else 0L
             val payload = JSONObject().apply {
                 put("token", settings.token)
                 put("action", "getOperations")
                 // Запас 2 минуты, чтобы операции из ВК-бота, записанные в момент предыдущего синка, никогда не пропускались
                 if (sinceMs > 120_000L) put("since", sinceMs - 120_000L)
+                if (freeBudgetRub > 0L) put("monthlyBudgetRub", freeBudgetRub)
             }
             val request = Request.Builder().url(settings.apiUrl)
                 .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))

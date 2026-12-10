@@ -55,6 +55,11 @@ function doPost(e) {
     if (data.callback_query || data.message) return handleTelegramUpdate_(data);
 
     if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
+    // Автосинхронизация актуального свободного лимита месяца из Android-приложения для дайджестов ВК
+    const mbRub = Number(data.monthlyBudgetRub);
+    if (isFinite(mbRub) && mbRub > 0) {
+      PropertiesService.getScriptProperties().setProperty('MONTHLY_BUDGET_RUB', String(Math.round(mbRub)));
+    }
     switch (data.action) {
       case 'exportReport': return exportReport_(data);
       case 'getOperations': return getOperations_(data);
