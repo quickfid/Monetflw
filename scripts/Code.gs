@@ -39,8 +39,8 @@ const BASIC_WEEKLY_PACK = [
 ];
 
 const PEOPLE = {
-  anton: { key: 'anton', sheetName: 'Антон', aliases: [], nick: 'Антон', wrote: 'записал', tg: '1042855366', vk: '' },
-  dasha: { key: 'dasha', sheetName: 'Дарья', aliases: ['Даша', 'Жена'], nick: 'Даша', wrote: 'записала', tg: '', vk: '' }
+  anton: { key: 'anton', sheetName: 'Антон', aliases: [], nick: 'Антон', wrote: 'записал', tg: '1042855366', vk: '202608178' },
+  dasha: { key: 'dasha', sheetName: 'Дарья', aliases: ['Даша', 'Жена'], nick: 'Даша', wrote: 'записала', tg: '', vk: '101021773' }
 };
 
 // ═════════════════════════ 2. ВХОДНАЯ ТОЧКА ═════════════════════════
