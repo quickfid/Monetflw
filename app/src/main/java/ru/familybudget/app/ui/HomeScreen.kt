@@ -473,16 +473,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         .fillMaxWidth()
                         .background(AppColors.heroBrush())
                 ) {
-                    if (f.cumulative.size >= 2 && snap.spentMonth > 0) {
-                        HeroSpendingSparkline(
-                            points = f.cumulative,
-                            lineColor = Color(0xFF6EE7B7).copy(alpha = 0.25f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(56.dp)
-                                .align(Alignment.BottomCenter)
-                        )
-                    }
                 Column(
                     Modifier.fillMaxWidth().padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -654,7 +644,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         Text(money(snap.spentToday, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, color = Color.White)
                                     }
                                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text("Доступно", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
+                                        Text("Лимит дня", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f))
                                         Text(money(snap.dailyLimit, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = Color.White.copy(alpha = 0.92f))
                                     }
                                     Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -867,20 +857,23 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
                                     advice.strategy,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                                 if (advices.size > 1) {
                                     Text(
-                                        "· нажми для другой (${(strategyIdx % advices.size) + 1}/${advices.size})",
+                                        "${(strategyIdx % advices.size) + 1}/${advices.size} ›",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                        maxLines = 1
                                     )
                                 }
                             }
