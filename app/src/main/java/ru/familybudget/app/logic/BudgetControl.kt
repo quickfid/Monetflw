@@ -237,19 +237,20 @@ object BudgetControl {
         val cushionTarget = (baseForCushion * pct.toLong()) / 100L
         val dailyForCushion = ((rem - cushionTarget).coerceAtLeast(0L)) / days
         val yearTarget = cushionTarget * 12L
+        val nbsp = "\u00A0"
         val paceText = if (snap.hasEnoughDataForForecast) {
             val projStr = if (snap.projectedRemaining >= 0L) {
-                "+${Fmt.money(snap.projectedRemaining, cur, false)}"
+                "+${Fmt.money(snap.projectedRemaining, cur, false).replace(" ", nbsp)}"
             } else {
-                "−${Fmt.money(-snap.projectedRemaining, cur, false)}"
+                "−${Fmt.money(-snap.projectedRemaining, cur, false).replace(" ", nbsp)}"
             }
-            "При текущем темпе (~${Fmt.money(snap.avgPerDay, cur, false)}/день) к концу месяца: $projStr. За год с подушкой: +${Fmt.money(yearTarget, cur, false)}."
+            "Сейчас: ~${Fmt.money(snap.avgPerDay, cur, false).replace(" ", nbsp)}/день → итог месяца $projStr\nЗа год с подушкой: +${Fmt.money(yearTarget, cur, false).replace(" ", nbsp)}"
         } else {
-            "Если держать этот лимит на $days дн., за год накопите +${Fmt.money(yearTarget, cur, false)}."
+            "Держите этот лимит $days дн. — за год накопите +${Fmt.money(yearTarget, cur, false).replace(" ", nbsp)}"
         }
         list += PlusAdvice(
-            strategy = "Ваша подушка ($pct% от дохода)",
-            headline = "До ${Fmt.money(dailyForCushion, cur, false)}/день → сохраните +${Fmt.money(cushionTarget, cur, false)}/мес",
+            strategy = "Ваша подушка · $pct%",
+            headline = "До ${Fmt.money(dailyForCushion, cur, false).replace(" ", nbsp)}/день → +${Fmt.money(cushionTarget, cur, false).replace(" ", nbsp)} в мес.",
             detail = paceText,
             dailyTargetCents = dailyForCushion,
             targetPlusCents = cushionTarget
