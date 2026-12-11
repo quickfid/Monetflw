@@ -589,22 +589,30 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     .weight(1f)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
-                                        limitHint = "Дневной ориентир = Остаток на начало дня (${money(snap.remainingMonth + snap.spentToday, false)}) ÷ ${snap.daysLeft} дн. до конца месяца (включая сегодня).\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) уже отложены отдельно и не уменьшают этот лимит."
+                                        limitHint = "Осталось на сегодня = Дневной лимит (${money(snap.dailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(snap.tomorrowDailyLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) уже отложены отдельно."
                                     }
                                     .padding(vertical = 2.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    "Можно в день (${snap.daysLeft} дн.) ⓘ",
+                                    if (snap.isCurrentMonth) "Осталось на сегодня ⓘ" else "Можно в день (${snap.daysLeft} дн.) ⓘ",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Color.White.copy(alpha = 0.78f)
                                 )
+                                val todayVal = if (snap.isCurrentMonth) snap.remainingToday else snap.dailyLimit
                                 Text(
-                                    money(snap.dailyLimit, false),
+                                    money(todayVal, false),
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                    color = if (snap.isCurrentMonth && todayVal < 0L) Color(0xFFFCA5A5) else Color.White
                                 )
+                                if (snap.isCurrentMonth && snap.daysLeft > 1) {
+                                    Text(
+                                        "С завтра: ${money(snap.tomorrowDailyLimit, false)}/день",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.72f)
+                                    )
+                                }
                             }
                             Column(
                                 Modifier
@@ -816,7 +824,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         // 2б. Плавно всплывающий совет при открытии приложения: сколько тратить, чтобы выйти в плюс
         item(key = "plus_strategy_advice") {
             val snap = budgetSnap
-            val advices = remember(snap, cur) { BudgetControl.buildPlusAdvices(snap, cur) }
+            val totalIncomeCents = settings.monthlyIncome + settings.fixedAllowance
+            val advices = remember(snap, cur, totalIncomeCents, settings.savingsPercent) {
+                BudgetControl.buildPlusAdvices(snap, cur, totalIncomeCents, settings.savingsPercent)
+            }
             var visible by remember { mutableStateOf(false) }
             var dismissed by remember { mutableStateOf(false) }
             var strategyIdx by remember { mutableStateOf(0) }

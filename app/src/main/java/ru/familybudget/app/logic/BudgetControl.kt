@@ -40,6 +40,7 @@ data class BudgetSnapshot(
     val spentToday: Long,
     val dailyLimit: Long,
     val remainingToday: Long,
+    val tomorrowDailyLimit: Long,
     val weeklyLimit: Long,
     val weekDaysCount: Int,
     val avgPerDay: Long,
@@ -102,6 +103,9 @@ object BudgetControl {
             (remainingMonth + spentToday).coerceAtLeast(0L) / daysLeft
         } else 0L
         val remainingToday = dailyLimit - spentToday
+        val tomorrowDailyLimit = if (monthlyLimit > 0L && daysLeft > 1 && remainingMonth > 0L) {
+            remainingMonth / (daysLeft - 1)
+        } else 0L
 
         val weekDaysCount = if (daysLeft > 0) minOf(7, daysLeft) else 0
         val weeklyLimit = if (monthlyLimit > 0L && daysLeft > 0 && remainingMonth > 0L) {
@@ -138,6 +142,7 @@ object BudgetControl {
             spentToday = spentToday,
             dailyLimit = dailyLimit,
             remainingToday = remainingToday,
+            tomorrowDailyLimit = tomorrowDailyLimit,
             weeklyLimit = weeklyLimit,
             weekDaysCount = weekDaysCount,
             avgPerDay = avgPerDay,
@@ -193,7 +198,12 @@ object BudgetControl {
         val targetPlusCents: Long
     )
 
-    fun buildPlusAdvices(snap: BudgetSnapshot, cur: String): List<PlusAdvice> {
+    fun buildPlusAdvices(
+        snap: BudgetSnapshot,
+        cur: String,
+        totalIncomeCents: Long = 0L,
+        savingsPercent: Int = 10
+    ): List<PlusAdvice> {
         if (snap.monthlyLimit <= 0L) {
             return listOf(
                 PlusAdvice(
@@ -220,6 +230,30 @@ object BudgetControl {
             )
             return list
         }
+
+        // Стратегия 1 (главная): выбранный % на подушку безопасности + реальный прогноз по текущим тратам
+        val pct = savingsPercent.coerceIn(1, 50)
+        val baseForCushion = if (totalIncomeCents > 0L) totalIncomeCents else snap.monthlyLimit
+        val cushionTarget = (baseForCushion * pct.toLong()) / 100L
+        val dailyForCushion = ((rem - cushionTarget).coerceAtLeast(0L)) / days
+        val yearTarget = cushionTarget * 12L
+        val paceText = if (snap.hasEnoughDataForForecast) {
+            val projStr = if (snap.projectedRemaining >= 0L) {
+                "+${Fmt.money(snap.projectedRemaining, cur, false)}"
+            } else {
+                "−${Fmt.money(-snap.projectedRemaining, cur, false)}"
+            }
+            "При текущем темпе (~${Fmt.money(snap.avgPerDay, cur, false)}/день) к концу месяца: $projStr. За год с подушкой: +${Fmt.money(yearTarget, cur, false)}."
+        } else {
+            "Если держать этот лимит на $days дн., за год накопите +${Fmt.money(yearTarget, cur, false)}."
+        }
+        list += PlusAdvice(
+            strategy = "Ваша подушка ($pct% от дохода)",
+            headline = "До ${Fmt.money(dailyForCushion, cur, false)}/день → сохраните +${Fmt.money(cushionTarget, cur, false)}/мес",
+            detail = paceText,
+            dailyTargetCents = dailyForCushion,
+            targetPlusCents = cushionTarget
+        )
 
         // Стратегия 1: Правило 50/30/20 (отложить 20% от остатка в плюс)
         val save20 = (rem * 20L) / 100L
