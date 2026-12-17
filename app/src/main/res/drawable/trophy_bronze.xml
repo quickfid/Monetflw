@@ -1,0 +1,62 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Бронзовый эмалевый пин: патинированная медь + кремовая и изумрудная перегородчатая эмаль + росток -->
+    <path android:pathData="M32,3 A29,29 0 1,0 32,61 A29,29 0 1,0 32,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="10" android:startY="8" android:endX="54" android:endY="56" android:type="linear">
+                <item android:offset="0.0" android:color="#E0A77D" />
+                <item android:offset="0.5" android:color="#B36D40" />
+                <item android:offset="1.0" android:color="#7D4320" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Внутренний светлый кант меди -->
+    <path
+        android:fillColor="#F5EFE0"
+        android:strokeColor="#9A5930"
+        android:strokeWidth="1.5"
+        android:pathData="M32,7.5 A24.5,24.5 0 1,0 32,56.5 A24.5,24.5 0 1,0 32,7.5 Z" />
+    <!-- Изумрудное поле эмали -->
+    <path
+        android:fillColor="#176142"
+        android:strokeColor="#C68457"
+        android:strokeWidth="1.6"
+        android:pathData="M32,12 A20,20 0 1,0 32,52 A20,20 0 1,0 32,12 Z" />
+    <!-- Перегородки клуазоне (4 ромба по осям) -->
+    <path
+        android:fillColor="#176142"
+        android:strokeColor="#D89A6F"
+        android:strokeWidth="1.2"
+        android:pathData="M32,8.5 L34.5,12 L32,15.5 L29.5,12 Z M32,48.5 L34.5,52 L32,55.5 L29.5,52 Z M8.5,32 L12,29.5 L15.5,32 L12,34.5 Z M48.5,32 L52,29.5 L55.5,32 L52,34.5 Z" />
+    <!-- Стебель и 5 листьев в медной оправе -->
+    <path
+        android:strokeColor="#E2AA82"
+        android:strokeWidth="2.0"
+        android:strokeLineCap="round"
+        android:pathData="M32,48 L32,18" />
+    <!-- Верхний лист -->
+    <path
+        android:fillColor="#1E7B54"
+        android:strokeColor="#E2AA82"
+        android:strokeWidth="1.5"
+        android:strokeLineJoin="round"
+        android:pathData="M32,16 C35.5,19.5 35.5,24.5 32,27.5 C28.5,24.5 28.5,19.5 32,16 Z" />
+    <!-- Средние листья -->
+    <path
+        android:fillColor="#1E7B54"
+        android:strokeColor="#E2AA82"
+        android:strokeWidth="1.5"
+        android:strokeLineJoin="round"
+        android:pathData="M32,33 C36,27 42,25.5 45,26.5 C43.5,31.5 38,35 32,33 Z M32,33 C28,27 22,25.5 19,26.5 C20.5,31.5 26,35 32,33 Z" />
+    <!-- Нижние листья -->
+    <path
+        android:fillColor="#145238"
+        android:strokeColor="#E2AA82"
+        android:strokeWidth="1.5"
+        android:strokeLineJoin="round"
+        android:pathData="M32,43 C36.5,38 42,37 44.5,38 C43,42.5 37.5,45 32,43 Z M32,43 C27.5,38 22,37 19.5,38 C21,42.5 26.5,45 32,43 Z" />
+</vector>

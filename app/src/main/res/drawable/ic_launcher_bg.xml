@@ -4,31 +4,40 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Глубокий ночной индиго-фон -->
+    <!-- Тёплая матовая бумага «Талон Ателье» (Thermal Atelier 2026) -->
     <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
         <aapt:attr name="android:fillColor">
             <gradient
-                android:startX="0"
-                android:startY="0"
-                android:endX="108"
-                android:endY="108"
+                android:startX="10"
+                android:startY="6"
+                android:endX="98"
+                android:endY="102"
                 android:type="linear">
-                <item android:offset="0.0" android:color="#1E1B4B" />
-                <item android:offset="1.0" android:color="#0B0D1D" />
+                <item android:offset="0.0" android:color="#FAF8F2" />
+                <item android:offset="0.55" android:color="#F4F1E8" />
+                <item android:offset="1.0" android:color="#E8E3D7" />
             </gradient>
         </aapt:attr>
     </path>
-    <!-- Мягкое верхнее свечение Aurora -->
-    <path android:pathData="M0,0 L108,0 L108,108 L0,108 Z">
-        <aapt:attr name="android:fillColor">
-            <gradient
-                android:centerX="82"
-                android:centerY="24"
-                android:gradientRadius="66"
-                android:type="radial">
-                <item android:offset="0.0" android:color="#8C6366F1" />
-                <item android:offset="1.0" android:color="#006366F1" />
-            </gradient>
-        </aapt:attr>
-    </path>
+    <!-- Тонкий внутренний периметр талона -->
+    <path
+        android:pathData="M21,21 L87,21 A6,6 0 0,1 93,27 L93,81 A6,6 0 0,1 87,87 L21,87 A6,6 0 0,1 15,81 L15,27 A6,6 0 0,1 21,21 Z"
+        android:strokeColor="#DDD8CB"
+        android:strokeWidth="1.0"
+        android:strokeAlpha="0.7" />
+    <!-- Симметричные вырезы перфорации талона слева и справа -->
+    <path
+        android:fillColor="#D9D3C5"
+        android:pathData="M15,48.5 A5.5,5.5 0 0,1 15,59.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M15,49.5 A5.5,5.5 0 0,1 15,60.5 L15,59.5 A5.5,5.5 0 0,0 15,48.5 Z" />
+    <path
+        android:fillColor="#D9D3C5"
+        android:pathData="M93,48.5 A5.5,5.5 0 0,0 93,59.5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillAlpha="0.55"
+        android:pathData="M93,49.5 A5.5,5.5 0 0,0 93,60.5 L93,59.5 A5.5,5.5 0 0,1 93,48.5 Z" />
 </vector>

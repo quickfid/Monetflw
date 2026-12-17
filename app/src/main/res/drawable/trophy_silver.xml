@@ -1,0 +1,45 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Серебряный эмалевый пин: матовый титан + кобальтовая эмаль + геральдический щит-календарь -->
+    <path android:pathData="M32,3 A29,29 0 1,0 32,61 A29,29 0 1,0 32,3 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="10" android:startY="8" android:endX="54" android:endY="56" android:type="linear">
+                <item android:offset="0.0" android:color="#E5EAF0" />
+                <item android:offset="0.5" android:color="#9AA3AE" />
+                <item android:offset="1.0" android:color="#646D77" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Кобальтовое поле эмали -->
+    <path
+        android:fillColor="#2B527E"
+        android:strokeColor="#D2D9E1"
+        android:strokeWidth="1.8"
+        android:pathData="M32,8 A24,24 0 1,0 32,56 A24,24 0 1,0 32,8 Z" />
+    <!-- Перегородки-лучи титана -->
+    <path
+        android:strokeColor="#C2CBD4"
+        android:strokeWidth="1.4"
+        android:pathData="M32,8 L32,16 M32,48 L32,56 M8,32 L17,32 M47,32 L56,32" />
+    <!-- Внутреннее кольцо эмали -->
+    <path
+        android:fillColor="#234368"
+        android:strokeColor="#D5DCE4"
+        android:strokeWidth="1.6"
+        android:pathData="M32,14 A18,18 0 1,0 32,50 A18,18 0 1,0 32,14 Z" />
+    <!-- Щит-сетка (план месяца) в титановой оправе -->
+    <path
+        android:fillColor="#346396"
+        android:strokeColor="#E8EEF4"
+        android:strokeWidth="2.0"
+        android:strokeLineJoin="round"
+        android:pathData="M21,21 L32,18 L43,21 L43,34 C43,41.5 32,46.5 32,46.5 C32,46.5 21,41.5 21,34 Z" />
+    <path
+        android:strokeColor="#DCE4EC"
+        android:strokeWidth="1.35"
+        android:pathData="M21.5,27 L42.5,27 M21.5,33.5 L42.5,33.5 M28,20 L28,43.5 M36,20 L36,43.5" />
+</vector>

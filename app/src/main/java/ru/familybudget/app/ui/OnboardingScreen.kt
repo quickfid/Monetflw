@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -358,7 +355,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                 modifier = Modifier.fillMaxWidth().height(46.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, null)
+                                Icon(AppIcons.Add, null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Добавить свою категорию")
                             }
@@ -376,7 +373,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     Text("${Fmt.money(cAmt, cur)}/мес", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { customCats.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Delete, "Удалить", tint = AppColors.expense())
+                                    Icon(AppIcons.Trash, "Удалить", tint = AppColors.expense())
                                 }
                             }
                         }
@@ -424,7 +421,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, null)
+                                Icon(AppIcons.Add, null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Добавить сплит / рассрочку")
                             }
@@ -442,7 +439,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     Text("${sp.day}-го числа • ${Fmt.money(sp.amountCents, cur)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { splits.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Delete, "Удалить", tint = AppColors.expense())
+                                    Icon(AppIcons.Trash, "Удалить", tint = AppColors.expense())
                                 }
                             }
                         }
@@ -550,7 +547,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                 modifier = Modifier.fillMaxWidth().height(48.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Icon(Icons.Rounded.Add, null)
+                                Icon(AppIcons.Add, null)
                                 Spacer(Modifier.width(6.dp))
                                 Text("Добавить в список")
                             }
@@ -577,7 +574,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     )
                                 }
                                 IconButton(onClick = { deposits.removeAt(idx) }) {
-                                    Icon(Icons.Rounded.Delete, "Удалить", tint = AppColors.expense())
+                                    Icon(AppIcons.Trash, "Удалить", tint = AppColors.expense())
                                 }
                             }
                         }

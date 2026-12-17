@@ -1,0 +1,54 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Платиновый эмалевый пин: чёрный родий + золотой кант + киноварно-кремовая эмаль + королевская корона -->
+    <path android:pathData="M32,2 L52.5,10.5 L61,31 L52.5,51.5 L32,60 L11.5,51.5 L3,31 L11.5,10.5 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="6" android:startY="6" android:endX="58" android:endY="58" android:type="linear">
+                <item android:offset="0.0" android:color="#474642" />
+                <item android:offset="0.5" android:color="#201F1D" />
+                <item android:offset="1.0" android:color="#0E0E0C" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Тонкий золотой кант -->
+    <path
+        android:fillColor="#C92E22"
+        android:strokeColor="#E2C36B"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M32,7.5 L49,14.5 L55.5,31 L49,47.5 L32,54.5 L15,47.5 L8.5,31 L15,14.5 Z" />
+    <!-- Внутреннее поле слоновой кости -->
+    <path
+        android:fillColor="#F6F2E7"
+        android:strokeColor="#DFBE62"
+        android:strokeWidth="1.5"
+        android:strokeLineJoin="round"
+        android:pathData="M32,12 L45.5,17.5 L51,31 L45.5,44.5 L32,50 L18.5,44.5 L13,31 L18.5,17.5 Z" />
+    <!-- Золотые диагональные засечки на киноварном ободке -->
+    <path
+        android:strokeColor="#E8CB78"
+        android:strokeWidth="1.3"
+        android:pathData="M32,7.5 L32,12 M32,50 L32,54.5 M8.5,31 L13,31 M51,31 L55.5,31" />
+    <!-- Королевская корона (чёрный родий + золото + киноварные вставки) -->
+    <path
+        android:fillColor="#1C1B19"
+        android:strokeColor="#D5B14F"
+        android:strokeWidth="1.7"
+        android:strokeLineJoin="round"
+        android:pathData="M21,40 L18.5,25.5 L26.5,31 L32,21 L37.5,31 L45.5,25.5 L43,40 Z" />
+    <!-- Киноварные вставки в зубцах -->
+    <path
+        android:fillColor="#D93829"
+        android:pathData="M32,24.5 L34.5,31 L32,34.5 L29.5,31 Z M21,29 L24.5,33 L22.5,36 Z M43,29 L39.5,33 L41.5,36 Z" />
+    <!-- Основание короны и жемчужины на вершинах -->
+    <path
+        android:fillColor="#D5B14F"
+        android:pathData="M21,41.2 L43,41.2 L43,44 L21,44 Z" />
+    <path
+        android:fillColor="#D5B14F"
+        android:pathData="M32,18.2 A1.8,1.8 0 1,0 32,21.8 A1.8,1.8 0 1,0 32,18.2 Z M18.5,22.8 A1.6,1.6 0 1,0 18.5,26 A1.6,1.6 0 1,0 18.5,22.8 Z M45.5,22.8 A1.6,1.6 0 1,0 45.5,26 A1.6,1.6 0 1,0 45.5,22.8 Z" />
+</vector>

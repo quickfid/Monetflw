@@ -1,0 +1,35 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Уровень 5–6 (Золото): 12-угольный латунный знак с обсидианом и тройным шевроном + звездой -->
+    <path android:pathData="M32,3 L46,7 L57,18 L61,32 L57,46 L46,57 L32,61 L18,57 L7,46 L3,32 L7,18 L18,7 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear">
+                <item android:offset="0.0" android:color="#F6DC88" />
+                <item android:offset="0.5" android:color="#C89B2E" />
+                <item android:offset="1.0" android:color="#8B6410" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#161513"
+        android:strokeColor="#EED074"
+        android:strokeWidth="1.8"
+        android:pathData="M32,9.5 A22.5,22.5 0 1,0 32,54.5 A22.5,22.5 0 1,0 32,9.5 Z" />
+    <!-- Четырёхлучевая звезда вершины -->
+    <path
+        android:fillColor="#D94524"
+        android:strokeColor="#F4D77B"
+        android:strokeWidth="1.0"
+        android:pathData="M32,14 L34.2,19.8 L40,22 L34.2,24.2 L32,30 L29.8,24.2 L24,22 L29.8,19.8 Z" />
+    <!-- Двойной золотой шеврон основания -->
+    <path
+        android:fillColor="#F4D77B"
+        android:pathData="M20,39.5 L32,29 L44,39.5 L41,42.8 L32,34.8 L23,42.8 Z" />
+    <path
+        android:fillColor="#C89B2E"
+        android:pathData="M23,46.5 L32,38.5 L41,46.5 L38.5,49 L32,43.2 L25.5,49 Z" />
+</vector>

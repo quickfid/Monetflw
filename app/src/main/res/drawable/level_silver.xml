@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Уровень 3–4 (Серебро): титановый эмалевый знак с двойным шевроном -->
+    <path android:pathData="M32,4 A28,28 0 1,0 32,60 A28,28 0 1,0 32,4 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="10" android:startY="8" android:endX="54" android:endY="56" android:type="linear">
+                <item android:offset="0.0" android:color="#E5EAF0" />
+                <item android:offset="0.5" android:color="#9AA3AE" />
+                <item android:offset="1.0" android:color="#646D77" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#2B527E"
+        android:strokeColor="#E8EEF4"
+        android:strokeWidth="2.0"
+        android:pathData="M32,9.5 A22.5,22.5 0 1,0 32,54.5 A22.5,22.5 0 1,0 32,9.5 Z" />
+    <!-- Двойной шеврон ранга II -->
+    <path
+        android:fillColor="#EEF3F8"
+        android:pathData="M20,33 L32,20.5 L44,33 L40.5,36.5 L32,27.5 L23.5,36.5 Z" />
+    <path
+        android:fillColor="#C6D4E3"
+        android:pathData="M20,42 L32,29.5 L44,42 L40.5,45.5 L32,36.5 L23.5,45.5 Z" />
+</vector>

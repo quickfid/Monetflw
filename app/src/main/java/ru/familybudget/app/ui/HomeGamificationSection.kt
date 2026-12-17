@@ -223,15 +223,23 @@ internal fun HomeGamificationSection(
             AlertDialog(
                 onDismissRequest = { selectedBadge = null },
                 icon = {
-                    Image(
-                        painter = painterResource(trophyDrawable(b.tier)),
-                        contentDescription = b.tier.label,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(CircleShape)
-                            .alpha(if (b.unlocked) 1f else 0.45f)
-                    )
+                    if (b.tier == TrophyTier.PLATINUM) {
+                        Image(
+                            painter = painterResource(R.drawable.trophy_platinum),
+                            contentDescription = b.tier.label,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(72.dp)
+                                .alpha(if (b.unlocked) 1f else 0.42f)
+                        )
+                    } else {
+                        OrigamiTrophyIcon(
+                            title = b.title,
+                            tier = b.tier,
+                            unlocked = b.unlocked,
+                            modifier = Modifier.size(72.dp)
+                        )
+                    }
                 },
                 title = { Text(b.title, textAlign = TextAlign.Center) },
                 text = {
@@ -331,31 +339,21 @@ private fun TrophyCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
-    val cardTone = when {
-        !badge.unlocked -> Sheet.glass()
-        badge.tier == TrophyTier.PLATINUM -> AppColors.accentBlue()
-        badge.tier == TrophyTier.GOLD -> Sheet.tone(Tone.SAVINGS)
-        badge.tier == TrophyTier.SILVER -> Sheet.glass()
-        else -> Sheet.tone(Tone.WARN)
-    }
-    val badgeBg = when (badge.tier) {
-        TrophyTier.GOLD -> Color(0xFFFFD54F).copy(alpha = if (badge.unlocked) 0.35f else 0.14f)
-        TrophyTier.SILVER -> Color(0xFFB0BEC5).copy(alpha = if (badge.unlocked) 0.38f else 0.14f)
-        TrophyTier.BRONZE -> Color(0xFFD78852).copy(alpha = if (badge.unlocked) 0.32f else 0.14f)
-        TrophyTier.PLATINUM -> Color(0xFF4FC3F7).copy(alpha = platGlowAlpha)
+    val tierBorder = when {
+        !badge.unlocked -> Sheet.border()
+        badge.tier == TrophyTier.PLATINUM -> Color(0xFFD93829).copy(alpha = 0.55f)
+        badge.tier == TrophyTier.GOLD -> Color(0xFFC89B2E).copy(alpha = 0.60f)
+        badge.tier == TrophyTier.SILVER -> Color(0xFF5D6B7A).copy(alpha = 0.48f)
+        else -> Color(0xFFB36D40).copy(alpha = 0.48f)
     }
     Surface(
         modifier = modifier.clickable(onClick = onClick),
         shape = RoundedCornerShape(16.dp),
-        color = cardTone,
+        color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(
-            if (badge.tier == TrophyTier.PLATINUM) 1.6.dp else 1.dp,
-            if (badge.tier == TrophyTier.PLATINUM) {
-                SolidColor(Color(0xFF81D4FA).copy(alpha = if (badge.unlocked) 0.55f else 0.28f))
-            } else {
-                Sheet.glassBorderBrush()
-            }
+            if (badge.unlocked && badge.tier == TrophyTier.PLATINUM) 1.5.dp else 1.dp,
+            tierBorder
         )
     ) {
         Column(
@@ -364,66 +362,28 @@ private fun TrophyCard(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             if (badge.tier == TrophyTier.PLATINUM) {
-                Box(modifier = Modifier.size(50.dp), contentAlignment = Alignment.Center) {
-                    Surface(
-                        modifier = Modifier
-                            .size(46.dp)
-                            .graphicsLayer {
-                                scaleX = platScale
-                                scaleY = platScale
-                            },
-                        shape = CircleShape,
-                        color = badgeBg
-                    ) {}
+                Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
                     Image(
                         painter = painterResource(R.drawable.trophy_platinum),
                         contentDescription = badge.tier.label,
-                        contentScale = ContentScale.Crop,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
+                            .size(52.dp)
                             .graphicsLayer {
                                 scaleX = platScale
                                 scaleY = platScale
                             }
-                            .alpha(if (badge.unlocked) 1f else 0.72f)
+                            .alpha(if (badge.unlocked) 1f else 0.38f)
                     )
                 }
             } else {
-                Box(modifier = Modifier.size(50.dp), contentAlignment = Alignment.Center) {
-                    Surface(
-                        modifier = Modifier.size(44.dp),
-                        shape = CircleShape,
-                        color = badgeBg,
-                        border = BorderStroke(1.dp, Sheet.border())
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            OrigamiTrophyIcon(
-                                title = badge.title,
-                                unlocked = badge.unlocked,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .align(Alignment.BottomEnd),
-                        shape = CircleShape,
-                        color = Sheet.glass(),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(0.8.dp, Sheet.glassBorderBrush())
-                    ) {
-                        Image(
-                            painter = painterResource(trophyDrawable(badge.tier)),
-                            contentDescription = badge.tier.label,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape)
-                                .alpha(if (badge.unlocked) 1f else 0.45f)
-                        )
-                    }
+                Box(modifier = Modifier.size(54.dp), contentAlignment = Alignment.Center) {
+                    OrigamiTrophyIcon(
+                        title = badge.title,
+                        tier = badge.tier,
+                        unlocked = badge.unlocked,
+                        modifier = Modifier.size(52.dp)
+                    )
                 }
             }
             Text(

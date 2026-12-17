@@ -1,0 +1,47 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <!-- Золотой эмалевый пин: гранёная 12-угольная латунь 18K + чёрный обсидиан + огненная киноварь -->
+    <path android:pathData="M32,2 L46.5,6 L58,17.5 L62,32 L58,46.5 L46.5,58 L32,62 L17.5,58 L6,46.5 L2,32 L6,17.5 L17.5,6 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="8" android:startY="6" android:endX="56" android:endY="58" android:type="linear">
+                <item android:offset="0.0" android:color="#F6DC88" />
+                <item android:offset="0.5" android:color="#C89B2E" />
+                <item android:offset="1.0" android:color="#8B6410" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Обсидиановый геометрический ободок -->
+    <path
+        android:fillColor="#161513"
+        android:strokeColor="#E8C662"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M32,7 L44,10.5 L53.5,20 L57,32 L53.5,44 L44,53.5 L32,57 L20,53.5 L10.5,44 L7,32 L10.5,20 L20,10.5 Z" />
+    <!-- Золотые фасетные перегородки по периметру -->
+    <path
+        android:strokeColor="#D9B44A"
+        android:strokeWidth="1.1"
+        android:pathData="M32,7 L32,14 M44,10.5 L41,16.5 M53.5,20 L47.5,23 M57,32 L50,32 M53.5,44 L47.5,41 M44,53.5 L41,47.5 M32,57 L32,50 M20,53.5 L23,47.5 M10.5,44 L16.5,41 M7,32 L14,32 M10.5,20 L16.5,23 M20,10.5 L23,16.5" />
+    <!-- Центральный круг обсидиана -->
+    <path
+        android:fillColor="#141311"
+        android:strokeColor="#EED074"
+        android:strokeWidth="1.8"
+        android:pathData="M32,14 A18,18 0 1,0 32,50 A18,18 0 1,0 32,14 Z" />
+    <!-- Скульптурное пламя (киноварь + золотой язык) -->
+    <path
+        android:fillColor="#D94524"
+        android:strokeColor="#F4D77B"
+        android:strokeWidth="1.6"
+        android:strokeLineJoin="round"
+        android:pathData="M32,17.5 C36.5,23.5 42.5,28 42.5,35.5 C42.5,41.5 37.8,45.5 32,45.5 C26.2,45.5 21.5,41.5 21.5,35.5 C21.5,31 24.5,27 27,24 C27.8,27.2 29.2,28.5 30.2,28.5 C29.5,24.5 30.5,20.5 32,17.5 Z" />
+    <path
+        android:fillColor="#E9C252"
+        android:strokeColor="#161513"
+        android:strokeWidth="1.0"
+        android:pathData="M32,29.5 C34.5,32.8 36.8,35.2 36.8,38.8 C36.8,41.8 34.7,44 32,44 C29.3,44 27.2,41.8 27.2,38.8 C27.2,36 29.5,33 32,29.5 Z" />
+</vector>
