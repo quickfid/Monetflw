@@ -341,64 +341,66 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
                 }
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = Sheet.glass(),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                Fmt.date(day),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                if (hidden) money(dayTotal, false) else (if (dayTotal > 0) "+" else "") + Fmt.money(dayTotal, cur, false),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                        dayOps.forEachIndexed { idx, op ->
-                            key(op.id) {
-                                if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
-                                SwipeableOperationRow(
-                                    op = op,
-                                    currency = cur,
-                                    hidden = hidden,
-                                    iconOverrides = settings.categoryIcons,
-                                    isPossibleDuplicate = op.id in duplicateIds,
-                                    isMandatory = op.id in mandatoryOpIds,
-                                    onClick = { vm.edit(op) },
-                                    onDelete = {
-                                        lastDeleted = op
-                                        vm.deleteOperation(op)
-                                    },
-                                    onRepeatToday = {
-                                        val nowMs = System.currentTimeMillis()
-                                        vm.saveOperation(
-                                            op.copy(
-                                                id = 0,
-                                                uid = java.util.UUID.randomUUID().toString(),
-                                                date = today.toEpochDay(),
-                                                mandatoryId = null,
-                                                synced = false,
-                                                createdAt = nowMs,
-                                                updatedAt = nowMs,
-                                                deleted = false
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            Fmt.date(day),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                        )
+                        Text(
+                            if (hidden) money(dayTotal, false) else (if (dayTotal > 0) "+" else "") + Fmt.money(dayTotal, cur, false),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = Sheet.glass(),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
+                            dayOps.forEachIndexed { idx, op ->
+                                key(op.id) {
+                                    if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+                                    SwipeableOperationRow(
+                                        op = op,
+                                        currency = cur,
+                                        hidden = hidden,
+                                        iconOverrides = settings.categoryIcons,
+                                        isPossibleDuplicate = op.id in duplicateIds,
+                                        isMandatory = op.id in mandatoryOpIds,
+                                        onClick = { vm.edit(op) },
+                                        onDelete = {
+                                            lastDeleted = op
+                                            vm.deleteOperation(op)
+                                        },
+                                        onRepeatToday = {
+                                            val nowMs = System.currentTimeMillis()
+                                            vm.saveOperation(
+                                                op.copy(
+                                                    id = 0,
+                                                    uid = java.util.UUID.randomUUID().toString(),
+                                                    date = today.toEpochDay(),
+                                                    mandatoryId = null,
+                                                    synced = false,
+                                                    createdAt = nowMs,
+                                                    updatedAt = nowMs,
+                                                    deleted = false
+                                                )
                                             )
-                                        )
-                                        lastRepeated = "Повторено на сегодня: ${op.category.ifBlank { op.type }} (${money(op.amountCents, false)})"
-                                    }
-                                )
+                                            lastRepeated = "Повторено на сегодня: ${op.category.ifBlank { op.type }} (${money(op.amountCents, false)})"
+                                        }
+                                    )
+                                }
                             }
                         }
                     }

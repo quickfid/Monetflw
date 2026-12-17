@@ -117,24 +117,40 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 val spentInPlan = plannedRows.sumOf { md.spentByCategory[it] ?: 0L }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = Sheet.glass(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
                     border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("План на месяц", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            if (totalIncome > 0) {
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text("План на месяц", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                if (totalIncome > 0) {
+                                    Text(
+                                        if (free >= 0) "$planPct% от дохода" else "Превышение дохода",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (free >= 0) incomeColor else expenseColor
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.openPlan(ym) }
+                            ) {
                                 Text(
-                                    if (free >= 0) "$planPct% от дохода" else "Превышение дохода",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (free >= 0) incomeColor else expenseColor
+                                    "✏️ Изменить",
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -144,25 +160,25 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         ) {
                             if (totalIncome > 0) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Доход", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(money(totalIncome), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text("Доход", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(money(totalIncome), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("В плане", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(money(md.planTotal), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text("В плане", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(money(md.planTotal), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                             }
                             if (totalIncome > 0) {
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         if (free >= 0) "Свободно" else "Минус",
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
                                         money(kotlin.math.abs(free)),
+                                        style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
                                         color = if (free >= 0) incomeColor else expenseColor
                                     )
                                 }
@@ -177,21 +193,11 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                         Text(
                             "Потрачено по плану: ${money(spentInPlan)} из ${money(md.planTotal)}",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-            }
-            item(key = "plan_edit_btn") {
-                OutlinedButton(
-                    onClick = { vm.openPlan(ym) },
-                    modifier = Modifier.fillMaxWidth(),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) { Text("✏️ Изменить план") }
             }
         }
         items(plannedRows, key = { it }) { name ->

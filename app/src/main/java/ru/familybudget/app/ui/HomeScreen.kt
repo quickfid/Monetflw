@@ -159,87 +159,79 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Компактная шапка + переключатель месяца прямо вверху
+            // 1. Чистая компактная шапка (1 строка: приветствие + статус, справа — иконки)
             item(key = "home_header") {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (settings.userName.isBlank()) "Добрый день!" else "Привет, ${settings.userName}!",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Surface(
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(18.dp),
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+                        Text(
+                            if (settings.userName.isBlank()) "Добрый день" else "Привет, ${settings.userName}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(levelDrawable(game.level)),
-                                    contentDescription = "Уровень ${game.level}",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(24.dp).clip(CircleShape)
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text(
-                                        "Ур. ${game.level} · ${game.title}",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    Text(
-                                        "🔥 ${game.streak} дн.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
+                            Image(
+                                painter = painterResource(levelDrawable(game.level)),
+                                contentDescription = "Уровень ${game.level}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(18.dp).clip(CircleShape)
+                            )
+                            Text(
+                                "Ур. ${game.level} · ${game.title} · 🔥 ${game.streak} дн.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = Sheet.glass(),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, Sheet.glassBorderBrush()),
+                        modifier = Modifier.size(40.dp).bouncyClickable { vm.toggleHideAmounts() }
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                if (hidden) "🙈" else "👁",
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                    if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
+                        val showCount = !vm.syncing && unsynced > 0
                         Surface(
                             shape = RoundedCornerShape(50),
                             color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
-                            modifier = Modifier.bouncyClickable { vm.toggleHideAmounts() }
+                            contentColor = MaterialTheme.colorScheme.primary,
+                            border = BorderStroke(1.dp, Sheet.glassBorderBrush()),
+                            modifier = (if (showCount) Modifier.height(40.dp) else Modifier.size(40.dp))
+                                .bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
                         ) {
-                            Text(
-                                if (hidden) "🙈 Скрыто" else "👁 Суммы",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
-                            )
-                        }
-                        if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = Sheet.glass(),
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
-                                modifier = Modifier.bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = if (showCount) Modifier.padding(horizontal = 10.dp) else Modifier
                             ) {
                                 Text(
                                     when {
-                                        vm.syncing -> "🔄 Синк…"
+                                        vm.syncing -> "🔄"
                                         unsynced > 0 -> "☁️ $unsynced"
-                                        else -> "☁️ Облако"
+                                        else -> "☁️"
                                     },
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -248,24 +240,23 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                     }
-                    MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
                 }
             }
 
-            // 2. Главная карточка контроля бюджета (единая логика BudgetControl + прозрачная формула по нажатию)
-            // 2. Главная карточка контроля бюджета (единая логика BudgetControl + прозрачная формула по нажатию)
+            // 2. Главная карточка контроля бюджета со встроенным переключателем месяца
             item(key = "hero_balance") {
                 HomeHeroBudgetCard(
                     vm = vm,
+                    ym = ym,
                     budgetSnap = budgetSnap,
                     md = md,
-                    f = f,
                     settings = settings,
                     today = today,
                     depositInfos = depositInfos,
                     savings = savings,
                     expectedInterest = expectedInterest,
-                    isModernStyle = isModernStyle,
+                    onPrevMonth = { vm.shiftMonth(-1) },
+                    onNextMonth = { vm.shiftMonth(1) },
                     onEditHero = { showEditHeroDialog = true },
                     money = { c, dec -> money(c, dec) }
                 )
