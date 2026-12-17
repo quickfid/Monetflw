@@ -897,13 +897,15 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
-            // 9. Рассрочки и сплит (с защитой от двойной оплаты в одном месяце)
+            // 9. Рассрочки и сплит (с помесячной шкалой прогресса и защитой от двойной оплаты)
             item(key = "installments") {
                 HomeInstallmentsCard(
                     vm = vm,
                     installments = settings.installments,
                     mandatory = mandatory,
-                    md = md,
+                    allOps = ops,
+                    ym = ym,
+                    today = today,
                     iconOverrides = settings.categoryIcons,
                     cur = cur,
                     money = { c, dec -> money(c, dec) }

@@ -201,4 +201,71 @@ class LogicTests {
         assertEquals(null, Fmt.parseMathCents("450+"))
         assertEquals(null, Fmt.parseMathCents(""))
     }
+
+    @Test
+    fun installmentScheduleSplitsByMonthsAndMarksPaidMonths() {
+        val inst = ru.familybudget.app.data.InstallmentItem(
+            id = 1L,
+            title = "Яндекс Сплит",
+            totalDebtCents = 24_000_00L,
+            paidCents = 4_000_00L,
+            monthlyPaymentCents = 4_000_00L,
+            paymentDay = 15,
+            paymentsCount = 6,
+            endMonth = "2026-09",
+            paidMonths = setOf("2026-04")
+        )
+        val ops = listOf(
+            Operation(
+                id = 10,
+                date = LocalDate.of(2026, 5, 15).toEpochDay(),
+                amountCents = 4_000_00L,
+                type = OpType.EXPENSE,
+                category = "Сплит и рассрочки",
+                comment = "Яндекс Сплит"
+            )
+        )
+        val schedule = Installments.buildSchedule(
+            item = inst,
+            selectedYm = YearMonth.of(2026, 6),
+            today = LocalDate.of(2026, 6, 10),
+            allOps = ops,
+            mandatory = emptyList()
+        )
+        assertEquals(6, schedule.totalCount)
+        assertEquals(2, schedule.paidCount) // 2026-04 (paidMonths) + 2026-05 (operation)
+        assertEquals(YearMonth.of(2026, 4), schedule.slots.first().ym)
+        assertEquals(YearMonth.of(2026, 9), schedule.slots.last().ym)
+        assertEquals(InstallmentMonthStatus.PAID, schedule.slots[0].status)
+        assertEquals(InstallmentMonthStatus.PAID, schedule.slots[1].status)
+        assertEquals(InstallmentMonthStatus.CURRENT, schedule.slots[2].status)
+        assertEquals(InstallmentMonthStatus.UPCOMING, schedule.slots[3].status)
+        assertEquals(false, schedule.isPaidForSelectedMonth)
+    }
+
+    @Test
+    fun multipleMandatoryBillsInSameCategoryAreSummedAndDisambiguatedByComment() {
+        val ym = YearMonth.of(2026, 5)
+        val today = LocalDate.of(2026, 5, 10)
+        val m1 = ru.familybudget.app.data.Mandatory(id = 1, name = "Сплит телефон", day = 5, amountCents = 5_000_00L, category = "Сплит и рассрочки")
+        val m2 = ru.familybudget.app.data.Mandatory(id = 2, name = "Сплит наушники", day = 10, amountCents = 5_000_00L, category = "Сплит и рассрочки")
+        val op = Operation(
+            id = 50,
+            date = today.toEpochDay(),
+            amountCents = 5_000_00L,
+            type = OpType.EXPENSE,
+            category = "Сплит и рассрочки",
+            comment = "Сплит наушники"
+        )
+        val (paidIds, matchedOps) = Stats.matchMandatoryPayments(listOf(op), listOf(m1, m2))
+        assertEquals(setOf(2L), paidIds)
+        assertEquals(setOf(50L), matchedOps)
+
+        // Два обязательных счёта в одной категории «Кредит» должны суммироваться, а не перезаписывать друг друга
+        val c1 = ru.familybudget.app.data.Mandatory(id = 3, name = "Кредит авто", day = 5, amountCents = 20_000_00L, category = "Кредит")
+        val c2 = ru.familybudget.app.data.Mandatory(id = 4, name = "Кредит техника", day = 15, amountCents = 10_000_00L, category = "Кредит")
+        val summary = Stats.monthSummary(emptyList(), ym, 0L, listOf(c1, c2), emptySet())
+        val fc = Stats.forecast(emptyList(), ym, today, summary, 0L, 100_000_00L, emptyMap(), listOf(c1, c2))
+        assertEquals(30_000_00L, fc.projectedExpense)
+    }
 }

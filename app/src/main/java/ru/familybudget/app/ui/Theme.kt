@@ -2,6 +2,7 @@ package ru.familybudget.app.ui
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -9,11 +10,115 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 val LocalGlassAlpha = compositionLocalOf { 0.40f }
 val LocalAccentTheme = compositionLocalOf { "teal" }
 val LocalUiStyle = compositionLocalOf { "modern" }
 val LocalAdaptiveDark = compositionLocalOf { false }
+
+/** Финтех-типографика: табличные цифры (tnum), чистая вертикальная ритмика и уверенная иерархия. */
+private val BudgetTypography = Typography(
+    displaySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        letterSpacing = (-0.6).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    headlineLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 30.sp,
+        lineHeight = 36.sp,
+        letterSpacing = (-0.5).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.3).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    titleLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Bold,
+        fontSize = 21.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.25).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    titleMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = (-0.15).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    titleSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.5.sp,
+        lineHeight = 20.sp,
+        letterSpacing = (-0.1).sp,
+        fontFeatureSettings = "tnum"
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 15.5.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.05.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    bodySmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    labelLarge = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 13.5.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    labelMedium = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.1.sp,
+        fontFeatureSettings = "tnum"
+    ),
+    labelSmall = TextStyle(
+        fontFamily = FontFamily.SansSerif,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.15.sp,
+        fontFeatureSettings = "tnum"
+    )
+)
 
 enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
 
@@ -26,24 +131,24 @@ object Sheet {
     /** Настоящее полупрозрачное «жидкое стекло» (Apple Liquid Glass) с повышенным контрастом текста на фото-обоях. */
     @Composable fun glass(): Color {
         val a = LocalGlassAlpha.current
-        return if (LocalAdaptiveDark.current) Color(0xFF101C24).copy(alpha = (a * 0.88f).coerceIn(0.46f, 0.86f))
-        else Color.White.copy(alpha = a.coerceIn(0.62f, 0.90f))
+        return if (LocalAdaptiveDark.current) Color(0xFF101C24).copy(alpha = (a * 0.88f).coerceIn(0.50f, 0.88f))
+        else Color.White.copy(alpha = a.coerceIn(0.68f, 0.92f))
     }
     @Composable fun border(): Color = if (LocalAdaptiveDark.current) Color(0x4DFFFFFF) else Color(0xD9FFFFFF)
     @Composable fun glassBorderBrush(): Brush {
         val calm = LocalUiStyle.current == "modern"
         return if (LocalAdaptiveDark.current) {
-            if (calm) Brush.linearGradient(listOf(Color(0x3DFFFFFF), Color(0x12FFFFFF), Color(0x29FFFFFF)))
+            if (calm) Brush.linearGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF), Color(0x2BFFFFFF)))
             else Brush.linearGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF), Color(0x45FFFFFF)))
         } else {
-            if (calm) Brush.linearGradient(listOf(Color(0xCCFFFFFF), Color(0x40FFFFFF), Color(0x99FFFFFF)))
+            if (calm) Brush.linearGradient(listOf(Color(0xD9FFFFFF), Color(0x47FFFFFF), Color(0xA6FFFFFF)))
             else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0x59FFFFFF), Color(0xCCFFFFFF)))
         }
     }
     @Composable fun tone(t: Tone): Color {
         val a = LocalGlassAlpha.current
         return if (LocalAdaptiveDark.current) {
-            val da = (a * 0.78f).coerceIn(0.18f, 0.78f)
+            val da = (a * 0.80f).coerceIn(0.22f, 0.80f)
             when (t) {
                 Tone.NEUTRAL -> Color(0xFF14222A).copy(alpha = da)
                 Tone.INCOME -> Color(0xFF124735).copy(alpha = da)
@@ -52,22 +157,23 @@ object Sheet {
                 Tone.SAVINGS -> Color(0xFF543D14).copy(alpha = da)
             }
         } else {
+            val la = a.coerceIn(0.58f, 0.90f)
             when (t) {
-                Tone.NEUTRAL -> Color.White.copy(alpha = a)
-                Tone.INCOME -> Color(0xFFB8F2D6).copy(alpha = a)
-                Tone.EXPENSE -> Color(0xFFFBCACA).copy(alpha = a)
-                Tone.WARN -> Color(0xFFFEE4A6).copy(alpha = a)
-                Tone.SAVINGS -> Color(0xFFFCE5AE).copy(alpha = a)
+                Tone.NEUTRAL -> Color.White.copy(alpha = la)
+                Tone.INCOME -> Color(0xFFC2F5DC).copy(alpha = la)
+                Tone.EXPENSE -> Color(0xFFFCD2D2).copy(alpha = la)
+                Tone.WARN -> Color(0xFFFEE9B5).copy(alpha = la)
+                Tone.SAVINGS -> Color(0xFFFDE9BA).copy(alpha = la)
             }
         }
     }
 }
 
 object AppColors {
-    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF0E7A4B)
-    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF87171) else Color(0xFFD14845)
-    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFC47A10)
-    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF59E0B) else Color(0xFFB87B12)
+    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF0A7547)
+    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF87171) else Color(0xFFC93D3B)
+    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFB46909)
+    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF59E0B) else Color(0xFFA86F0D)
     @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0x471B3B4D) else Color(0x66CBE8FA)
 
     /** Насыщенный атмосферный градиент фона, сквозь который ярко просвечивают прозрачные стеклянные карточки. */
@@ -81,16 +187,16 @@ object AppColors {
         val accent = LocalAccentTheme.current
         val dark = LocalAdaptiveDark.current
         return when (accent) {
-            "calm_glass" -> if (dark) Brush.linearGradient(listOf(Color(0xB818232A), Color(0xB8121B21)))
-                else Brush.linearGradient(listOf(Color(0xCC293D47), Color(0xCC1E2E36)))
-            "emerald" -> if (dark) Brush.linearGradient(listOf(Color(0xA60E4D36), Color(0xA60A3828)))
-                else Brush.linearGradient(listOf(Color(0xBD127A52), Color(0xBD0D5E41)))
-            "indigo" -> if (dark) Brush.linearGradient(listOf(Color(0xA62A2D6B), Color(0xA61D2252)))
-                else Brush.linearGradient(listOf(Color(0xBD3E44A8), Color(0xBD2D328A)))
-            "graphite" -> if (dark) Brush.linearGradient(listOf(Color(0xB3222A33), Color(0xB3161C24)))
-                else Brush.linearGradient(listOf(Color(0xBD2E3A47), Color(0xBD1E2733)))
-            else -> if (dark) Brush.linearGradient(listOf(Color(0xA61B4D42), Color(0xA612394A)))
-                else Brush.linearGradient(listOf(Color(0xB81B6B7A), Color(0xB8145975)))
+            "calm_glass" -> if (dark) Brush.linearGradient(listOf(Color(0xC218232A), Color(0xC2121B21)))
+                else Brush.linearGradient(listOf(Color(0xD4253842), Color(0xD41B2B33)))
+            "emerald" -> if (dark) Brush.linearGradient(listOf(Color(0xB30E4D36), Color(0xB30A3828)))
+                else Brush.linearGradient(listOf(Color(0xCC0F724C), Color(0xCC0B563B)))
+            "indigo" -> if (dark) Brush.linearGradient(listOf(Color(0xB32A2D6B), Color(0xB31D2252)))
+                else Brush.linearGradient(listOf(Color(0xCC3B41A4), Color(0xCC2A2F82)))
+            "graphite" -> if (dark) Brush.linearGradient(listOf(Color(0xBD222A33), Color(0xBD161C24)))
+                else Brush.linearGradient(listOf(Color(0xCC2A3642), Color(0xCC1B2430)))
+            else -> if (dark) Brush.linearGradient(listOf(Color(0xB31B4D42), Color(0xB312394A)))
+                else Brush.linearGradient(listOf(Color(0xCC166373), Color(0xCC0F506B)))
         }
     }
 
@@ -107,34 +213,34 @@ fun BudgetTheme(
     content: @Composable () -> Unit
 ) {
     val scheme = if (darkTheme) {
-        // Премиальный тёмный (все шрифты и кнопки — чистый белый)
+        // Премиальный тёмный (высокий контраст, мягкий вторичный текст Slate-300)
         darkColorScheme(
-            primary = Color(0xFF158055),
+            primary = Color(0xFF199464),
             onPrimary = Color.White,
             primaryContainer = Color(0xFF16382C),
             onPrimaryContainer = Color.White,
-            secondary = Color(0xFF2563EB),
+            secondary = Color(0xFF3B82F6),
             onSecondary = Color.White,
             secondaryContainer = Color(0xFF1A2B3D),
             onSecondaryContainer = Color.White,
-            tertiary = Color(0xFFD97706),
+            tertiary = Color(0xFFF59E0B),
             onTertiary = Color.White,
             tertiaryContainer = Color(0xFF382910),
             onTertiaryContainer = Color.White,
-            background = Color(0xFF0F1513),
-            onBackground = Color.White,
-            surface = Color(0xFF18211E),
-            onSurface = Color.White,
+            background = Color(0xFF0E1412),
+            onBackground = Color(0xFFF8FAFC),
+            surface = Color(0xFF17201D),
+            onSurface = Color(0xFFF8FAFC),
             surfaceVariant = Color(0xFF212E2A),
-            onSurfaceVariant = Color(0xFFF1F5F9),
+            onSurfaceVariant = Color(0xFFCBD5E1),
             surfaceContainer = Color(0xFF151E1B),
             outline = Color(0xFF334740),
             outlineVariant = Color(0xFF263630)
         )
     } else {
-        // Современный финтех (чистый светлый + контрастные адаптивные шрифты под светлые обои)
+        // Современный финтех (чистый светлый + высокий WCAG AA контраст)
         lightColorScheme(
-            primary = Color(0xFF0F4C5C),
+            primary = Color(0xFF0E4D5D),
             onPrimary = Color.White,
             primaryContainer = Color(0xFFE2F1F4),
             onPrimaryContainer = Color(0xFF0E3C46),
@@ -151,13 +257,13 @@ fun BudgetTheme(
             surface = Color(0xFFFFFFFF),
             onSurface = Color(0xFF0B141C),
             surfaceVariant = Color(0xFFEDF1F7),
-            onSurfaceVariant = Color(0xFF1E293B),
+            onSurfaceVariant = Color(0xFF334155),
             surfaceContainer = Color(0xFFF1F5F9),
             outline = Color(0xFFCBD5E1),
             outlineVariant = Color(0xFFE2E8F0)
         )
     }
     CompositionLocalProvider(LocalAdaptiveDark provides darkTheme) {
-        MaterialTheme(colorScheme = scheme, content = content)
+        MaterialTheme(colorScheme = scheme, typography = BudgetTypography, content = content)
     }
 }

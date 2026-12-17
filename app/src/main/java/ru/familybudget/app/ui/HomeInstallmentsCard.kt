@@ -1,10 +1,11 @@
 package ru.familybudget.app.ui
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -31,45 +31,43 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.InstallmentItem
 import ru.familybudget.app.data.Mandatory
-import ru.familybudget.app.data.OpType
+import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.Fmt
-import ru.familybudget.app.logic.MonthData
+import ru.familybudget.app.logic.InstallmentMonthStatus
+import ru.familybudget.app.logic.InstallmentSchedule
+import ru.familybudget.app.logic.Installments
+import java.time.LocalDate
 import java.time.YearMonth
 
 /**
- * Карточка «Рассрочки и сплит» на Главной с рабочим прогрессом погашения,
- * защитой от двойной оплаты в одном месяце и формой редактирования.
+ * Карточка «Рассрочки и сплит» на Главной с помесячной сегментированной шкалой прогресса,
+ * отметкой оплаченных месяцев, защитой от двойной оплаты и формой редактирования.
  */
 @Composable
 internal fun HomeInstallmentsCard(
     vm: BudgetViewModel,
     installments: List<InstallmentItem>,
     mandatory: List<Mandatory>,
-    md: MonthData,
+    allOps: List<Operation>,
+    ym: YearMonth,
+    today: LocalDate,
     iconOverrides: Map<String, String>,
     cur: String,
     money: (Long, Boolean) -> String
 ) {
     val incomeColor = AppColors.income()
     val warnColor = AppColors.warning()
+    val expenseColor = AppColors.expense()
     var editInstallment by remember { mutableStateOf<InstallmentItem?>(null) }
     var showInstallmentDialog by remember { mutableStateOf(false) }
     val totalRemaining = installments.sumOf { (it.totalDebtCents - it.paidCents).coerceAtLeast(0L) }
-
-    // Определяем, какие рассрочки уже оплачены в выбранном месяце (по галочке обязательных или по кнопке «Оплатить»)
-    val paidThisMonthTitles = remember(mandatory, md) {
-        val set = HashSet<String>()
-        mandatory.filter { it.id in md.paid }.forEach { set.add(it.name.trim().lowercase()) }
-        md.ops.filter { it.type == OpType.EXPENSE && it.category.equals("Сплит и рассрочки", ignoreCase = true) }
-            .forEach { if (it.comment.isNotBlank()) set.add(it.comment.trim().lowercase()) }
-        set
-    }
 
     if (showInstallmentDialog) {
         val curItem = editInstallment
@@ -108,6 +106,12 @@ internal fun HomeInstallmentsCard(
                 } else {
                     (debtCents + prevPaid) to prevPaid
                 }
+                val cleanEnd = endMonth.trim()
+                val nextStart = curItem?.startMonth?.takeIf { it.isNotBlank() }
+                    ?: if (cleanEnd.isNotBlank() && pCount > 0) {
+                        runCatching { YearMonth.parse(cleanEnd).minusMonths((pCount - 1).toLong()).toString() }
+                            .getOrDefault(ym.toString())
+                    } else ym.toString()
                 vm.saveInstallment(
                     InstallmentItem(
                         id = curItem?.id ?: 0L,
@@ -118,8 +122,10 @@ internal fun HomeInstallmentsCard(
                         paymentDay = dayNum,
                         comment = comment.trim(),
                         paymentsCount = pCount,
-                        endMonth = endMonth.trim(),
-                        linkToMandatory = linkToMandatory
+                        endMonth = cleanEnd,
+                        linkToMandatory = linkToMandatory,
+                        startMonth = nextStart,
+                        paidMonths = curItem?.paidMonths ?: emptySet()
                     )
                 )
                 showInstallmentDialog = false
@@ -149,7 +155,7 @@ internal fun HomeInstallmentsCard(
                             paymentsCountText = v
                             val n = v.toIntOrNull()
                             if (n != null && n > 0) {
-                                endMonth = YearMonth.now().plusMonths((n - 1).toLong()).toString()
+                                endMonth = ym.plusMonths((n - 1).toLong()).toString()
                             }
                         }
                     },
@@ -180,21 +186,21 @@ internal fun HomeInstallmentsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CategoryBadge("Сплит и рассрочки", iconOverrides, size = 30.dp)
+                    CategoryBadge("Сплит и рассрочки", iconOverrides, size = 32.dp)
                     Column {
-                        Text("Рассрочки и сплит", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text("Рассрочки и сплит", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (installments.isEmpty()) "Добавьте рассрочку или сплит"
                             else if (totalRemaining == 0L) "Все рассрочки погашены ✅"
@@ -210,43 +216,49 @@ internal fun HomeInstallmentsCard(
             }
             installments.sortedBy { it.paymentDay }.forEach { inst ->
                 val rem = (inst.totalDebtCents - inst.paidCents).coerceAtLeast(0L)
-                val paidThisMonth = inst.title.trim().lowercase() in paidThisMonthTitles
-                val targetProgress = when {
-                    rem == 0L -> 1f
-                    inst.totalDebtCents > 0L -> (inst.paidCents.toFloat() / inst.totalDebtCents).coerceIn(0f, 1f)
-                    else -> 0f
+                val schedule = remember(inst, ym, today, allOps, mandatory) {
+                    Installments.buildSchedule(inst, ym, today, allOps, mandatory)
                 }
-                val animProgress by animateFloatAsState(
-                    targetValue = targetProgress,
-                    animationSpec = tween(420),
-                    label = "instProg_${inst.id}"
-                )
+                val paidThisMonth = schedule.isPaidForSelectedMonth
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable { editInstallment = inst; showInstallmentDialog = true }
-                        .padding(vertical = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                        .padding(vertical = 3.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f).padding(end = 6.dp)) {
-                            Text(inst.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                inst.title,
+                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                             val sub = buildString {
                                 if (rem == 0L) {
                                     append("Погашено ✅")
                                 } else {
                                     append("до ${inst.paymentDay} числа")
                                     if (inst.monthlyPaymentCents > 0L) append(" · ${money(inst.monthlyPaymentCents, false)}/мес")
-                                    if (inst.endMonth.isNotBlank()) append(" · до ${inst.endMonth}")
+                                    if (schedule.totalCount > 1) append(" · ${schedule.paidCount}/${schedule.totalCount} мес.")
                                 }
                                 if (inst.comment.isNotBlank()) append(" · ${inst.comment}")
                             }
-                            Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                sub,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
                                 if (rem == 0L) "0" else money(rem, false),
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = if (rem == 0L) incomeColor else warnColor
                             )
@@ -259,7 +271,7 @@ internal fun HomeInstallmentsCard(
                                         Text(
                                             "✅ Оплачено",
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                            fontSize = 11.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = incomeColor,
                                             maxLines = 1
@@ -267,7 +279,7 @@ internal fun HomeInstallmentsCard(
                                     }
                                 } else {
                                     Button(
-                                        onClick = { vm.payInstallment(inst.id, inst.monthlyPaymentCents) },
+                                        onClick = { vm.payInstallment(inst.id, inst.monthlyPaymentCents, ym) },
                                         shape = RoundedCornerShape(50),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFFD97706),
@@ -281,13 +293,119 @@ internal fun HomeInstallmentsCard(
                             }
                         }
                     }
-                    LinearProgressIndicator(
-                        progress = { animProgress },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = if (rem == 0L || paidThisMonth) incomeColor else warnColor,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+
+                    SegmentedInstallmentProgress(
+                        schedule = schedule,
+                        paidColor = incomeColor,
+                        currentColor = warnColor,
+                        overdueColor = expenseColor
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Помесячная сегментированная шкала прогресса рассрочки:
+ * каждый месяц — отдельный блок, который отмечается после оплаты.
+ */
+@Composable
+private fun SegmentedInstallmentProgress(
+    schedule: InstallmentSchedule,
+    paidColor: Color,
+    currentColor: Color,
+    overdueColor: Color
+) {
+    val slots = schedule.slots
+    if (slots.isEmpty()) return
+    val showAllLabels = slots.size <= 8
+    val showCompactLabels = slots.size in 9..12
+    val trackBg = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+    val subtleText = MaterialTheme.colorScheme.onSurfaceVariant
+
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(if (slots.size > 12) 2.dp else 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            slots.forEach { slot ->
+                val fillColor = when (slot.status) {
+                    InstallmentMonthStatus.PAID -> paidColor
+                    InstallmentMonthStatus.CURRENT -> currentColor.copy(alpha = 0.28f)
+                    InstallmentMonthStatus.OVERDUE -> overdueColor.copy(alpha = 0.35f)
+                    InstallmentMonthStatus.UPCOMING -> trackBg
+                }
+                val borderColor = when (slot.status) {
+                    InstallmentMonthStatus.PAID -> paidColor
+                    InstallmentMonthStatus.CURRENT -> currentColor
+                    InstallmentMonthStatus.OVERDUE -> overdueColor
+                    InstallmentMonthStatus.UPCOMING -> Color.Transparent
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (showAllLabels) 10.dp else 8.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(fillColor)
+                            .then(
+                                if (borderColor != Color.Transparent) {
+                                    Modifier.border(1.dp, borderColor, RoundedCornerShape(5.dp))
+                                } else Modifier
+                            )
+                    )
+                    if (showAllLabels || showCompactLabels) {
+                        val labelText = when {
+                            slot.status == InstallmentMonthStatus.PAID && showAllLabels -> "${slot.label}✓"
+                            else -> slot.label
+                        }
+                        Text(
+                            text = labelText,
+                            fontSize = if (showAllLabels) 9.5.sp else 8.5.sp,
+                            lineHeight = 11.sp,
+                            fontWeight = if (slot.status == InstallmentMonthStatus.PAID || slot.status == InstallmentMonthStatus.CURRENT) {
+                                FontWeight.SemiBold
+                            } else FontWeight.Normal,
+                            color = when (slot.status) {
+                                InstallmentMonthStatus.PAID -> paidColor
+                                InstallmentMonthStatus.CURRENT -> currentColor
+                                InstallmentMonthStatus.OVERDUE -> overdueColor
+                                InstallmentMonthStatus.UPCOMING -> subtleText.copy(alpha = 0.72f)
+                            },
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
+        if (!showAllLabels && !showCompactLabels) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                val first = slots.first().ym
+                val last = slots.last().ym
+                Text(
+                    "${Fmt.shortMonth(first.monthValue)} ${first.year % 100}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtleText
+                )
+                Text(
+                    "Оплачено ${schedule.paidCount} из ${schedule.totalCount} мес.",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    color = if (schedule.paidCount == schedule.totalCount) paidColor else subtleText
+                )
+                Text(
+                    "${Fmt.shortMonth(last.monthValue)} ${last.year % 100}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subtleText
+                )
             }
         }
     }

@@ -342,8 +342,9 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            // Если это связанный Сплит/рассрочка — обновляем оплаченную часть долга (сохраняя прогресс погашения)
+            // Если это связанный Сплит/рассрочка — обновляем оплаченную часть долга и отметку конкретного месяца
             if (inserted || removed) {
+                val ymStr = ym.toString()
                 store.update { s ->
                     val hasMatch = s.installments.any { it.title.equals(m.name.trim(), ignoreCase = true) }
                     if (!hasMatch) s
@@ -351,14 +352,16 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                         if (inst.title.equals(m.name.trim(), ignoreCase = true)) {
                             if (inserted) {
                                 val nextPaid = (inst.paidCents + m.amountCents).coerceAtMost(inst.totalDebtCents)
-                                inst.copy(paidCents = nextPaid)
+                                inst.copy(paidCents = nextPaid, paidMonths = inst.paidMonths + ymStr)
                             } else {
+                                val nextMonths = inst.paidMonths - ymStr
                                 if (inst.paidCents >= m.amountCents) {
-                                    inst.copy(paidCents = inst.paidCents - m.amountCents)
+                                    inst.copy(paidCents = inst.paidCents - m.amountCents, paidMonths = nextMonths)
                                 } else {
                                     inst.copy(
                                         totalDebtCents = inst.totalDebtCents + (m.amountCents - inst.paidCents),
-                                        paidCents = 0L
+                                        paidCents = 0L,
+                                        paidMonths = nextMonths
                                     )
                                 }
                             }
@@ -899,14 +902,15 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         message = "Рассрочка удалена"
     }
 
-    fun payInstallment(id: Long, amountCents: Long) {
+    fun payInstallment(id: Long, amountCents: Long, targetYm: YearMonth = month) {
         if (amountCents <= 0L) return
         val target = settings.value.installments.firstOrNull { it.id == id } ?: return
+        val ymStr = targetYm.toString()
         store.update { s ->
             val list = s.installments.map {
                 if (it.id == id) {
                     val nextPaid = (it.paidCents + amountCents).coerceAtMost(it.totalDebtCents)
-                    it.copy(paidCents = nextPaid)
+                    it.copy(paidCents = nextPaid, paidMonths = it.paidMonths + ymStr)
                 } else it
             }
             s.copy(installments = list)
@@ -917,9 +921,15 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             } else null
             val person = settings.value.persons.firstOrNull().orEmpty()
             val account = accounts.value.firstOrNull()?.name.orEmpty()
+            val nowDate = LocalDate.now()
+            val opDate = if (YearMonth.from(nowDate) == targetYm) {
+                nowDate
+            } else {
+                targetYm.atDay(target.paymentDay.coerceIn(1, targetYm.lengthOfMonth()))
+            }
             saveOperation(
                 Operation(
-                    date = LocalDate.now().toEpochDay(),
+                    date = opDate.toEpochDay(),
                     amountCents = amountCents,
                     type = OpType.EXPENSE,
                     category = "Сплит и рассрочки",
@@ -930,7 +940,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 )
             )
         }
-        message = "Платёж по «${target.title}» записан (+10 XP) 💳"
+        message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} записан (+10 XP) 💳"
     }
 
     fun addToCushion(deltaCents: Long, deductFromAccount: Boolean = false) {

@@ -17,7 +17,7 @@ private const val DEFAULT_API_URL =
     "https://script.google.com/macros/s/AKfycbwIJnvApZaZbpIF5C0k2zT2LPvn0GTNXVB0ffjC2BE1qDd0QI21pp057a6JQfcigDaV/exec"
 private const val DEFAULT_API_TOKEN = "family-budget-secret-2026-xyz123456"
 
-/** Рассрочка / сплит (как кредит: сумма долга, ежемесячный платёж, число оплаты и комментарий). */
+/** Рассрочка / сплит (как кредит: сумма долга, ежемесячный платёж, число оплаты, график по месяцам и комментарий). */
 data class InstallmentItem(
     val id: Long,
     val title: String,
@@ -28,7 +28,9 @@ data class InstallmentItem(
     val comment: String = "",
     val paymentsCount: Int = 0,
     val endMonth: String = "",
-    val linkToMandatory: Boolean = false
+    val linkToMandatory: Boolean = false,
+    val startMonth: String = "",
+    val paidMonths: Set<String> = emptySet()
 )
 
 data class AppSettings(
@@ -223,6 +225,9 @@ class SettingsStore(context: Context) {
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val title = o.optString("title").trim()
                 if (title.isEmpty()) return@mapNotNull null
+                val paidMonthsSet = o.optJSONArray("paidMonths")?.let { pm ->
+                    (0 until pm.length()).mapNotNull { j -> pm.optString(j).trim().takeIf { it.isNotEmpty() } }.toSet()
+                } ?: emptySet()
                 InstallmentItem(
                     id = o.optLong("id", i.toLong() + 1L),
                     title = title,
@@ -233,7 +238,9 @@ class SettingsStore(context: Context) {
                     comment = o.optString("comment", ""),
                     paymentsCount = o.optInt("paymentsCount", 0).coerceAtLeast(0),
                     endMonth = o.optString("endMonth", ""),
-                    linkToMandatory = o.optBoolean("linkToMandatory", false)
+                    linkToMandatory = o.optBoolean("linkToMandatory", false),
+                    startMonth = o.optString("startMonth", ""),
+                    paidMonths = paidMonthsSet
                 )
             }
         } catch (_: Exception) {
@@ -244,6 +251,7 @@ class SettingsStore(context: Context) {
     private fun serializeInstallments(items: List<InstallmentItem>): String {
         val arr = JSONArray()
         items.forEach { item ->
+            val pmArr = JSONArray().apply { item.paidMonths.sorted().forEach { put(it) } }
             arr.put(
                 JSONObject()
                     .put("id", item.id)
@@ -256,6 +264,8 @@ class SettingsStore(context: Context) {
                     .put("paymentsCount", item.paymentsCount)
                     .put("endMonth", item.endMonth)
                     .put("linkToMandatory", item.linkToMandatory)
+                    .put("startMonth", item.startMonth)
+                    .put("paidMonths", pmArr)
             )
         }
         return arr.toString()

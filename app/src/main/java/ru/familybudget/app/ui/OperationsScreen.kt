@@ -52,16 +52,21 @@ private const val ALL = "Все"
 @Composable
 fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
+    val rawMandatory by vm.mandatory.collectAsState()
     val settings by vm.settings.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
     fun money(cents: Long, decimals: Boolean = true): String =
         if (hidden) "•••• $cur" else Fmt.money(cents, cur, decimals)
     val ym = vm.month
+    val activeMandatory = remember(rawMandatory, settings.mandatoryEndMonths, ym) {
+        rawMandatory.filter { settings.isMandatoryActive(it.name, ym) }
+    }
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var personFilter by rememberSaveable { mutableStateOf(ALL) }
     var query by rememberSaveable { mutableStateOf("") }
     var onlyDuplicates by rememberSaveable { mutableStateOf(false) }
+    var hideMandatory by rememberSaveable { mutableStateOf(false) }
     var lastDeleted by remember { mutableStateOf<Operation?>(null) }
     var lastRepeated by remember { mutableStateOf<String?>(null) }
     val today by vm.today.collectAsState()
@@ -80,6 +85,9 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
 
     val monthOps = remember(ops, ym) { Stats.opsInMonth(ops, ym) }
+    val mandatoryOpIds = remember(monthOps, activeMandatory) {
+        Stats.matchedMandatoryOpIds(monthOps, activeMandatory)
+    }
     // Похожие операции в один день: одинаковые дата + сумма + тип + категория
     val duplicateIds = remember(monthOps) {
         monthOps
@@ -95,11 +103,12 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             onlyDuplicates = false
         }
     }
-    val list = remember(monthOps, filter, personFilter, query, onlyDuplicates, duplicateIds) {
+    val list = remember(monthOps, filter, personFilter, query, onlyDuplicates, hideMandatory, duplicateIds, mandatoryOpIds) {
         val trimmedQuery = query.trim()
         val numericQuery = trimmedQuery.replace(" ", "").replace("\u00A0", "").replace(',', '.')
         monthOps.filter { o ->
-            (!onlyDuplicates || o.id in duplicateIds) &&
+            (!hideMandatory || o.id !in mandatoryOpIds) &&
+                (!onlyDuplicates || o.id in duplicateIds) &&
                 (filter == ALL || o.type == filter) &&
                 (personFilter == ALL || o.person == personFilter) &&
                 (trimmedQuery.isBlank() ||
@@ -137,18 +146,22 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Расходы", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(money(filteredExp, false), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.expense())
+                                Text(
+                                    if (hideMandatory) "Свободные траты" else "Расходы",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(money(filteredExp, false), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AppColors.expense())
                             }
                             if (filteredInc > 0L) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Доходы", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.income())
+                                    Text("Доходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AppColors.income())
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Операций", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+                                Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             }
                         }
                         OutlinedTextField(
@@ -184,6 +197,21 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     )
                                 )
                             }
+                            FilterChip(
+                                selected = hideMandatory,
+                                onClick = { hideMandatory = !hideMandatory },
+                                label = {
+                                    Text(
+                                        if (mandatoryOpIds.isNotEmpty()) "Без обязательных (${mandatoryOpIds.size})"
+                                        else "Без обязательных"
+                                    )
+                                },
+                                border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = hideMandatory,
+                                    borderColor = MaterialTheme.colorScheme.outlineVariant
+                                )
+                            )
                             if (duplicateIds.isNotEmpty()) {
                                 FilterChip(
                                     selected = onlyDuplicates,
@@ -292,6 +320,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     hidden = hidden,
                                     iconOverrides = settings.categoryIcons,
                                     isPossibleDuplicate = op.id in duplicateIds,
+                                    isMandatory = op.id in mandatoryOpIds,
                                     onClick = { vm.edit(op) },
                                     onDelete = {
                                         lastDeleted = op
@@ -383,6 +412,7 @@ private fun SwipeableOperationRow(
     hidden: Boolean,
     iconOverrides: Map<String, String>,
     isPossibleDuplicate: Boolean,
+    isMandatory: Boolean,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onRepeatToday: () -> Unit
@@ -432,7 +462,7 @@ private fun SwipeableOperationRow(
             }
         },
         content = {
-            OperationRow(op, currency, hidden, iconOverrides, isPossibleDuplicate, onClick)
+            OperationRow(op, currency, hidden, iconOverrides, isPossibleDuplicate, isMandatory, onClick)
         }
     )
 }
@@ -444,12 +474,17 @@ private fun OperationRow(
     hidden: Boolean,
     iconOverrides: Map<String, String>,
     isPossibleDuplicate: Boolean,
+    isMandatory: Boolean,
     onClick: () -> Unit
 ) {
     val transfer = op.type == OpType.TRANSFER
     val title = if (transfer) "Перевод: ${op.account} → ${op.destAccount}" else op.category.ifBlank { "Без категории" }
-    val subtitle = listOf(op.comment, op.person, if (transfer) "" else op.account)
-        .filter { it.isNotBlank() }.joinToString(" · ")
+    val subtitle = listOf(
+        if (isMandatory) "📌 Обязательный" else "",
+        op.comment,
+        op.person,
+        if (transfer) "" else op.account
+    ).filter { it.isNotBlank() }.joinToString(" · ")
     val color = when (op.type) {
         OpType.INCOME -> AppColors.income()
         OpType.EXPENSE -> AppColors.expense()

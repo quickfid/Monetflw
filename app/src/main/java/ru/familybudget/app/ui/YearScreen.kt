@@ -46,7 +46,26 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val totalExpense = expenses.sum()
     val totalIncome = incomes.sum()
     val activeMonths = expenses.count { it > 0 }
-    val avgExpense = if (activeMonths > 0) totalExpense / activeMonths else 0L
+    val isCurrentYear = year == today.year
+    val isPastYear = year < today.year
+    val monthsDone = if (isPastYear) 12 else if (isCurrentYear) today.monthValue else 0
+    val currentMonthWeight = if (isCurrentYear) {
+        today.dayOfMonth.toDouble() / today.lengthOfMonth().coerceAtLeast(1).toDouble()
+    } else 0.0
+    // Честный вес прошедших активных месяцев (неполный текущий месяц не искажает среднее в начале месяца)
+    val effectiveExpenseMonths = if (isCurrentYear) {
+        val completedActive = (0 until (monthsDone - 1).coerceAtLeast(0)).count { expenses[it] > 0L }.toDouble()
+        val curWeight = if (monthsDone > 0 && expenses[monthsDone - 1] > 0L) currentMonthWeight else 0.0
+        completedActive + curWeight
+    } else {
+        activeMonths.toDouble()
+    }
+    val elapsedExpense = if (isCurrentYear) (0 until monthsDone).sumOf { expenses[it] } else totalExpense
+    val elapsedIncome = if (isCurrentYear) (0 until monthsDone).sumOf { incomes[it] } else totalIncome
+    val elapsedSaved = elapsedIncome - elapsedExpense
+    val avgExpense = if (effectiveExpenseMonths > 0.05) {
+        kotlin.math.round(elapsedExpense.toDouble() / effectiveExpenseMonths).toLong()
+    } else 0L
     val saved = totalIncome - totalExpense
     val incomeColor = AppColors.income()
     val expenseColor = AppColors.expense()
@@ -75,18 +94,26 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
         item {
-            val isCurrentYear = year == today.year
-            val isPastYear = year < today.year
-            val monthsDone = if (isPastYear) 12 else if (isCurrentYear) today.monthValue else 0
-            val activeSaved = (0 until monthsDone).count { incomes[it] != 0L || expenses[it] != 0L }
-            val avgSaved = if (activeSaved > 0) saved / activeSaved else 0L
-            val remaining = 12 - monthsDone
-            val projectedSaved = saved + avgSaved * remaining
-            val projectedExpense = totalExpense + avgExpense * remaining
+            val effectiveActiveMonths = if (isCurrentYear) {
+                val completedActive = (0 until (monthsDone - 1).coerceAtLeast(0))
+                    .count { incomes[it] != 0L || expenses[it] != 0L }.toDouble()
+                val curWeight = if (monthsDone > 0 && (incomes[monthsDone - 1] != 0L || expenses[monthsDone - 1] != 0L)) currentMonthWeight else 0.0
+                completedActive + curWeight
+            } else {
+                (0 until monthsDone).count { incomes[it] != 0L || expenses[it] != 0L }.toDouble()
+            }
+            val remainingMonthsFraction = if (isCurrentYear) {
+                (12 - today.monthValue).toDouble() + (1.0 - currentMonthWeight)
+            } else 0.0
+            val avgSavedPerMonth = if (effectiveActiveMonths > 0.05) {
+                elapsedSaved.toDouble() / effectiveActiveMonths
+            } else 0.0
+            val projectedSaved = elapsedSaved + kotlin.math.round(avgSavedPerMonth * remainingMonthsFraction).toLong()
+            val projectedExpense = elapsedExpense + kotlin.math.round(avgExpense.toDouble() * remainingMonthsFraction).toLong()
             Section("🔮 Прогноз на год") {
                 if (isPastYear) {
                     EmptyHint("Год завершён")
-                } else if (activeSaved == 0) {
+                } else if (effectiveActiveMonths < 0.05) {
                     EmptyHint("Нужен хотя бы месяц данных")
                 } else {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

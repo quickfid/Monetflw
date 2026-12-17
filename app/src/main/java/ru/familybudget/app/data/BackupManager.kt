@@ -97,6 +97,7 @@ object BackupManager {
 
         val instArr = JSONArray()
         st.installments.forEach { item ->
+            val paidMonthsArr = JSONArray().apply { item.paidMonths.sorted().forEach { put(it) } }
             instArr.put(
                 JSONObject()
                     .put("id", item.id)
@@ -109,6 +110,8 @@ object BackupManager {
                     .put("paymentsCount", item.paymentsCount)
                     .put("endMonth", item.endMonth)
                     .put("linkToMandatory", item.linkToMandatory)
+                    .put("startMonth", item.startMonth)
+                    .put("paidMonths", paidMonthsArr)
             )
         }
         root.put("installments", instArr)
@@ -312,6 +315,9 @@ object BackupManager {
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
                 val title = o.optString("title").trim()
                 if (title.isEmpty()) return@mapNotNull null
+                val paidMonthsSet = o.optJSONArray("paidMonths")?.let { pm ->
+                    (0 until pm.length()).mapNotNull { j -> pm.optString(j).trim().takeIf { it.isNotEmpty() } }.toSet()
+                } ?: emptySet()
                 InstallmentItem(
                     id = o.optLong("id", i.toLong() + 1L),
                     title = title,
@@ -322,7 +328,9 @@ object BackupManager {
                     comment = o.optString("comment", ""),
                     paymentsCount = o.optInt("paymentsCount", 0).coerceAtLeast(0),
                     endMonth = o.optString("endMonth", ""),
-                    linkToMandatory = o.optBoolean("linkToMandatory", false)
+                    linkToMandatory = o.optBoolean("linkToMandatory", false),
+                    startMonth = o.optString("startMonth", ""),
+                    paidMonths = paidMonthsSet
                 )
             }
         }

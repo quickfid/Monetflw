@@ -134,10 +134,10 @@ fun Section(title: String, modifier: Modifier = Modifier, content: @Composable C
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -146,7 +146,7 @@ fun Section(title: String, modifier: Modifier = Modifier, content: @Composable C
     }
 }
 
-/** Компактная карточка показателя с мягким тоном и скруглёнными углами. */
+/** Компактная карточка показателя с мягким тоном, табличными цифрами и скруглёнными углами. */
 @Composable
 fun StatCard(label: String, value: String, modifier: Modifier = Modifier, tone: Tone = Tone.NEUTRAL) {
     Surface(
@@ -157,7 +157,7 @@ fun StatCard(label: String, value: String, modifier: Modifier = Modifier, tone: 
         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 10.dp),
+            Modifier.fillMaxWidth().padding(vertical = 13.dp, horizontal = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -170,8 +170,11 @@ fun StatCard(label: String, value: String, modifier: Modifier = Modifier, tone: 
             )
             Text(
                 value,
-                fontWeight = FontWeight.Bold,
-                fontSize = if (value.length > 13) 14.sp else 17.sp,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (value.length > 13) 14.sp else 17.sp,
+                    letterSpacing = (-0.2).sp
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
@@ -184,8 +187,18 @@ fun StatCard(label: String, value: String, modifier: Modifier = Modifier, tone: 
 @Composable
 fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecified) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = valueColor)
+        Text(
+            label,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = valueColor
+        )
     }
 }
 

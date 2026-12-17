@@ -68,6 +68,7 @@ fun ReportsHost(vm: BudgetViewModel, padding: PaddingValues) {
 @Composable
 fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
+    val rawMandatory by vm.mandatory.collectAsState()
     val categories by vm.categories.collectAsState()
     val plans by vm.plans.collectAsState()
     val settings by vm.settings.collectAsState()
@@ -75,13 +76,23 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val hidden = settings.hideAmounts
     fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val ym = vm.month
+    val activeMandatory = remember(rawMandatory, settings.mandatoryEndMonths, ym) {
+        rawMandatory.filter { settings.isMandatoryActive(it.name, ym) }
+    }
     var showIncome by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+    var hideMandatory by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val type = if (showIncome) OpType.INCOME else OpType.EXPENSE
 
     val monthOps = remember(ops, ym) { Stats.opsInMonth(ops, ym) }
-    val stats = remember(monthOps, type) { Stats.categoryStats(monthOps, type) }
+    val mandatoryOpIds = remember(monthOps, activeMandatory) {
+        Stats.matchedMandatoryOpIds(monthOps, activeMandatory)
+    }
+    val reportOps = remember(monthOps, hideMandatory, showIncome, mandatoryOpIds) {
+        if (!showIncome && hideMandatory) monthOps.filter { it.id !in mandatoryOpIds } else monthOps
+    }
+    val stats = remember(reportOps, type) { Stats.categoryStats(reportOps, type) }
     val total = stats.sumOf { it.sum }
-    val daily = remember(monthOps, ym) { Stats.dailyExpenses(monthOps, ym) }
+    val daily = remember(reportOps, ym) { Stats.dailyExpenses(reportOps, ym) }
     val spentByCategory = remember(monthOps) {
         Stats.categoryStats(monthOps, OpType.EXPENSE).associate { it.name to it.sum }
     }
@@ -106,11 +117,24 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !showIncome, onClick = { showIncome = false }, label = { Text("Расходы") })
                     FilterChip(selected = showIncome, onClick = { showIncome = true }, label = { Text("Доходы") })
+                    if (!showIncome) {
+                        FilterChip(
+                            selected = hideMandatory,
+                            onClick = { hideMandatory = !hideMandatory },
+                            label = { Text("Без обязательных") }
+                        )
+                    }
                 }
             }
         }
         item {
-            Section(if (showIncome) "🧾 Доходы" else "🧾 Расходы") {
+            Section(
+                when {
+                    showIncome -> "🧾 Доходы"
+                    hideMandatory -> "🧾 Свободные траты"
+                    else -> "🧾 Расходы"
+                }
+            ) {
                 if (stats.isEmpty()) {
                     EmptyHint("Пока пусто")
                 } else {

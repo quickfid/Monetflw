@@ -88,15 +88,17 @@ object Stats {
         }
 
         // Фиксированные платежи (аренда, кредит, связь, коммунальные) НЕ растягиваем:
-        // за месяц это либо сумма из плана, либо фактическая трата, если она больше.
+        // за месяц это либо сумма из плана/обязательных, либо фактическая трата, если она больше.
         val spentBills = expenses.filter { Fmt.isBill(it.category) }
             .groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amountCents } }
         val planned = HashMap<String, Long>()
         mandatory.forEach { m ->
             val key = m.category.ifBlank { m.name }
-            if (Fmt.isBill(key)) planned[key] = m.amountCents
+            if (Fmt.isBill(key)) planned[key] = (planned[key] ?: 0L) + m.amountCents
         }
-        limits.forEach { (category, amount) -> if (Fmt.isBill(category)) planned[category] = amount }
+        limits.forEach { (category, amount) ->
+            if (Fmt.isBill(category)) planned[category] = maxOf(planned[category] ?: 0L, amount)
+        }
         var billsExpected = 0L
         var billsRemaining = 0L
         for (c in planned.keys + spentBills.keys) {
@@ -187,8 +189,8 @@ object Stats {
     /**
      * Сопоставляет обязательные платежи с операциями месяца:
      * 1) напрямую по галочке (op.mandatoryId),
-     * 2) авто-зачёт: если в «Тратах» уже есть расход в той же категории на ту же сумму
-     *    (чтобы не задваивать платёж, записанный руками, через ВК-бота или банковский push).
+     * 2) авто-зачёт: сначала по точному комментарию == названию платежа и сумме (различает две одинаковые рассрочки),
+     *    затем по категории и сумме (чтобы не задваивать платёж, записанный руками, через бота или push).
      *
      * Возвращает пару: (множество оплаченных Mandatory.id, множество ID операций, зачтённых как обязательные).
      */
@@ -199,6 +201,22 @@ object Stats {
         val paidMandatoryIds = monthOps.mapNotNull { it.mandatoryId }.toMutableSet()
         val matchedOpIds = monthOps.filter { it.mandatoryId != null }.map { it.id }.toMutableSet()
         val freeExpenses = monthOps.filter { it.type == OpType.EXPENSE && it.mandatoryId == null }
+
+        // Сначала ищем точное совпадение по комментарию (названию платежа) + сумме
+        for (m in mandatory) {
+            if (m.id in paidMandatoryIds) continue
+            val mName = m.name.trim()
+            val byComment = freeExpenses.firstOrNull { op ->
+                op.id !in matchedOpIds &&
+                    op.amountCents == m.amountCents &&
+                    op.comment.trim().equals(mName, ignoreCase = true)
+            }
+            if (byComment != null) {
+                paidMandatoryIds.add(m.id)
+                matchedOpIds.add(byComment.id)
+            }
+        }
+        // Затем сопоставляем оставшиеся по категории и сумме
         for (m in mandatory) {
             if (m.id in paidMandatoryIds) continue
             val mCat = m.category.ifBlank { m.name }.trim()
