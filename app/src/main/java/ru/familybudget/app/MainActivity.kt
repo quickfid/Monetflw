@@ -10,16 +10,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -31,7 +28,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,15 +38,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -60,10 +52,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,29 +70,28 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlinx.coroutines.delay
 import ru.familybudget.app.logic.Badge
-import ru.familybudget.app.logic.Game
+import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.TrophyTier
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
 import ru.familybudget.app.ui.AppColors
 import ru.familybudget.app.ui.AppIcons
 import ru.familybudget.app.ui.BudgetTheme
-import ru.familybudget.app.ui.Sheet
-import ru.familybudget.app.logic.Fmt
+import ru.familybudget.app.ui.DepositsPage
 import ru.familybudget.app.ui.ExportDialog
 import ru.familybudget.app.ui.FixedPaymentsDialog
 import ru.familybudget.app.ui.HomeScreen
 import ru.familybudget.app.ui.OnboardingScreen
-import ru.familybudget.app.ui.PlanEditor
-import ru.familybudget.app.ui.PlanScreen
 import ru.familybudget.app.ui.OperationEditor
 import ru.familybudget.app.ui.OperationsScreen
+import ru.familybudget.app.ui.PlanEditor
+import ru.familybudget.app.ui.PlanScreen
 import ru.familybudget.app.ui.SettingsScreen
-import ru.familybudget.app.ui.DepositsPage
+import ru.familybudget.app.ui.Sheet
 import ru.familybudget.app.ui.bouncyClickable
 
 class MainActivity : ComponentActivity() {
@@ -242,14 +233,15 @@ private fun BudgetApp() {
     BudgetTheme(darkTheme = isDarkTheme) {
     val planMonth = vm.planEditing
     val opsNow by vm.operations.collectAsState()
-    val mandatoryNow by vm.mandatory.collectAsState()
     val categoriesNow by vm.categories.collectAsState()
     val plansNow by vm.plans.collectAsState()
-    val nowMonth = remember { YearMonth.now() }
+    val todayDate by vm.today.collectAsState()
+    val nowMonth = remember(todayDate) { YearMonth.from(todayDate) }
+    val gameNow by vm.gameState.collectAsState()
 
     // Всплывающее уведомление «Трофей получен!» в стиле PS5 — только при фактическом новом получении
-    val unlockedNow = remember(opsNow, plansNow, mandatoryNow) {
-        Game.compute(opsNow, plansNow, mandatoryNow, LocalDate.now()).badges.filter { it.unlocked }
+    val unlockedNow = remember(gameNow) {
+        gameNow.badges.filter { it.unlocked }
     }
     var badgesInitialized by remember { mutableStateOf(false) }
     var trophyToast by remember { mutableStateOf<Badge?>(null) }
@@ -280,16 +272,14 @@ private fun BudgetApp() {
         !ru.familybudget.app.logic.Plans.hasPlan(plansNow, nowMonth)
     val askFixed = settings.onboarded && !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
         categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
-    val todayDate = remember { LocalDate.now() }
     val askMonthlyBonus = settings.onboarded && !askMonthlyGoals && !askFixed &&
         settings.bonusPromptYm != nowMonth.toString() &&
         (settings.bonusPromptYm.isBlank() || todayDate.dayOfMonth == 1)
 
     if (askMonthlyBonus) {
         val prevYm = remember(nowMonth) { nowMonth.minusMonths(1) }
-        val opsAll by vm.operations.collectAsState()
-        val prevOps = remember(opsAll, prevYm) {
-            opsAll.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == prevYm }
+        val prevOps = remember(opsNow, prevYm) {
+            opsNow.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == prevYm }
         }
         val prevInc = remember(prevOps) { prevOps.filter { it.type == ru.familybudget.app.data.OpType.INCOME }.sumOf { it.amountCents } }
         val prevExp = remember(prevOps) { prevOps.filter { it.type == ru.familybudget.app.data.OpType.EXPENSE }.sumOf { it.amountCents } }
@@ -328,7 +318,7 @@ private fun BudgetApp() {
                                     if (prevSaved >= 0L) "В плюсе: +${Fmt.money(prevSaved, settings.currency, false)}"
                                     else "Баланс: −${Fmt.money(-prevSaved, settings.currency, false)}",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = if (prevSaved >= 0L) Color(0xFF22C55E) else Color(0xFFEF4444)
+                                    color = if (prevSaved >= 0L) AppColors.income() else AppColors.expense()
                                 )
                             }
                         }
@@ -398,10 +388,9 @@ private fun BudgetApp() {
             1 -> planMonth?.let { PlanEditor(vm, it) }
             2 -> editing?.let { OperationEditor(vm, it) }
             else -> {
-                val isDark = isSystemInDarkTheme()
     val bgModifier = if (settings.wallpaperBackground) {
         Modifier.fillMaxSize().background(
-            if (isDark) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.28f)
+            if (isDarkTheme) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.28f)
         )
     } else {
         Modifier.fillMaxSize().background(AppColors.ambientBackground())

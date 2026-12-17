@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,7 +18,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
@@ -28,7 +32,10 @@ import ru.familybudget.app.logic.Stats
 fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
     val settings by vm.settings.collectAsState()
+    val today by vm.today.collectAsState()
     val cur = settings.currency
+    val hidden = settings.hideAmounts
+    fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val year = vm.year
 
     val yearOps = remember(ops, year) { Stats.opsInYear(ops, year) }
@@ -53,22 +60,21 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("Доходы за год", Fmt.money(totalIncome, cur, false), Modifier.weight(1f), Tone.INCOME)
-                    StatCard("Расходы за год", Fmt.money(totalExpense, cur, false), Modifier.weight(1f), Tone.EXPENSE)
+                    StatCard("Доходы за год", money(totalIncome), Modifier.weight(1f), Tone.INCOME)
+                    StatCard("Расходы за год", money(totalExpense), Modifier.weight(1f), Tone.EXPENSE)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatCard(
                         "Накоплено за год",
-                        (if (saved > 0) "+" else "") + Fmt.money(saved, cur, false),
+                        if (hidden) money(saved) else (if (saved > 0) "+" else "") + Fmt.money(saved, cur, false),
                         Modifier.weight(1f),
                         if (saved >= 0) Tone.INCOME else Tone.EXPENSE
                     )
-                    StatCard("Среднемесячные расходы", Fmt.money(avgExpense, cur, false), Modifier.weight(1f), Tone.WARN)
+                    StatCard("Среднемесячные расходы", money(avgExpense), Modifier.weight(1f), Tone.WARN)
                 }
             }
         }
         item {
-            val today = java.time.LocalDate.now()
             val isCurrentYear = year == today.year
             val isPastYear = year < today.year
             val monthsDone = if (isPastYear) 12 else if (isCurrentYear) today.monthValue else 0
@@ -86,11 +92,11 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatCard(
                             "Накопления к концу года",
-                            Fmt.money(projectedSaved, cur, false),
+                            money(projectedSaved),
                             Modifier.weight(1f),
                             if (projectedSaved >= 0) Tone.INCOME else Tone.EXPENSE
                         )
-                        StatCard("Расходы за весь год", Fmt.money(projectedExpense, cur, false), Modifier.weight(1f), Tone.WARN)
+                        StatCard("Расходы за весь год", money(projectedExpense), Modifier.weight(1f), Tone.WARN)
                     }
                 }
             }
@@ -112,13 +118,13 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(Fmt.fullMonth(i + 1), fontWeight = FontWeight.Medium)
                                 Text(
-                                    (if (diff > 0) "+" else "") + Fmt.money(diff, cur, false),
+                                    if (hidden) money(diff) else (if (diff > 0) "+" else "") + Fmt.money(diff, cur, false),
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (diff >= 0) incomeColor else expenseColor
                                 )
                             }
                             Text(
-                                "+${Fmt.money(incomes[i], cur, false)}  −${Fmt.money(expenses[i], cur, false)}  🐷 ${Fmt.money(running, cur, false)}",
+                                if (hidden) "•••• $cur" else "+${Fmt.money(incomes[i], cur, false)}  −${Fmt.money(expenses[i], cur, false)}  🐷 ${Fmt.money(running, cur, false)}",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -134,15 +140,25 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     EmptyHint("Пока пусто")
                 } else {
                     top.forEachIndexed { i, s ->
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text("${i + 1}. ${s.name}", fontWeight = FontWeight.Medium)
-                                Text(Fmt.money(s.sum, cur, false), fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${i + 1}. ${s.name}",
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Text(money(s.sum), fontWeight = FontWeight.SemiBold)
                             }
-                            LinearProgressIndicator(progress = { s.share }, modifier = Modifier.fillMaxWidth())
+                            LinearProgressIndicator(
+                                progress = { s.share },
+                                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            )
                         }
                     }
-                    KeyValueRow("Итого за год", Fmt.money(totalExpense, cur, false))
+                    KeyValueRow("Итого за год", money(totalExpense))
                 }
             }
         }

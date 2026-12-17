@@ -78,8 +78,9 @@ object Stats {
         val elapsed = elapsedDays(ym, today)
         val expenses = monthOps.filter { it.type == OpType.EXPENSE }
 
-        // Обычные траты растягиваем на весь месяц по среднему за день.
-        val variable = expenses.filter { !Fmt.isBill(it.category) && it.mandatoryId == null }.sumOf { it.amountCents }
+        // Обычные траты растягиваем на весь месяц по среднему за день (исключая обязательные, включая авто-зачёт).
+        val (paid, matchedMandatoryOps) = matchMandatoryPayments(monthOps, mandatory)
+        val variable = expenses.filter { !Fmt.isBill(it.category) && it.mandatoryId == null && it.id !in matchedMandatoryOps }.sumOf { it.amountCents }
         val projectedVariable = when {
             isCurrent && elapsed > 0 -> variable * days / elapsed
             isPast -> variable
@@ -105,9 +106,8 @@ object Stats {
             if (!isPast) billsRemaining += maxOf(0L, plan - spent)
         }
 
-        // Прочие обязательные платежи с галочкой (например, спортзал).
-        val paid = monthOps.mapNotNull { it.mandatoryId }.toSet()
-        val otherPaid = expenses.filter { !Fmt.isBill(it.category) && it.mandatoryId != null }.sumOf { it.amountCents }
+        // Прочие обязательные платежи с галочкой или авто-зачётом (например, спортзал, рассрочка).
+        val otherPaid = expenses.filter { !Fmt.isBill(it.category) && (it.mandatoryId != null || it.id in matchedMandatoryOps) }.sumOf { it.amountCents }
         val otherUnpaid = if (isPast) 0L else mandatory
             .filter { !Fmt.isBill(it.category.ifBlank { it.name }) && it.id !in paid }
             .sumOf { it.amountCents }
@@ -149,7 +149,7 @@ object Stats {
             else -> if (projectedBalance >= 0) Verdict.GOOD else Verdict.BAD
         }
         // График показывает только свободные (обычные) траты — без резких скачков от аренды/кредитов/ЖКХ
-        val freeOps = monthOps.filter { it.mandatoryId == null && !Fmt.isBill(it.category) }
+        val freeOps = monthOps.filter { it.mandatoryId == null && it.id !in matchedMandatoryOps && !Fmt.isBill(it.category) }
         val daily = dailyExpenses(freeOps, ym)
         val cumulative = ArrayList<Long>()
         var running = 0L
@@ -185,30 +185,41 @@ object Stats {
         monthOps.mapNotNull { it.mandatoryId }.toSet()
 
     /**
-     * IDs обязательных платежей, оплаченных в этом месяце:
+     * Сопоставляет обязательные платежи с операциями месяца:
      * 1) напрямую по галочке (op.mandatoryId),
      * 2) авто-зачёт: если в «Тратах» уже есть расход в той же категории на ту же сумму
-     *    (чтобы не задваивать платёж, записанный руками или через ВК-бота).
+     *    (чтобы не задваивать платёж, записанный руками, через ВК-бота или банковский push).
+     *
+     * Возвращает пару: (множество оплаченных Mandatory.id, множество ID операций, зачтённых как обязательные).
      */
-    fun paidIds(monthOps: List<Operation>, mandatory: List<Mandatory>): Set<Long> {
-        val result = monthOps.mapNotNull { it.mandatoryId }.toMutableSet()
-        val usedOpIds = HashSet<Long>()
+    fun matchMandatoryPayments(
+        monthOps: List<Operation>,
+        mandatory: List<Mandatory>
+    ): Pair<Set<Long>, Set<Long>> {
+        val paidMandatoryIds = monthOps.mapNotNull { it.mandatoryId }.toMutableSet()
+        val matchedOpIds = monthOps.filter { it.mandatoryId != null }.map { it.id }.toMutableSet()
         val freeExpenses = monthOps.filter { it.type == OpType.EXPENSE && it.mandatoryId == null }
         for (m in mandatory) {
-            if (m.id in result) continue
+            if (m.id in paidMandatoryIds) continue
             val mCat = m.category.ifBlank { m.name }.trim()
             val match = freeExpenses.firstOrNull { op ->
-                op.id !in usedOpIds &&
+                op.id !in matchedOpIds &&
                     op.amountCents == m.amountCents &&
                     (op.category.equals(mCat, ignoreCase = true) || op.category.equals(m.name.trim(), ignoreCase = true))
             }
             if (match != null) {
-                result.add(m.id)
-                usedOpIds.add(match.id)
+                paidMandatoryIds.add(m.id)
+                matchedOpIds.add(match.id)
             }
         }
-        return result
+        return paidMandatoryIds to matchedOpIds
     }
+
+    fun paidIds(monthOps: List<Operation>, mandatory: List<Mandatory>): Set<Long> =
+        matchMandatoryPayments(monthOps, mandatory).first
+
+    fun matchedMandatoryOpIds(monthOps: List<Operation>, mandatory: List<Mandatory>): Set<Long> =
+        matchMandatoryPayments(monthOps, mandatory).second
 
     fun monthSummary(
         ops: List<Operation>,
@@ -276,11 +287,11 @@ object Stats {
         var balance = account.initialCents
         for (o in ops) {
             when (o.type) {
-                OpType.INCOME -> if (o.account == account.name) balance += o.amountCents
-                OpType.EXPENSE -> if (o.account == account.name) balance -= o.amountCents
+                OpType.INCOME -> if (o.account.equals(account.name, ignoreCase = true)) balance += o.amountCents
+                OpType.EXPENSE -> if (o.account.equals(account.name, ignoreCase = true)) balance -= o.amountCents
                 OpType.TRANSFER -> {
-                    if (o.account == account.name) balance -= o.amountCents
-                    if (o.destAccount == account.name) balance += o.amountCents
+                    if (o.account.equals(account.name, ignoreCase = true)) balance -= o.amountCents
+                    if (o.destAccount.equals(account.name, ignoreCase = true)) balance += o.amountCents
                 }
             }
         }

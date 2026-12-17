@@ -60,11 +60,10 @@ class ReminderReceiver : BroadcastReceiver() {
 
                 when (type) {
                     NotifType.MORNING -> if (settings.notifMorningEnabled) {
-                        val mandatory = dao.mandatoryOnce()
-                        val ops = dao.operationsOnce()
-                        val monthOps = ops.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == ym }
-                        val paidIds = monthOps.mapNotNull { it.mandatoryId }.toSet()
-                        val dueToday = mandatory.filter { m ->
+                        val activeMandatory = dao.mandatoryOnce().filter { settings.isMandatoryActive(it.name, ym) }
+                        val monthOps = Stats.opsInMonth(dao.operationsOnce(), ym)
+                        val paidIds = Stats.paidIds(monthOps, activeMandatory)
+                        val dueToday = activeMandatory.filter { m ->
                             m.id !in paidIds && isDayInWindow(today.dayOfMonth, m.day, m.endDay)
                         }
                         val text = if (dueToday.isNotEmpty()) {
@@ -91,12 +90,11 @@ class ReminderReceiver : BroadcastReceiver() {
                     }
 
                     NotifType.BILLS -> if (settings.notifBillsEnabled) {
-                        val mandatory = dao.mandatoryOnce()
-                        val ops = dao.operationsOnce()
-                        val monthOps = ops.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == ym }
-                        val paidIds = monthOps.mapNotNull { it.mandatoryId }.toSet()
+                        val activeMandatory = dao.mandatoryOnce().filter { settings.isMandatoryActive(it.name, ym) }
+                        val monthOps = Stats.opsInMonth(dao.operationsOnce(), ym)
+                        val paidIds = Stats.paidIds(monthOps, activeMandatory)
                         val lead = settings.notifBillsDaysBefore
-                        val upcoming = mandatory.filter { m ->
+                        val upcoming = activeMandatory.filter { m ->
                             if (m.id in paidIds) return@filter false
                             val inWindow = isDayInWindow(today.dayOfMonth, m.day, m.endDay)
                             val clampedCur = m.day.coerceIn(1, ym.lengthOfMonth())
@@ -121,15 +119,17 @@ class ReminderReceiver : BroadcastReceiver() {
                     }
 
                     NotifType.LIMIT -> if (settings.notifLimitEnabled) {
-                        val categories = dao.categoriesOnce().filter { !it.isIncome && it.limitCents > 0L }
-                        val ops = dao.operationsOnce()
-                        val monthExpenses = ops.filter {
-                            it.type == OpType.EXPENSE && YearMonth.from(LocalDate.ofEpochDay(it.date)) == ym
-                        }
-                        val warned = categories.mapNotNull { c ->
-                            val spent = monthExpenses.filter { it.category == c.name }.sumOf { it.amountCents }
-                            val pct = (spent * 100 / c.limitCents).toInt()
-                            if (pct >= 85) "${c.name}: $pct%" else null
+                        // Учитываем как лимиты из месячного плана (PlanItem), так и лимиты категорий по умолчанию
+                        val limits = Plans.limitsFor(dao.plansOnce(), dao.categoriesOnce(), ym)
+                        val monthExpenses = Stats.opsInMonth(dao.operationsOnce(), ym).filter { it.type == OpType.EXPENSE }
+                        val spentByCat = monthExpenses
+                            .groupBy { it.category.trim().lowercase() }
+                            .mapValues { e -> e.value.sumOf { it.amountCents } }
+                        val warned = limits.entries.mapNotNull { (catName, limitCents) ->
+                            if (limitCents <= 0L) return@mapNotNull null
+                            val spent = spentByCat[catName.trim().lowercase()] ?: 0L
+                            val pct = (spent * 100L / limitCents).toInt()
+                            if (pct >= 85) "$catName: $pct%" else null
                         }
                         if (warned.isNotEmpty()) {
                             ReminderScheduler.show(
@@ -142,8 +142,9 @@ class ReminderReceiver : BroadcastReceiver() {
                     }
 
                     NotifType.WEEKLY -> if (settings.notifWeeklyEnabled && today.dayOfWeek.value == settings.notifWeeklyDay) {
+                        val todayEpoch = today.toEpochDay()
                         val weekAgo = today.minusDays(6).toEpochDay()
-                        val ops = dao.operationsOnce().filter { it.type == OpType.EXPENSE && it.date >= weekAgo }
+                        val ops = dao.operationsOnce().filter { it.type == OpType.EXPENSE && it.date in weekAgo..todayEpoch }
                         val total = ops.sumOf { it.amountCents }
                         val topCat = ops.groupBy { it.category }.maxByOrNull { e -> e.value.sumOf { it.amountCents } }?.key
                         val body = if (topCat != null) {

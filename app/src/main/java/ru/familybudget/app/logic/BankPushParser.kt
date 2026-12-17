@@ -60,7 +60,7 @@ object BankPushParser {
         "никому не сообщайте", "пароль", "подтверд", "вход в", "отказ", "недостаточно",
         // Промо, реклама, выставленные счета
         "скидк", "акци", "промокод", "бонус", "выгод", "предложен",
-        "получ", "оформите", "успейте", "розыгрыш", "подключ",
+        "получите", "оформите", "успейте", "розыгрыш", "подключ",
         "счет на оплату", "счёт на оплату", "выставлен", "ожидает", "запрос"
     )
 
@@ -82,11 +82,18 @@ object BankPushParser {
     )
     private val minusAmountRegex = Regex("""[-−]\s*\d""")
     private val balanceTailRegex = Regex("""(?iu)(?:баланс|доступно|остаток|на\s+сч[её]те).*""")
+    // Хвост с начисленными бонусами/кэшбэком в конце уведомления о реальной покупке
+    private val bonusTailRegex = Regex("""(?iu)(?:[.·,;]\s*|\s+)(?:начислен[оы]?\s+[\d.,\s]*(?:бонус|балл|кэшбэк|кешбэк)|(?:кэшбэк|кешбэк|бонус\w*)\s*[+:]?\s*\d).*""")
     private val cardAndTimeRegex = Regex("""(?iu)(?:mir|visa|mastercard|mc|карта|сч[её]т)?[\s-]*\*{1,4}\d{4}|\b\d{2}:\d{2}\b""")
     private val noiseWordsRegex = Regex(
         """(?iu)(?:^|[\s·.,:;—−-])(покупка|оплата|по\s+сбп|сбп|списание|карта|вы\s+оплатили|платёж|платеж|на\s+сумму|на|в)(?=$|[\s·.,:;—−-])"""
     )
     private val spacesRegex = Regex("""[\s\u00A0\u2009\u202F]+""")
+
+    // Короткие аббревиатуры, которые должны совпадать только как отдельные слова
+    private val exactWordKeywords = setOf(
+        "мтс", "mts", "t2", "азс", "зсд", "мцд", "ржд", "rzd", "жкх", "тсж", "иви", "kfc"
+    )
 
     private val categoryRules: List<Pair<String, List<String>>> = listOf(
         "Продукты" to listOf(
@@ -153,15 +160,24 @@ object BankPushParser {
     fun parsePayment(title: String, text: String): ParsedBankPayment? {
         val full = "$title $text".trim()
         if (full.isBlank()) return null
-        val lower = full.lowercase()
 
-        // 1. Строго игнорируем переводы, пополнения, возвраты, коды и рекламные пуши
-        if (ignoredKeywords.any { it in lower }) return null
-
-        // 2. Убираем хвост с балансом ДО поиска суммы, чтобы никогда не спутать баланс с покупкой
-        val textNoBalance = text.replace(balanceTailRegex, "").trim()
+        // 1. Убираем хвост с балансом, а при реальной оплате — также хвост «Начислено N бонусов / Кэшбэк N ₽»
+        var textNoBalance = text.replace(balanceTailRegex, "").trim()
+        val bonusMatch = bonusTailRegex.find(textNoBalance)
+        if (bonusMatch != null) {
+            val prefix = textNoBalance.substring(0, bonusMatch.range.first).trim()
+            val prefixFull = "$title $prefix".trim()
+            val prefixLower = prefixFull.lowercase()
+            val prefixHasPayment = paymentKeywords.any { it in prefixLower } || minusAmountRegex.containsMatchIn(prefixFull)
+            if (prefixHasPayment && amountRegex.containsMatchIn(prefixFull)) {
+                textNoBalance = prefix
+            }
+        }
         val fullNoBalance = "$title $textNoBalance".trim()
         val lowerNoBalance = fullNoBalance.lowercase()
+
+        // 2. Строго игнорируем переводы, пополнения, возвраты, кэшбэк-уведомления, коды и рекламные пуши
+        if (ignoredKeywords.any { it in lowerNoBalance }) return null
 
         // 3. Должен быть явный признак оплаты/покупки/СБП или знак минуса перед суммой
         val hasPaymentWord = paymentKeywords.any { it in lowerNoBalance }
@@ -207,10 +223,24 @@ object BankPushParser {
         }
     }
 
+    private fun containsWord(source: String, word: String): Boolean {
+        var idx = source.indexOf(word)
+        while (idx >= 0) {
+            val beforeOk = idx == 0 || !source[idx - 1].isLetterOrDigit()
+            val end = idx + word.length
+            val afterOk = end == source.length || !source[end].isLetterOrDigit()
+            if (beforeOk && afterOk) return true
+            idx = source.indexOf(word, idx + 1)
+        }
+        return false
+    }
+
     private fun detectCategory(source: String): String {
         val s = source.lowercase()
         for ((category, keywords) in categoryRules) {
-            if (keywords.any { it in s }) return category
+            if (keywords.any { kw -> if (kw in exactWordKeywords) containsWord(s, kw) else kw in s }) {
+                return category
+            }
         }
         return "Прочие расходы"
     }

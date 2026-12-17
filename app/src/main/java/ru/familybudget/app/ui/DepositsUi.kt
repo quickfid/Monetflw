@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
@@ -58,6 +59,9 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
     val mandatory by vm.mandatory.collectAsState()
     val settings by vm.settings.collectAsState()
     val cur = settings.currency
+    val hidden = settings.hideAmounts
+    fun money(cents: Long, decimals: Boolean = true): String =
+        if (hidden) "•••• $cur" else Fmt.money(cents, cur, decimals)
     var editing by remember { mutableStateOf<Deposit?>(null) }
     var history by remember { mutableStateOf<Deposit?>(null) }
     var interestPrompt by remember { mutableStateOf<Pair<Deposit, Long>?>(null) }
@@ -81,20 +85,21 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         if (infos.isNotEmpty()) {
             Banner("Общая сумма накоплений", Tone.SAVINGS) {
                 Text(
-                    Fmt.money(totalSavings, cur),
+                    money(totalSavings),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = savingsColor
                 )
-                KeyValueRow("Ожидается процентов в этом месяце", "+" + Fmt.money(totalExpected, cur), incomeColor)
-                KeyValueRow("Всего начислено процентов", "+" + Fmt.money(totalReceived, cur), incomeColor)
+                KeyValueRow("Ожидается процентов в этом месяце", if (hidden) money(totalExpected) else "+" + Fmt.money(totalExpected, cur), incomeColor)
+                KeyValueRow("Всего начислено процентов", if (hidden) money(totalReceived) else "+" + Fmt.money(totalReceived, cur), incomeColor)
             }
         }
 
         // Стратегии и советы по накоплениям (игровой вызов — сразу на видном месте)
         val activeStrategy = settings.activeStrategy
         val ops by vm.operations.collectAsState()
-        val nowYm = remember { YearMonth.now() }
+        val today by vm.today.collectAsState()
+        val nowYm = remember(today) { YearMonth.from(today) }
         val monthOps = remember(ops, nowYm) { ru.familybudget.app.logic.Stats.opsInMonth(ops, nowYm) }
         val monthIncome = remember(monthOps) { monthOps.filter { it.type == ru.familybudget.app.data.OpType.INCOME }.sumOf { it.amountCents } }
         val monthExpense = remember(monthOps) { monthOps.filter { it.type == ru.familybudget.app.data.OpType.EXPENSE }.sumOf { it.amountCents } }
@@ -164,14 +169,21 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(d.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                        Text(
+                            d.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        )
                         if (info.expectedMonthly > 0L) {
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = incomeColor.copy(alpha = 0.16f)
                             ) {
                                 Text(
-                                    "+${Fmt.money(info.expectedMonthly, cur, false)}/мес",
+                                    if (hidden) money(info.expectedMonthly, false) else "+${Fmt.money(info.expectedMonthly, cur, false)}/мес",
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
@@ -181,9 +193,9 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         }
                     }
                     Text(d.kind + " · " + Deposits.rateText(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    KeyValueRow("Сумма сейчас", Fmt.money(info.balance, cur))
-                    KeyValueRow("Проценты в этом месяце ≈", "+" + Fmt.money(info.expectedMonthly, cur), incomeColor)
-                    KeyValueRow("Уже пришло процентов", "+" + Fmt.money(info.received, cur), incomeColor)
+                    KeyValueRow("Сумма сейчас", money(info.balance))
+                    KeyValueRow("Проценты в этом месяце ≈", if (hidden) money(info.expectedMonthly) else "+" + Fmt.money(info.expectedMonthly, cur), incomeColor)
+                    KeyValueRow("Уже пришло процентов", if (hidden) money(info.received) else "+" + Fmt.money(info.received, cur), incomeColor)
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { interestPrompt = d to info.expectedMonthly }) { Text("+ Проценты") }
                         TextButton(onClick = { history = d }) { Text("История") }

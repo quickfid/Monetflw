@@ -10,8 +10,11 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -19,6 +22,7 @@ import kotlinx.coroutines.withContext
 import ru.familybudget.app.data.Account
 import ru.familybudget.app.data.AppSettings
 import ru.familybudget.app.data.AppUpdater
+import ru.familybudget.app.data.BackupManager
 import ru.familybudget.app.data.BudgetDb
 import ru.familybudget.app.data.UpdateInfo
 import ru.familybudget.app.data.Category
@@ -28,15 +32,13 @@ import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.PlanItem
 import ru.familybudget.app.logic.Deposits
+import ru.familybudget.app.logic.Game
+import ru.familybudget.app.logic.GameState
 import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.logic.Stats
 import ru.familybudget.app.data.Operation
-import ru.familybudget.app.data.SettingsStore
 import ru.familybudget.app.data.SheetsSync
 import ru.familybudget.app.logic.Fmt
-import org.json.JSONArray
-import org.json.JSONObject
-import androidx.room.withTransaction
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -100,36 +102,19 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     val interest: StateFlow<List<InterestEntry>> =
         dao.interest().stateIn(viewModelScope, shared, emptyList())
 
-    init {
-        viewModelScope.launch {
-            val existing = dao.categoriesOnce().map { it.name.lowercase() }.toSet()
-            listOf("Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки", "Кофейни и пекарни").forEach { name ->
-                if (name.lowercase() !in existing) {
-                    dao.insertCategory(Category(name = name, isIncome = false))
-                }
-            }
-            // Убираем дубли категорий: «Коммуналка» → «Коммунальные платежи», «Развлечения и досуг» → «Развлечения»
-            val dupPairs = listOf(
-                "Коммуналка" to "Коммунальные платежи",
-                "Развлечения и досуг" to "Развлечения",
-                "Транспорт и бензин" to "Транспорт"
-            )
-            val catsNow = dao.categoriesOnce()
-            val mandNow = dao.mandatoryOnce()
-            dupPairs.forEach { (oldName, newName) ->
-                if (catsNow.none { it.name.equals(newName, ignoreCase = true) }) {
-                    dao.insertCategory(Category(name = newName, isIncome = false))
-                }
-                dao.renameCategoryInOperations(oldName, newName)
-                dao.renameCategoryInMandatory(oldName, newName)
-                dao.deletePlanCategory(oldName)
-                catsNow.filter { it.name.equals(oldName, ignoreCase = true) }
-                    .forEach { dao.deleteCategory(it) }
-                mandNow.filter { it.name.equals(oldName, ignoreCase = true) }
-                    .forEach { dao.deleteMandatory(it) }
-            }
-        }
-    }
+    private val _today = MutableStateFlow(LocalDate.now())
+    /** Актуальная дата: обновляется при возврате приложения на передний план (переживает смену суток и месяца). */
+    val today: StateFlow<LocalDate> = _today
+
+    /** Единое состояние геймификации (считается на Dispatchers.Default, а не повторно на UI-потоке). */
+    val gameState: StateFlow<GameState> = combine(operations, plans, mandatory, _today) { ops, pl, mand, date ->
+        Game.compute(ops, pl, mand, date)
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        shared,
+        Game.compute(emptyList(), emptyList(), emptyList(), LocalDate.now())
+    )
+
     val unsyncedCount: StateFlow<Int> =
         operations.map { list -> list.count { !it.synced } }.stateIn(viewModelScope, shared, 0)
 
@@ -164,19 +149,54 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            if (dao.accountCount() == 0) {
-                dao.insertAccount(Account(name = "Карта"))
-                dao.insertAccount(Account(name = "Наличные"))
-            }
-            if (dao.categoryCount() == 0) dao.insertCategories(defaultCategories())
-            // Для тех, кто обновился: гарантируем наличие ключевых категорий.
-            val existing = dao.categoriesOnce().filter { !it.isIncome }.map { it.name }
-            listOf(
-                "Аренда квартиры", "Транспорт и бензин", "Связь и интернет",
-                "Стрижка, маникюр", "Продукты", "Развлечения", "Коммунальные платежи",
-                "Кафе и рестораны", "Подписки", "Подарки", "Спорт", "Кредит", "Прочие расходы"
-            ).forEach { n ->
-                if (n !in existing) dao.insertCategory(Category(name = n, isIncome = false))
+            db.withTransaction {
+                if (dao.accountCount() == 0) {
+                    dao.insertAccount(Account(name = "Карта"))
+                    dao.insertAccount(Account(name = "Наличные"))
+                }
+                if (dao.categoryCount() == 0) {
+                    dao.insertCategories(defaultCategories())
+                }
+
+                // 1. Гарантируем наличие актуальных ключевых категорий (без дублирования устаревших имён)
+                val existingLower = dao.categoriesOnce().filter { !it.isIncome }.map { it.name.lowercase() }.toMutableSet()
+                val requiredCategories = listOf(
+                    "Аренда квартиры", "Транспорт", "Связь и интернет",
+                    "Стрижка, маникюр", "Продукты", "Развлечения", "Коммунальные платежи",
+                    "Кафе и рестораны", "Подписки", "Подарки", "Спорт", "Кредит", "Прочие расходы",
+                    "Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки", "Кофейни и пекарни"
+                )
+                requiredCategories.forEach { name ->
+                    if (name.lowercase() !in existingLower) {
+                        dao.insertCategory(Category(name = name, isIncome = false))
+                        existingLower.add(name.lowercase())
+                    }
+                }
+
+                // 2. Аккуратно мигрируем устаревшие дубли категорий с сохранением планов по месяцам
+                val dupPairs = listOf(
+                    "Коммуналка" to "Коммунальные платежи",
+                    "Развлечения и досуг" to "Развлечения",
+                    "Транспорт и бензин" to "Транспорт"
+                )
+                val catsNow = dao.categoriesOnce()
+                val mandNow = dao.mandatoryOnce()
+                dupPairs.forEach { (oldName, newName) ->
+                    val hasOldCat = catsNow.any { it.name.equals(oldName, ignoreCase = true) }
+                    if (catsNow.none { it.name.equals(newName, ignoreCase = true) }) {
+                        dao.insertCategory(Category(name = newName, isIncome = false))
+                    }
+                    dao.renameCategoryInOperations(oldName, newName)
+                    dao.renameCategoryInMandatory(oldName, newName)
+                    dao.deleteConflictingPlans(oldName, newName)
+                    dao.renameCategoryInPlans(oldName, newName)
+                    if (hasOldCat) {
+                        catsNow.filter { it.name.equals(oldName, ignoreCase = true) }
+                            .forEach { dao.deleteCategory(it) }
+                    }
+                    mandNow.filter { it.name.equals(oldName, ignoreCase = true) }
+                        .forEach { dao.deleteMandatory(it) }
+                }
             }
             ensureInterest()
         }
@@ -229,6 +249,14 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             dao.softDeleteOperation(op.id, System.currentTimeMillis())
             editing = null
             syncOnBackground()
+        }
+    }
+
+    /** Восстанавливает мягко удалённую операцию с сохранением её исходного id, uid и mandatoryId. */
+    fun restoreOperation(op: Operation) {
+        viewModelScope.launch {
+            dao.restoreOperation(op.id, System.currentTimeMillis())
+            if (settings.value.autoSync) sync()
         }
     }
 
@@ -314,17 +342,26 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     }
                 }
             }
-            // Если это связанный Сплит/рассрочка — вычитаем (или возвращаем) платёж из суммы долга
+            // Если это связанный Сплит/рассрочка — обновляем оплаченную часть долга (сохраняя прогресс погашения)
             if (inserted || removed) {
                 store.update { s ->
                     val hasMatch = s.installments.any { it.title.equals(m.name.trim(), ignoreCase = true) }
                     if (!hasMatch) s
                     else s.copy(installments = s.installments.map { inst ->
                         if (inst.title.equals(m.name.trim(), ignoreCase = true)) {
-                            val currentRem = (inst.totalDebtCents - inst.paidCents).coerceAtLeast(0L)
-                            val nextDebt = if (inserted) (currentRem - m.amountCents).coerceAtLeast(0L)
-                                           else currentRem + m.amountCents
-                            inst.copy(totalDebtCents = nextDebt, paidCents = 0L)
+                            if (inserted) {
+                                val nextPaid = (inst.paidCents + m.amountCents).coerceAtMost(inst.totalDebtCents)
+                                inst.copy(paidCents = nextPaid)
+                            } else {
+                                if (inst.paidCents >= m.amountCents) {
+                                    inst.copy(paidCents = inst.paidCents - m.amountCents)
+                                } else {
+                                    inst.copy(
+                                        totalDebtCents = inst.totalDebtCents + (m.amountCents - inst.paidCents),
+                                        paidCents = 0L
+                                    )
+                                }
+                            }
                         } else inst
                     })
                 }
@@ -868,13 +905,31 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         store.update { s ->
             val list = s.installments.map {
                 if (it.id == id) {
-                    val rem = (it.totalDebtCents - it.paidCents).coerceAtLeast(0L)
-                    it.copy(totalDebtCents = (rem - amountCents).coerceAtLeast(0L), paidCents = 0L)
+                    val nextPaid = (it.paidCents + amountCents).coerceAtMost(it.totalDebtCents)
+                    it.copy(paidCents = nextPaid)
                 } else it
             }
             s.copy(installments = list)
         }
-        quickAddExpense(amountCents, "Сплит и рассрочки")
+        viewModelScope.launch {
+            val linkedMandatoryId = if (target.linkToMandatory) {
+                dao.mandatoryOnce().firstOrNull { it.name.equals(target.title.trim(), ignoreCase = true) }?.id
+            } else null
+            val person = settings.value.persons.firstOrNull().orEmpty()
+            val account = accounts.value.firstOrNull()?.name.orEmpty()
+            saveOperation(
+                Operation(
+                    date = LocalDate.now().toEpochDay(),
+                    amountCents = amountCents,
+                    type = OpType.EXPENSE,
+                    category = "Сплит и рассрочки",
+                    comment = target.title.trim(),
+                    person = person,
+                    account = account,
+                    mandatoryId = linkedMandatoryId
+                )
+            )
+        }
         message = "Платёж по «${target.title}» записан (+10 XP) 💳"
     }
 
@@ -991,8 +1046,15 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     fixedAllowance = 0L,
                     expectedBonus = 0L,
                     bonusBase = 0L,
+                    bonusPercent = 0f,
+                    cushionCents = 0L,
                     fixedPromptYm = "",
+                    bonusPromptYm = "",
                     goals = emptyList(),
+                    installments = emptyList(),
+                    mandatoryEndMonths = emptyMap(),
+                    noSpendDays = emptySet(),
+                    seenBadges = emptySet(),
                     activeStrategy = ""
                 )
             }
@@ -1072,8 +1134,18 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     private var lastForegroundSyncMs = 0L
     private var lastPullServerMs = 0L
 
-    /** Тихая синхронизация при открытии приложения: подтягивает операции из Telegram/ВК/таблицы и отправляет локальные. */
+    /** Тихая синхронизация при открытии приложения: обновляет текущую дату, подтягивает операции и отправляет локальные. */
     fun syncOnForeground() {
+        val currentDate = LocalDate.now()
+        if (_today.value != currentDate) {
+            val prevYm = YearMonth.from(_today.value)
+            val newYm = YearMonth.from(currentDate)
+            _today.value = currentDate
+            if (newYm != prevYm) {
+                if (month == prevYm) month = newYm
+                viewModelScope.launch(Dispatchers.IO) { ensureInterest() }
+            }
+        }
         val st = settings.value
         if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
         val now = System.currentTimeMillis()
@@ -1120,7 +1192,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             message = withContext(Dispatchers.IO) {
                 try {
                     val ops = dao.operationsOnce()
-                    val text = buildCsv(ops)
+                    val text = BackupManager.buildCsv(ops)
                     val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
                         ?: return@withContext "Не удалось открыть файл для записи."
                     stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -1132,28 +1204,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun buildCsv(ops: List<Operation>): String {
-        fun q(s: String): String =
-            if (s.contains(';') || s.contains('"') || s.contains('\n')) "\"" + s.replace("\"", "\"\"") + "\"" else s
-
-        val sb = StringBuilder("\uFEFF")
-        sb.append("Дата;Сумма;Тип;Категория;Комментарий;Кто;Счёт;На счёт\n")
-        for (o in ops.sortedBy { it.date }) {
-            val cells = listOf(
-                LocalDate.ofEpochDay(o.date).toString(), Fmt.plain(o.amountCents), o.type,
-                o.category, o.comment, o.person, o.account, o.destAccount
-            )
-            sb.append(cells.joinToString(";") { q(it) }).append('\n')
-        }
-        return sb.toString()
-    }
-
     // ---------- резервная копия (JSON)
     fun exportBackup(uri: Uri) {
         viewModelScope.launch {
             message = withContext(Dispatchers.IO) {
                 try {
-                    val text = buildBackup()
+                    val text = BackupManager.buildBackup(db, dao, settings.value)
                     val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
                         ?: return@withContext "Не удалось открыть файл для записи."
                     stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
@@ -1172,208 +1228,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     val text = getApplication<Application>().contentResolver.openInputStream(uri)
                         ?.use { it.readBytes().toString(Charsets.UTF_8) }
                         ?: return@withContext "Не удалось открыть файл."
-                    restoreBackup(text)
+                    BackupManager.restoreBackup(text, db, dao, store)
                 } catch (e: Exception) {
                     "Не удалось прочитать копию: ${e.localizedMessage ?: "неверный файл"}"
                 }
             }
         }
-    }
-
-    private suspend fun buildBackup(): String {
-        val st = settings.value
-        val (accsList, catsList, mandList, plansList, depsList, intsList, opsList) = db.withTransaction {
-            BackupSnapshot(
-                dao.accountsOnce(), dao.categoriesOnce(), dao.mandatoryOnce(),
-                dao.plansOnce(), dao.depositsOnce(), dao.interestOnce(), dao.operationsOnce()
-            )
-        }
-        val root = JSONObject()
-        root.put("app", "family-budget")
-        root.put("version", 2)
-        root.put("currency", st.currency)
-        root.put("persons", JSONArray(st.persons))
-        root.put("userName", st.userName)
-        root.put("monthlyIncome", st.monthlyIncome)
-        root.put("monthlyBudget", st.monthlyBudget)
-        val accs = JSONArray()
-        accsList.forEach { accs.put(JSONObject().put("name", it.name).put("initial", it.initialCents)) }
-        root.put("accounts", accs)
-        val cats = JSONArray()
-        catsList.forEach {
-            cats.put(JSONObject().put("name", it.name).put("income", it.isIncome).put("limit", it.limitCents))
-        }
-        root.put("categories", cats)
-        val mand = JSONArray()
-        mandList.forEach {
-            mand.put(
-                JSONObject().put("id", it.id).put("name", it.name).put("day", it.day)
-                    .put("endDay", it.endDay)
-                    .put("amount", it.amountCents).put("category", it.category)
-            )
-        }
-        root.put("mandatory", mand)
-        val planArr = JSONArray()
-        plansList.forEach {
-            planArr.put(JSONObject().put("ym", it.ym).put("category", it.category).put("amount", it.amountCents))
-        }
-        root.put("plans", planArr)
-        val depArr = JSONArray()
-        depsList.forEach {
-            depArr.put(
-                JSONObject().put("id", it.id).put("name", it.name).put("kind", it.kind)
-                    .put("principal", it.principalCents).put("baseline", it.baselineYm)
-                    .put("rate", it.ratePercent).put("period", it.ratePeriod).put("compound", it.compound)
-            )
-        }
-        root.put("deposits", depArr)
-        val intArr = JSONArray()
-        intsList.forEach {
-            intArr.put(
-                JSONObject().put("deposit", it.depositId).put("ym", it.ym)
-                    .put("amount", it.amountCents).put("manual", it.manual)
-            )
-        }
-        root.put("interest", intArr)
-        val opsArr = JSONArray()
-        opsList.sortedBy { it.date }.forEach { o ->
-            val j = JSONObject()
-                .put("uid", o.uid).put("date", o.date).put("amount", o.amountCents).put("type", o.type)
-                .put("category", o.category).put("comment", o.comment).put("person", o.person)
-                .put("account", o.account).put("dest", o.destAccount).put("synced", o.synced)
-            if (o.mandatoryId != null) j.put("mandatoryId", o.mandatoryId)
-            opsArr.put(j)
-        }
-        root.put("operations", opsArr)
-        return root.toString()
-    }
-
-    private data class BackupSnapshot(
-        val accounts: List<Account>,
-        val categories: List<Category>,
-        val mandatory: List<Mandatory>,
-        val plans: List<PlanItem>,
-        val deposits: List<Deposit>,
-        val interest: List<InterestEntry>,
-        val operations: List<Operation>
-    )
-
-    private suspend fun restoreBackup(text: String): String {
-        val root = JSONObject(text)
-        if (root.optString("app") != "family-budget") return "Это не резервная копия «Семейного бюджета»."
-        val accs = root.getJSONArray("accounts")
-        val cats = root.getJSONArray("categories")
-        val mand = root.getJSONArray("mandatory")
-        val opsArr = root.getJSONArray("operations")
-        var restored = 0
-        db.withTransaction {
-            dao.clearOperations()
-            dao.clearMandatory()
-            dao.clearCategories()
-            dao.clearAccounts()
-            dao.clearAllPlans()
-            dao.clearDeposits()
-            dao.clearAllInterest()
-            val depJson = root.optJSONArray("deposits")
-            val interestJson = root.optJSONArray("interest")
-            if (depJson != null) {
-                val idMap2 = HashMap<Long, Long>()
-                for (i in 0 until depJson.length()) {
-                    val o = depJson.getJSONObject(i)
-                    val newId = dao.insertDeposit(
-                        Deposit(
-                            name = o.getString("name"), kind = o.optString("kind", "Вклад"),
-                            principalCents = o.optLong("principal"), baselineYm = o.getString("baseline"),
-                            ratePercent = o.optDouble("rate", 0.0), ratePeriod = o.optInt("period", 0),
-                            compound = o.optBoolean("compound", true)
-                        )
-                    )
-                    idMap2[o.optLong("id")] = newId
-                }
-                if (interestJson != null) {
-                    val entries = ArrayList<InterestEntry>()
-                    for (i in 0 until interestJson.length()) {
-                        val o = interestJson.getJSONObject(i)
-                        val newDep = idMap2[o.optLong("deposit")] ?: continue
-                        entries.add(
-                            InterestEntry(depositId = newDep, ym = o.getString("ym"), amountCents = o.optLong("amount"), manual = o.optBoolean("manual"))
-                        )
-                    }
-                    if (entries.isNotEmpty()) dao.insertInterest(entries)
-                }
-            }
-            val planJson = root.optJSONArray("plans")
-            if (planJson != null) {
-                val list = ArrayList<PlanItem>()
-                for (i in 0 until planJson.length()) {
-                    val o = planJson.getJSONObject(i)
-                    list.add(PlanItem(ym = o.getString("ym"), category = o.getString("category"), amountCents = o.optLong("amount")))
-                }
-                if (list.isNotEmpty()) dao.insertPlans(list)
-            }
-            for (i in 0 until accs.length()) {
-                val o = accs.getJSONObject(i)
-                dao.insertAccount(Account(name = o.getString("name"), initialCents = o.optLong("initial")))
-            }
-            for (i in 0 until cats.length()) {
-                val o = cats.getJSONObject(i)
-                dao.insertCategory(
-                    Category(name = o.getString("name"), isIncome = o.optBoolean("income"), limitCents = o.optLong("limit"))
-                )
-            }
-            val idMap = HashMap<Long, Long>()
-            for (i in 0 until mand.length()) {
-                val o = mand.getJSONObject(i)
-                val newId = dao.insertMandatory(
-                    Mandatory(
-                        name = o.getString("name"), day = o.optInt("day", 1),
-                        endDay = o.optInt("endDay", 0),
-                        amountCents = o.optLong("amount"), category = o.optString("category")
-                    )
-                )
-                idMap[o.optLong("id")] = newId
-            }
-            for (i in 0 until opsArr.length()) {
-                val o = opsArr.getJSONObject(i)
-                val oldMandatory = if (o.has("mandatoryId")) o.optLong("mandatoryId") else null
-                dao.insertOperation(
-                    Operation(
-                        uid = o.optString("uid").ifBlank { java.util.UUID.randomUUID().toString() },
-                        date = o.getLong("date"),
-                        amountCents = o.getLong("amount"),
-                        type = o.getString("type"),
-                        category = o.optString("category"),
-                        comment = o.optString("comment"),
-                        person = o.optString("person"),
-                        account = o.optString("account"),
-                        destAccount = o.optString("dest"),
-                        mandatoryId = if (oldMandatory != null) idMap[oldMandatory] else null,
-                        synced = o.optBoolean("synced")
-                    )
-                )
-                restored++
-            }
-        }
-        val persons = root.optJSONArray("persons")
-        val list = ArrayList<String>()
-        if (persons != null) {
-            for (i in 0 until persons.length()) {
-                val n = persons.optString(i).trim()
-                if (n.isNotEmpty()) list.add(n)
-            }
-        }
-        val currency = root.optString("currency", "₽")
-        store.update { st ->
-            st.copy(
-                persons = if (list.isEmpty()) st.persons else list,
-                currency = currency.ifBlank { "₽" },
-                userName = root.optString("userName", st.userName),
-                monthlyIncome = root.optLong("monthlyIncome", st.monthlyIncome),
-                monthlyBudget = root.optLong("monthlyBudget", st.monthlyBudget),
-                onboarded = true
-            )
-        }
-        return "Восстановлено операций: $restored."
     }
 
     // ---------- красивый отчёт в Google Таблицу
@@ -1388,7 +1248,9 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         exportState = 1
         exportUrl = ""
         viewModelScope.launch {
-            val payload = withContext(Dispatchers.IO) { buildReportJson(ym, st) }
+            val payload = withContext(Dispatchers.IO) {
+                BackupManager.buildReportJson(ym, st, dao, deposits.value, interest.value)
+            }
             val result = SheetsSync.exportReport(st, payload)
             exportUrl = result.url
             exportMessage = result.message
@@ -1398,90 +1260,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeExport() { exportState = 0 }
 
-    private suspend fun buildReportJson(ym: YearMonth, st: AppSettings): String {
-        val today = LocalDate.now()
-        val allOps = dao.operationsOnce()
-        val md = Plans.monthData(
-            allOps, dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today
-        )
-        fun rub(c: Long): Double = c / 100.0
-        val root = JSONObject()
-        root.put("token", st.token)
-        root.put("action", "exportReport")
-
-        val meta = JSONObject()
-        meta.put("name", st.userName)
-        meta.put("currency", st.currency)
-        meta.put("ym", ym.toString())
-        meta.put("title", Fmt.monthTitle(ym))
-        meta.put("generated", today.toString())
-        meta.put("income", rub(md.summary.income))
-        meta.put("expense", rub(md.summary.expense))
-        meta.put("opening", rub(md.summary.opening))
-        meta.put("closing", rub(md.summary.closing))
-        meta.put("budget", rub(md.budget))
-        meta.put("projected", rub(md.forecast.projectedExpense))
-        meta.put("elapsed", md.forecast.elapsed)
-        meta.put("days", md.forecast.daysInMonth)
-        meta.put("verdict", md.forecast.verdict.name.lowercase())
-        root.put("meta", meta)
-
-        val names = (md.limits.keys + md.spentByCategory.keys).toList().sortedBy { Fmt.planRank(it) }
-        val planArr = JSONArray()
-        names.forEach { n ->
-            planArr.put(
-                JSONObject().put("category", n).put("label", Fmt.emoji(n) + " " + n)
-                    .put("plan", rub(md.limits[n] ?: 0L)).put("fact", rub(md.spentByCategory[n] ?: 0L))
-            )
-        }
-        root.put("plan", planArr)
-
-        val daily = Stats.dailyExpenses(md.ops, ym)
-        root.put("daily", JSONArray(daily.map { rub(it) }))
-
-        val yearOps = Stats.opsInYear(allOps, ym.year)
-        val exp = Stats.monthlyTotals(yearOps, OpType.EXPENSE)
-        val inc = Stats.monthlyTotals(yearOps, OpType.INCOME)
-        val months = JSONArray()
-        for (i in 0 until 12) {
-            months.put(JSONObject().put("name", Fmt.shortMonth(i + 1)).put("income", rub(inc[i])).put("expense", rub(exp[i])))
-        }
-        val top = JSONArray()
-        Stats.categoryStats(yearOps, OpType.EXPENSE).take(15).forEach {
-            top.put(JSONObject().put("label", Fmt.emoji(it.name) + " " + it.name).put("amount", rub(it.sum)))
-        }
-        root.put("year", JSONObject().put("year", ym.year).put("months", months).put("top", top))
-
-        val depRows = JSONArray()
-        deposits.value.forEach { d ->
-            val info = Deposits.info(d, interest.value)
-            depRows.put(
-                JSONObject().put("label", "🐷 " + d.name).put("kind", d.kind).put("balance", rub(info.balance))
-                    .put("rate", Deposits.rateText(d)).put("monthly", rub(info.expectedMonthly))
-                    .put("received", rub(info.received))
-            )
-        }
-        root.put("deposits", depRows)
-
-        val opsArr = JSONArray()
-        md.ops.sortedBy { it.date }.forEach { o ->
-            opsArr.put(
-                JSONObject().put("date", LocalDate.ofEpochDay(o.date).toString()).put("type", o.type)
-                    .put("category", o.category).put("comment", o.comment).put("person", o.person)
-                    .put("account", if (o.type == OpType.TRANSFER) o.account + " → " + o.destAccount else o.account)
-                    .put("amount", rub(o.amountCents))
-            )
-        }
-        root.put("operations", opsArr)
-        return root.toString()
-    }
-
     fun clearMessage() { message = "" }
 
     private fun defaultCategories(): List<Category> {
         fun exp(name: String) = Category(name = name, isIncome = false, limitCents = 0)
         return listOf(
-            exp("Аренда квартиры"), exp("Транспорт и бензин"), exp("Связь и интернет"),
+            exp("Аренда квартиры"), exp("Транспорт"), exp("Связь и интернет"),
             exp("Стрижка, маникюр"), exp("Продукты"), exp("Развлечения"),
             exp("Коммунальные платежи"), exp("Кафе и рестораны"), exp("Здоровье"),
             exp("Одежда и обувь"), exp("Дом и быт"), exp("Подписки"), exp("Подарки"),

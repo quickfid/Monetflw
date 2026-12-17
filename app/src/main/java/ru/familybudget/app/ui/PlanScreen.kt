@@ -39,13 +39,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Plans
-import java.time.LocalDate
 import java.time.YearMonth
 
 /** Вкладка «План»: каждая категория — как задание с полосой прогресса. */
@@ -58,9 +59,11 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val plans by vm.plans.collectAsState()
     val settings by vm.settings.collectAsState()
     val cur = settings.currency
+    val hidden = settings.hideAmounts
+    fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val ym = vm.month
-    val today = remember { LocalDate.now() }
-    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym) {
+    val today by vm.today.collectAsState()
+    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym, today) {
         Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today)
     }
     val rows = remember(md) { (md.limits.keys + md.spentByCategory.keys).toList().sortedBy { Fmt.planRank(it) } }
@@ -71,7 +74,8 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         val prevYm = ym.minusMonths(1).toString()
         plans.any { it.ym == prevYm && it.amountCents > 0 }
     }
-    val free = settings.monthlyIncome - md.planTotal
+    val totalIncome = settings.monthlyIncome + settings.fixedAllowance
+    val free = totalIncome - md.planTotal
     val expenseColor = AppColors.expense()
     val incomeColor = AppColors.income()
     val warnColor = AppColors.warning()
@@ -104,9 +108,8 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         } else {
             item(key = "plan_stats") {
-                val income = settings.monthlyIncome
-                val planRatio = if (income > 0) (md.planTotal.toFloat() / income).coerceIn(0f, 1f) else 0f
-                val planPct = if (income > 0) ((md.planTotal * 100L) / income).toInt().coerceIn(0, 999) else 0
+                val planRatio = if (totalIncome > 0) (md.planTotal.toFloat() / totalIncome).coerceIn(0f, 1f) else 0f
+                val planPct = if (totalIncome > 0) ((md.planTotal * 100L) / totalIncome).toInt().coerceIn(0, 999) else 0
                 val spentInPlan = plannedRows.sumOf { md.spentByCategory[it] ?: 0L }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -122,7 +125,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text("План на месяц", fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            if (income > 0) {
+                            if (totalIncome > 0) {
                                 Text(
                                     if (free >= 0) "$planPct% от дохода" else "Превышение дохода",
                                     fontSize = 12.sp,
@@ -135,17 +138,17 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (income > 0) {
+                            if (totalIncome > 0) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text("Доход", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(Fmt.money(income, cur, false), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                    Text(money(totalIncome), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                                 }
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("В плане", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(Fmt.money(md.planTotal, cur, false), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                Text(money(md.planTotal), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             }
-                            if (income > 0) {
+                            if (totalIncome > 0) {
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         if (free >= 0) "Свободно" else "Минус",
@@ -153,7 +156,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     Text(
-                                        Fmt.money(kotlin.math.abs(free), cur, false),
+                                        money(kotlin.math.abs(free)),
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp,
                                         color = if (free >= 0) incomeColor else expenseColor
@@ -161,15 +164,16 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 }
                             }
                         }
-                        if (income > 0) {
+                        if (totalIncome > 0) {
                             LinearProgressIndicator(
                                 progress = { planRatio },
-                                modifier = Modifier.fillMaxWidth().height(7.dp),
-                                color = if (free >= 0) incomeColor else expenseColor
+                                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                                color = if (free >= 0) incomeColor else expenseColor,
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                             )
                         }
                         Text(
-                            "Потрачено по плану: ${Fmt.money(spentInPlan, cur, false)} из ${Fmt.money(md.planTotal, cur, false)}",
+                            "Потрачено по плану: ${money(spentInPlan)} из ${money(md.planTotal)}",
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -191,14 +195,16 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val plan = md.limits[name] ?: 0L
             val spent = md.spentByCategory[name] ?: 0L
             val ratio = if (plan > 0) spent.toFloat() / plan else 0f
+            val pct = if (plan > 0) ((spent * 100L) / plan).toInt().coerceAtLeast(0) else 0
             val over = plan > 0 && spent > plan
             val exactDone = plan > 0 && spent == plan
             val status = when {
                 plan <= 0 -> "➕ вне плана"
-                over -> "🔥 перерасход +" + Fmt.money(spent - plan, cur, false)
-                exactDone -> "✅ Оплачено полностью"
-                ratio >= 0.85f -> "⚠️ осталось " + Fmt.money(plan - spent, cur, false)
-                else -> "✅ осталось " + Fmt.money(plan - spent, cur, false)
+                over -> "🔥 $pct% · перерасход лимита"
+                exactDone -> "✅ 100% · оплачено полностью"
+                ratio >= 0.85f -> "⚠️ $pct% · близко к лимиту"
+                spent == 0L -> "0% · трат пока нет"
+                else -> "✅ $pct% · в рамках плана"
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -209,7 +215,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -217,20 +223,27 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CategoryBadge(name, settings.categoryIcons, size = 32.dp)
-                        Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                        Text(
+                            name,
+                            modifier = Modifier.weight(1f),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
-                                Fmt.money(spent, cur, false) + if (plan > 0) " / " + Fmt.money(plan, cur, false) else "",
-                                fontSize = 13.sp
+                                money(spent) + if (plan > 0) " / " + money(plan) else "",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium
                             )
                             if (plan > 0) {
                                 val diff = plan - spent
                                 Text(
-                                    if (diff >= 0L) "Осталось ${Fmt.money(diff, cur, false)}"
-                                    else "Перерасход +${Fmt.money(-diff, cur, false)}",
+                                    if (diff >= 0L) "Осталось ${money(diff)}"
+                                    else "Перерасход +${money(-diff)}",
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (diff >= 0L) AppColors.income() else expenseColor
+                                    color = if (diff >= 0L) incomeColor else expenseColor
                                 )
                             }
                         }
@@ -246,19 +259,25 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         )
                         LinearProgressIndicator(
                             progress = { animRatio },
-                            modifier = Modifier.fillMaxWidth().height(9.dp),
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                             color = when {
                                 over -> expenseColor
-                                exactDone -> AppColors.income()
+                                exactDone -> incomeColor
                                 ratio >= 0.85f -> warnColor
                                 else -> MaterialTheme.colorScheme.primary
-                            }
+                            },
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                         )
                     }
                     Text(
                         status,
                         fontSize = 12.sp,
-                        color = if (over) expenseColor else if (plan <= 0) warnColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        color = when {
+                            over -> expenseColor
+                            plan <= 0 || ratio >= 0.85f && !exactDone -> warnColor
+                            exactDone -> incomeColor
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
             }
@@ -306,9 +325,15 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CategoryBadge(name, settings.categoryIcons, size = 30.dp)
-                            Text(name, modifier = Modifier.weight(1f), fontWeight = FontWeight.Medium)
                             Text(
-                                Fmt.money(spent, cur, false),
+                                name,
+                                modifier = Modifier.weight(1f),
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                money(spent),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -320,17 +345,22 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
 }
 
-/** Поля плана: эмодзи, название и сумма. Используется и в мастере настройки, и в редакторе плана. */
+/** Поля плана: иконка, название и сумма. Используется и в мастере настройки, и в редакторе плана. */
 @Composable
-fun PlanFields(names: List<String>, values: MutableMap<String, String>, currency: String) {
+fun PlanFields(
+    names: List<String>,
+    values: MutableMap<String, String>,
+    currency: String,
+    iconOverrides: Map<String, String> = emptyMap()
+) {
     names.forEach { n ->
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CategoryBadge(n, size = 32.dp)
-            Text(n, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+            CategoryBadge(n, iconOverrides, size = 32.dp)
+            Text(n, Modifier.weight(1f), fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             MoneyField(values[n].orEmpty(), { values[n] = it }, currency, Modifier.width(140.dp))
         }
     }
@@ -372,7 +402,7 @@ fun PlanEditor(vm: BudgetViewModel, ym: YearMonth) {
                 Text("План · " + Fmt.monthTitle(ym), style = MaterialTheme.typography.titleLarge)
             }
             MoneyField(income, { income = it }, "Доход в месяц, $cur")
-            PlanFields(names, values, cur)
+            PlanFields(names, values, cur, settings.categoryIcons)
             Banner("Итого", if (incomeCents > 0 && free < 0) Tone.EXPENSE else Tone.INCOME) {
                 KeyValueRow("План", Fmt.money(total, cur, false))
                 if (incomeCents > 0) {

@@ -22,7 +22,9 @@ data class MonthData(
     val planTotal: Long,
     val budget: Long,
     val spentByCategory: Map<String, Long>,
-    val forecast: Forecast
+    val forecast: Forecast,
+    /** ID операций месяца, зачтённых в счёт обязательных платежей (по галочке или авто-зачёту). */
+    val mandatoryOpIds: Set<Long> = emptySet()
 )
 
 object Plans {
@@ -51,7 +53,7 @@ object Plans {
     ): MonthData {
         val monthOps = Stats.opsInMonth(ops, ym)
         val activeMandatory = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
-        val paid = Stats.paidIds(monthOps, activeMandatory)
+        val (paid, mandatoryOpIds) = Stats.matchMandatoryPayments(monthOps, activeMandatory)
         val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, activeMandatory, paid)
         val limits = limitsFor(plans, categories, ym)
         val planTotal = limits.values.sum()
@@ -60,7 +62,7 @@ object Plans {
             .groupBy { it.category.ifBlank { "Без категории" } }
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
         val forecast = Stats.forecast(monthOps, ym, today, summary, budget, settings.monthlyIncome, limits, activeMandatory)
-        return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast)
+        return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast, mandatoryOpIds)
     }
 
     /** Заготовка плана для месяца: прошлый план → лимиты категорий → пусто. */

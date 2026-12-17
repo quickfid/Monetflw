@@ -145,6 +145,9 @@ interface BudgetDao {
     @Query("UPDATE operations SET deleted = 1, synced = 0, updatedAt = :updatedAt WHERE id = :id")
     suspend fun softDeleteOperation(id: Long, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("UPDATE operations SET deleted = 0, synced = 0, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun restoreOperation(id: Long, updatedAt: Long = System.currentTimeMillis())
+
     @Query("SELECT * FROM operations WHERE synced = 0 ORDER BY date, id")
     suspend fun unsynced(): List<Operation>
 
@@ -215,6 +218,9 @@ interface BudgetDao {
 
     @Insert
     suspend fun insertPlans(list: List<PlanItem>)
+
+    @Query("DELETE FROM plans WHERE category = :oldName AND EXISTS (SELECT 1 FROM plans p2 WHERE p2.ym = plans.ym AND p2.category = :newName)")
+    suspend fun deleteConflictingPlans(oldName: String, newName: String)
 
     @Query("UPDATE plans SET category = :newName WHERE category = :oldName")
     suspend fun renameCategoryInPlans(oldName: String, newName: String)

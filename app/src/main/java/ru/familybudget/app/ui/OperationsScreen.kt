@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
@@ -54,6 +55,9 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
     val settings by vm.settings.collectAsState()
     val cur = settings.currency
+    val hidden = settings.hideAmounts
+    fun money(cents: Long, decimals: Boolean = true): String =
+        if (hidden) "•••• $cur" else Fmt.money(cents, cur, decimals)
     val ym = vm.month
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var personFilter by rememberSaveable { mutableStateOf(ALL) }
@@ -79,8 +83,10 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             .map { it.id }
             .toSet()
     }
-    if (onlyDuplicates && duplicateIds.isEmpty()) {
-        onlyDuplicates = false
+    androidx.compose.runtime.LaunchedEffect(duplicateIds.isEmpty()) {
+        if (onlyDuplicates && duplicateIds.isEmpty()) {
+            onlyDuplicates = false
+        }
     }
     val list = remember(monthOps, filter, personFilter, query, onlyDuplicates, duplicateIds) {
         monthOps.filter { o ->
@@ -120,12 +126,12 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text("Расходы", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(Fmt.money(filteredExp, cur, false), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.expense())
+                                Text(money(filteredExp, false), fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.expense())
                             }
                             if (filteredInc > 0L) {
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text("Доходы", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text("+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.income())
+                                    Text(if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = AppColors.income())
                                 }
                             }
                             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -258,7 +264,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                (if (dayTotal > 0) "+" else "") + Fmt.money(dayTotal, cur, false),
+                                if (hidden) money(dayTotal, false) else (if (dayTotal > 0) "+" else "") + Fmt.money(dayTotal, cur, false),
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -271,6 +277,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 SwipeableOperationRow(
                                     op = op,
                                     currency = cur,
+                                    hidden = hidden,
                                     iconOverrides = settings.categoryIcons,
                                     isPossibleDuplicate = op.id in duplicateIds,
                                     onClick = { vm.edit(op) },
@@ -314,20 +321,14 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    "Удалено: ${del.category} (${Fmt.money(del.amountCents, cur, false)})",
+                    "Удалено: ${del.category} (${money(del.amountCents, false)})",
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 androidx.compose.material3.TextButton(onClick = {
-                    vm.saveOperation(
-                        del.copy(
-                            id = 0,
-                            uid = java.util.UUID.randomUUID().toString(),
-                            synced = false,
-                            deleted = false
-                        )
-                    )
+                    vm.restoreOperation(del)
                     lastDeleted = null
                 }) {
                     Text("Отменить", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.inversePrimary)
@@ -343,6 +344,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
 private fun SwipeableOperationRow(
     op: Operation,
     currency: String,
+    hidden: Boolean,
     iconOverrides: Map<String, String>,
     isPossibleDuplicate: Boolean,
     onClick: () -> Unit,
@@ -394,7 +396,7 @@ private fun SwipeableOperationRow(
             }
         },
         content = {
-            OperationRow(op, currency, iconOverrides, isPossibleDuplicate, onClick)
+            OperationRow(op, currency, hidden, iconOverrides, isPossibleDuplicate, onClick)
         }
     )
 }
@@ -403,6 +405,7 @@ private fun SwipeableOperationRow(
 private fun OperationRow(
     op: Operation,
     currency: String,
+    hidden: Boolean,
     iconOverrides: Map<String, String>,
     isPossibleDuplicate: Boolean,
     onClick: () -> Unit
@@ -432,9 +435,15 @@ private fun OperationRow(
             size = 36.dp
         )
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, fontWeight = FontWeight.Medium)
+            Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (subtitle.isNotEmpty()) {
-                Text(subtitle, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                Text(
+                    subtitle,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
             if (isPossibleDuplicate) {
                 Text(
@@ -445,6 +454,10 @@ private fun OperationRow(
                 )
             }
         }
-        Text(sign + Fmt.money(op.amountCents, currency), color = color, fontWeight = FontWeight.SemiBold)
+        Text(
+            if (hidden) "•••• $currency" else sign + Fmt.money(op.amountCents, currency),
+            color = color,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }

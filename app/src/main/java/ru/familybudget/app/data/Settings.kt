@@ -150,9 +150,12 @@ class SettingsStore(context: Context) {
         val persons = prefs.getString("persons", null)
             ?.split("\n")?.map { it.trim() }?.filter { it.isNotEmpty() }
             ?.ifEmpty { null } ?: listOf("Я")
+        val hasSavedApiUrl = prefs.contains("apiUrl")
+        val savedApiUrl = if (hasSavedApiUrl) prefs.getString("apiUrl", "").orEmpty() else DEFAULT_API_URL
+        val savedToken = if (hasSavedApiUrl) loadToken() else loadToken().ifBlank { DEFAULT_API_TOKEN }
         return AppSettings(
-            apiUrl = prefs.getString("apiUrl", null).orEmpty().ifBlank { DEFAULT_API_URL },
-            token = loadToken().ifBlank { DEFAULT_API_TOKEN },
+            apiUrl = savedApiUrl,
+            token = savedToken,
             persons = persons,
             currency = prefs.getString("currency", "₽").orEmpty().ifBlank { "₽" },
             autoSync = prefs.getBoolean("autoSync", false),

@@ -74,19 +74,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
-import ru.familybudget.app.R
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.logic.BudgetControl
 import ru.familybudget.app.logic.BudgetPaceStatus
-import ru.familybudget.app.logic.BudgetPeriod
 import ru.familybudget.app.logic.Deposits
 import ru.familybudget.app.logic.Fmt
-import ru.familybudget.app.logic.Game
 import ru.familybudget.app.logic.Plans
-import ru.familybudget.app.logic.TrophyTier
-import ru.familybudget.app.logic.Verdict
 import ru.familybudget.app.logic.delta
-import java.time.LocalDate
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -114,112 +108,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     var quickPreselectedCat by remember { mutableStateOf<String?>(null) }
 
     if (showEditHeroDialog) {
-        var budgetTxt by remember(settings.monthlyBudget) {
-            mutableStateOf(if (settings.monthlyBudget > 0L) (settings.monthlyBudget / 100L).toString() else "")
-        }
-        var salTxt by remember(settings.monthlyIncome) {
-            mutableStateOf(if (settings.monthlyIncome > 0L) (settings.monthlyIncome / 100L).toString() else "")
-        }
-        var allwTxt by remember(settings.fixedAllowance) {
-            mutableStateOf(if (settings.fixedAllowance > 0L) (settings.fixedAllowance / 100L).toString() else "")
-        }
-        var bonusTxt by remember(settings.expectedBonus) {
-            mutableStateOf(if (settings.expectedBonus > 0L) (settings.expectedBonus / 100L).toString() else "")
-        }
-        var newBillName by remember { mutableStateOf("") }
-        var newBillAmt by remember { mutableStateOf("") }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showEditHeroDialog = false },
-            title = { Text("Бюджет и обязательные") },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    MoneyField(salTxt, { salTxt = it }, "Зарплата без премий ($cur)")
-                    MoneyField(allwTxt, { allwTxt = it }, "Пособие / доп. доход ($cur)")
-                    MoneyField(budgetTxt, { budgetTxt = it }, "План трат (если без дохода) ($cur)")
-                    MoneyField(bonusTxt, { bonusTxt = it }, "Ожидаемая премия ($cur)")
-
-                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                    val mandSum = mandatory.sumOf { it.amountCents }
-                    Text(
-                        "Обязательные расходы: ${Fmt.money(mandSum, cur, false)}",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "Вычитаются из дохода сразу, чтобы «Можно потратить» показывало чистые свободные деньги.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    mandatory.forEach { m ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                "${m.name} (${Fmt.money(m.amountCents, cur, false)})",
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            TextButton(onClick = { vm.deleteMandatory(m) }) { Text("✕") }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = newBillName,
-                            onValueChange = { newBillName = it },
-                            placeholder = { Text("Название") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1.3f)
-                        )
-                        androidx.compose.material3.OutlinedTextField(
-                            value = newBillAmt,
-                            onValueChange = { newBillAmt = it },
-                            placeholder = { Text("Сумма") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            val cents = Fmt.parseCents(newBillAmt) ?: 0L
-                            if (newBillName.isNotBlank() && cents > 0L) {
-                                vm.saveMandatory(
-                                    ru.familybudget.app.data.Mandatory(
-                                        name = newBillName.trim(),
-                                        day = 1,
-                                        amountCents = cents,
-                                        category = newBillName.trim()
-                                    )
-                                )
-                                newBillName = ""
-                                newBillAmt = ""
-                            }
-                        }
-                    ) { Text("+ Добавить обязательный расход") }
-                }
-            },
-            confirmButton = {
-                Button(onClick = {
-                    val b = Fmt.parseCents(budgetTxt) ?: settings.monthlyBudget
-                    val s = Fmt.parseCents(salTxt) ?: 0L
-                    val a = Fmt.parseCents(allwTxt) ?: 0L
-                    val e = Fmt.parseCents(bonusTxt) ?: 0L
-                    vm.saveProfile(settings.userName, s, b)
-                    vm.saveSalaryAndBonus(s, a, e, settings.bonusBase, settings.bonusPercent, settings.bonusDeductNdfl)
-                    showEditHeroDialog = false
-                }) { Text("Сохранить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEditHeroDialog = false }) { Text("Отмена") }
-            }
+        EditHeroBudgetDialog(
+            vm = vm,
+            settings = settings,
+            mandatory = mandatory,
+            cur = cur,
+            onDismiss = { showEditHeroDialog = false }
         )
     }
     val expenseCats = remember(categories) { Plans.orderedExpenseCategories(categories) }
@@ -227,81 +121,19 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         listOf("Продукты", "Транспорт", "Прочие расходы", "Покупки", "Сплит и рассрочки")
     }
     if (showQuickExpense) {
-        var quickCat by remember(quickPreselectedCat) {
-            mutableStateOf(quickPreselectedCat ?: expenseCats.firstOrNull() ?: "Продукты")
-        }
-        var quickAmt by remember { mutableStateOf("") }
-        var smartLine by remember { mutableStateOf("") }
-        ModalBottomSheet(onDismissRequest = { showQuickExpense = false; quickPreselectedCat = null }) {
-            Column(
-                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("⚡ Быстрый расход", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    TextButton(onClick = { showQuickExpense = false; quickPreselectedCat = null; vm.startNew(OpType.EXPENSE) }) {
-                        Text("Подробно →")
-                    }
-                }
-                TextField2(
-                    value = smartLine,
-                    onChange = { raw ->
-                        smartLine = raw
-                        val numMatch = Regex("""(\d+(?:[.,]\d{1,2})?)""").find(raw)
-                        if (numMatch != null) {
-                            quickAmt = numMatch.groupValues[1]
-                        }
-                        val wordPart = raw.replace(Regex("""\d+(?:[.,]\d{1,2})?"""), "").trim().lowercase()
-                        if (wordPart.length >= 2) {
-                            val matched = expenseCats.firstOrNull { it.lowercase().contains(wordPart) }
-                            if (matched != null) quickCat = matched
-                        }
-                    },
-                    label = "Быстрая строка (напр. продукты 1450)"
-                )
-                MoneyField(quickAmt, { quickAmt = it }, "Сумма ($cur)")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(200L, 500L, 1_000L, 2_000L, 5_000L).forEach { v ->
-                        FilterChip(
-                            selected = false,
-                            onClick = {
-                                val curRub = (Fmt.parseCents(quickAmt) ?: 0L) / 100L
-                                quickAmt = (curRub + v).toString()
-                            },
-                            label = { Text("+${v}") }
-                        )
-                    }
-                }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    expenseCats.take(8).forEach { c ->
-                        FilterChip(
-                            selected = quickCat == c,
-                            onClick = { quickCat = c },
-                            label = { Text(c) }
-                        )
-                    }
-                }
-                Button(
-                    onClick = {
-                        val cents = Fmt.parseCents(quickAmt) ?: 0L
-                        if (cents > 0L) {
-                            vm.quickAddExpense(cents, quickCat)
-                            showQuickExpense = false
-                        }
-                    },
-                    enabled = (Fmt.parseCents(quickAmt) ?: 0L) > 0L,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
-                    shape = RoundedCornerShape(50)
-                ) {
-                    Text("Записать (+10 XP)", fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
+        QuickExpenseSheet(
+            vm = vm,
+            expenseCats = expenseCats,
+            preselectedCat = quickPreselectedCat,
+            cur = cur,
+            onDismiss = { showQuickExpense = false; quickPreselectedCat = null }
+        )
     }
     val ym = vm.month
-    val today = remember { LocalDate.now() }
+    val today by vm.today.collectAsState()
+    val game by vm.gameState.collectAsState()
 
-    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym) {
+    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym, today) {
         Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today)
     }
     val prevExpense = remember(ops, ym) {
@@ -309,7 +141,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             .filter { it.type == OpType.EXPENSE }
             .sumOf { it.amountCents }
     }
-    val game = remember(ops, plans, mandatory) { Game.compute(ops, plans, mandatory, today) }
     val balance = remember(accounts, ops) { accounts.sumOf { it.initialCents } + ops.sumOf { it.delta() } }
     val depositInfos = remember(deposits, interest) { deposits.map { Deposits.info(it, interest) } }
     val savings = remember(depositInfos) { depositInfos.sumOf { it.balance } }
@@ -904,592 +735,52 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
         // 2а. Структура свободных расходов (свёрнута по умолчанию в 1 строчку) + Прогноз
         item(key = "spending_structure_and_forecast") {
-            val snap = budgetSnap
-            var expanded by remember { mutableStateOf(false) }
-            var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTH) }
-            val (periodTotal, shares) = remember(md.ops, selectedPeriod, today) {
-                BudgetControl.categoryBreakdown(md.ops, selectedPeriod, today)
-            }
-
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Sheet.glass(),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { expanded = !expanded }
-                            .padding(horizontal = 16.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "Структура расходов",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                money(periodTotal, false),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = AppColors.expense()
-                            )
-                            Text(
-                                if (expanded) "▴" else "▾",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(visible = expanded) {
-                        Column(
-                            Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf(BudgetPeriod.MONTH, BudgetPeriod.WEEK, BudgetPeriod.TODAY).forEach { p ->
-                                    val sel = selectedPeriod == p
-                                    Surface(
-                                        shape = RoundedCornerShape(50),
-                                        color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                        ),
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(50))
-                                            .clickable { selectedPeriod = p }
-                                    ) {
-                                        Text(
-                                            p.label,
-                                            modifier = Modifier.padding(vertical = 6.dp),
-                                            textAlign = TextAlign.Center,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                            color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (shares.isEmpty()) {
-                                Text(
-                                    "За период «${selectedPeriod.label}» свободных трат пока нет.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    shares.forEach { cat ->
-                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                            Row(
-                                                Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    cat.name,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    modifier = Modifier.weight(1f)
-                                                )
-                                                Text(
-                                                    "${money(cat.spentCents, false)} · ${BudgetControl.formatPercent(cat.percent)}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                            LinearProgressIndicator(
-                                                progress = { (cat.percent / 100.0).toFloat().coerceIn(0f, 1f) },
-                                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("Прогноз до конца месяца", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
-                                if (!snap.hasEnoughDataForForecast) {
-                                    Text(
-                                        "Недостаточно данных для точного прогноза — появится после 3 дней учёта расходов.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                } else {
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text("В среднем/день", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(money(snap.avgPerDay, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text("Прогноз трат", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                            Text(money(snap.projectedMonth, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                                        }
-                                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Text(
-                                                if (snap.projectedRemaining >= 0L) "Остаток" else "Превышение",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                            Text(
-                                                if (snap.projectedRemaining >= 0L) money(snap.projectedRemaining, false)
-                                                else "+${money(-snap.projectedRemaining, false)}",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (snap.projectedRemaining >= 0L) AppColors.income() else AppColors.expense()
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        "Ориентировочный расчёт по текущему темпу — не является гарантированным результатом.",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            SpendingStructureCard(
+                md = md,
+                snap = budgetSnap,
+                today = today,
+                iconOverrides = settings.categoryIcons,
+                money = { c, dec -> money(c, dec) }
+            )
         }
 
         // 2б. Объединённый блок: Таймлайн и обязательные платежи месяца (сворачиваемый)
         if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
             item(key = "timeline_and_bills") {
-                val billsOpen = settings.homeBillsExpanded
-                val paidBillsCount = mandatory.count { it.id in md.paid }
-                val allBills = remember(mandatory, md.paid) {
-                    mandatory.sortedBy { it.day }
-                }
-                val interestEvents = remember(depositInfos) {
-                    depositInfos.filter { it.expectedMonthly > 0L }.take(3)
-                }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    color = Sheet.glass(),
-                    border = BorderStroke(1.dp, Sheet.glassBorderBrush())
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().clickable { vm.setHomeBillsExpanded(!billsOpen) },
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    if (mandatory.isNotEmpty()) "Платежи в этом месяце ($paidBillsCount/${mandatory.size})"
-                                    else "Календарь платежей",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                if (mandatory.isNotEmpty()) {
-                                    Text(
-                                        if (md.summary.mandatoryUnpaid > 0) "Осталось оплатить: ${Fmt.money(md.summary.mandatoryUnpaid, cur, false)}"
-                                        else "Все платежи оплачены ✅",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (md.summary.mandatoryUnpaid > 0) AppColors.warning() else incomeColor
-                                    )
-                                }
-                            }
-                            Text(
-                                if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        androidx.compose.animation.AnimatedVisibility(visible = billsOpen) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                allBills.forEach { m ->
-                                    val isPaid = m.id in md.paid
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .clickable { vm.toggleMandatory(m, ym, !isPaid) }
-                                            .padding(vertical = 4.dp, horizontal = 2.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.weight(1f),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Icon(
-                                                imageVector = AppIcons.CheckBadge,
-                                                contentDescription = if (isPaid) "Оплачено" else "Не оплачено",
-                                                tint = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                            Text(
-                                                if (m.endDay > m.day) "с ${m.day} по ${m.endDay}" else "${m.day}-го",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                            Text(
-                                                m.name,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                        Text(
-                                            "−${money(m.amountCents, false)}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else expenseColor
-                                        )
-                                    }
-                                }
-                                interestEvents.forEach { info ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            "${info.deposit.payoutDay}-го 📈 % «${info.deposit.name}» (${if (info.deposit.compound) "на счёт" else "в доход"})",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            modifier = Modifier.weight(1f),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            "+${money(info.expectedMonthly, false)}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = incomeColor
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                TimelineAndBillsCard(
+                    vm = vm,
+                    mandatory = mandatory,
+                    md = md,
+                    ym = ym,
+                    depositInfos = depositInfos,
+                    billsOpen = settings.homeBillsExpanded,
+                    money = { c, dec -> money(c, dec) }
+                )
             }
         }
 
         // 5. Статус бюджета и прогресс плана (единый источник BudgetControl — 100% совпадает с «Можно потратить»)
         item(key = "budget_forecast_card") {
-            val snap = budgetSnap
-            var expanded by remember { mutableStateOf(false) }
-            val tone = when (snap.status) {
-                BudgetPaceStatus.ON_TRACK -> Tone.INCOME
-                BudgetPaceStatus.ABOVE_PACE, BudgetPaceStatus.RISK -> Tone.WARN
-                BudgetPaceStatus.EXCEEDED -> Tone.EXPENSE
-                BudgetPaceStatus.NO_BUDGET -> Tone.NEUTRAL
-            }
-            val title = when {
-                f.isPast -> "Итоги месяца"
-                !f.isCurrent -> "План по тратам"
-                snap.status == BudgetPaceStatus.ON_TRACK -> "Всё по плану"
-                snap.status == BudgetPaceStatus.ABOVE_PACE -> "Близко к лимиту"
-                snap.status == BudgetPaceStatus.RISK -> "Риск превышения"
-                snap.status == BudgetPaceStatus.EXCEEDED -> "Бюджет превышен"
-                else -> "Прогноз месяца"
-            }
-            val mandatoryPaid = (md.summary.mandatoryTotal - md.summary.mandatoryUnpaid).coerceAtLeast(0L)
-            val freeSpent = snap.spentMonth
-
-            Banner(title, tone) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (snap.monthlyLimit > 0L) {
-                        val fraction = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f)
-                        val animatedFraction by animateFloatAsState(
-                            targetValue = fraction,
-                            animationSpec = tween(450),
-                            label = "budgetProgress"
-                        )
-                        val leftPct = snap.leftPercent.toInt().coerceIn(0, 100)
-                        val over = snap.remainingMonth < 0L
-                        val leftAmount = snap.remainingMonth
-                        val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
-                        Row(
-                            Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                                    val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
-                                        width = 7.dp.toPx(),
-                                        cap = androidx.compose.ui.graphics.StrokeCap.Round
-                                    )
-                                    drawArc(
-                                        color = Color.White.copy(alpha = 0.35f),
-                                        startAngle = 0f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        style = stroke
-                                    )
-                                    drawArc(
-                                        color = ringColor,
-                                        startAngle = -90f,
-                                        sweepAngle = 360f * animatedFraction,
-                                        useCenter = false,
-                                        style = stroke
-                                    )
-                                }
-                                Text(
-                                    "${leftPct}%",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (over) expenseColor else MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    if (over) "Перерасход плана: ${Fmt.money(-leftAmount, cur, false)}"
-                                    else "Осталось по плану: ${Fmt.money(leftAmount, cur, false)}",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (over) expenseColor else incomeColor
-                                )
-                                Text(
-                                    "Потрачено ${Fmt.money(snap.spentMonth, cur, false)} из ${Fmt.money(snap.monthlyLimit, cur, false)} (${BudgetControl.formatPercent(snap.usedPercent)})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                val freeOverPlan = settings.monthlyIncome - md.budget
-                                if (settings.monthlyIncome > 0 && freeOverPlan > 0) {
-                                    Text(
-                                        "Сверх плана (от дохода): +${Fmt.money(freeOverPlan, cur, false)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        KeyValueRow("Потрачено за месяц", Fmt.money(md.summary.expense, cur, false))
-                    }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            if (f.isPast) "Итог месяца" else "Прогноз: ${Fmt.money(f.projectedExpense, cur, false)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            if (expanded) "Свернуть ▴" else "Подробнее ▾",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-
-                    androidx.compose.animation.AnimatedVisibility(visible = expanded) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
-                            if (md.summary.mandatoryTotal > 0L) {
-                                KeyValueRow(
-                                    "Обязательные платежи",
-                                    "${Fmt.money(mandatoryPaid, cur, false)} из ${Fmt.money(md.summary.mandatoryTotal, cur, false)}"
-                                )
-                                if (md.summary.mandatoryUnpaid > 0L) {
-                                    KeyValueRow(
-                                        "Ещё к оплате",
-                                        Fmt.money(md.summary.mandatoryUnpaid, cur, false),
-                                        AppColors.warning()
-                                    )
-                                }
-                            }
-                            KeyValueRow("Свободные траты", Fmt.money(freeSpent, cur, false))
-                            if (!f.isPast) {
-                                KeyValueRow(
-                                    "Потратим к концу месяца",
-                                    Fmt.money(f.projectedExpense, cur, false) + if (md.budget > 0) " из ${Fmt.money(md.budget, cur, false)}" else ""
-                                )
-                                if (f.isCurrent) {
-                                    KeyValueRow(
-                                        "Останется к концу месяца",
-                                        Fmt.money(f.projectedBalance, cur, false),
-                                        if (f.projectedBalance >= 0) incomeColor else expenseColor
-                                    )
-                                    if (!f.reliable) {
-                                        HelpText("В начале месяца прогноз ориентировочный — через пару дней он станет точнее.")
-                                    }
-                                }
-                            }
-                            if (prevExpense > 0L) {
-                                KeyValueRow("В прошлом месяце", Fmt.money(prevExpense, cur, false))
-                            }
-                        }
-                    }
-                }
-            }
+            BudgetForecastCard(
+                md = md,
+                snap = budgetSnap,
+                settings = settings,
+                prevExpense = prevExpense,
+                money = { c, dec -> money(c, dec) }
+            )
         }
 
         // 2в. Отдельный блок «Счета и накопления» (Карты + Вклады + Накопительные с ручной корректировкой)
         item(key = "accounts_and_savings_card") {
-            var showAdjustDialog by remember { mutableStateOf(false) }
-            val accBalances = remember(accounts, ops) {
-                accounts.map { it to ru.familybudget.app.logic.Stats.accountBalance(it, ops) }
-            }
-            val cardsTotal = accBalances.sumOf { it.second }
-            val depositsOnlyTotal = depositInfos.filter { !it.deposit.kind.startsWith("Накопительный") }.sumOf { it.balance }
-            val savingsAccTotal = depositInfos.filter { it.deposit.kind.startsWith("Накопительный") }.sumOf { it.balance }
-            val grandTotal = cardsTotal + savings
-
-            if (showAdjustDialog) {
-                val accInputs = remember(showAdjustDialog) {
-                    mutableStateMapOf<Long, String>().apply {
-                        accBalances.forEach { (acc, bal) ->
-                            put(acc.id, (bal / 100L).toString())
-                        }
-                    }
-                }
-                val depInputs = remember(showAdjustDialog) {
-                    mutableStateMapOf<Long, String>().apply {
-                        depositInfos.forEach { info ->
-                            put(info.deposit.id, (info.balance / 100L).toString())
-                        }
-                    }
-                }
-                androidx.compose.material3.AlertDialog(
-                    onDismissRequest = { showAdjustDialog = false },
-                    title = { Text("Скорректировать счета") },
-                    text = {
-                        Column(
-                            modifier = Modifier.verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (accBalances.isNotEmpty()) {
-                                Text("Карты и наличные", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                accBalances.forEach { (acc, _) ->
-                                    MoneyField(
-                                        value = accInputs[acc.id].orEmpty(),
-                                        onChange = { accInputs[acc.id] = it },
-                                        label = "${acc.name} ($cur)"
-                                    )
-                                }
-                            }
-                            if (depositInfos.isNotEmpty()) {
-                                Text("Вклады и накопительные", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                depositInfos.forEach { info ->
-                                    MoneyField(
-                                        value = depInputs[info.deposit.id].orEmpty(),
-                                        onChange = { depInputs[info.deposit.id] = it },
-                                        label = "${info.deposit.name} ($cur)"
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            accBalances.forEach { (acc, curBal) ->
-                                val target = Fmt.parseCents(accInputs[acc.id].orEmpty())
-                                if (target != null && target != curBal) {
-                                    val deltaOps = curBal - acc.initialCents
-                                    vm.saveAccount(acc.copy(initialCents = target - deltaOps), acc.name)
-                                }
-                            }
-                            depositInfos.forEach { info ->
-                                val target = Fmt.parseCents(depInputs[info.deposit.id].orEmpty())
-                                if (target != null && target != info.balance) {
-                                    vm.saveDeposit(info.deposit, target)
-                                }
-                            }
-                            showAdjustDialog = false
-                        }) { Text("Сохранить") }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showAdjustDialog = false }) { Text("Отмена") }
-                    }
-                )
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = Sheet.glass(),
-                border = BorderStroke(1.dp, Sheet.glassBorderBrush())
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                "Мои деньги",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Всего: ${money(grandTotal, false)}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = incomeColor
-                            )
-                        }
-                        TextButton(onClick = { showAdjustDialog = true }) {
-                            Text("✏️ Изменить")
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("💳 Карты и наличные", style = MaterialTheme.typography.bodyMedium)
-                        Text(money(cardsTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    }
-                    if (depositsOnlyTotal > 0L) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("🏦 Вклады", style = MaterialTheme.typography.bodyMedium)
-                            Text(money(depositsOnlyTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                    if (savingsAccTotal > 0L) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("💰 Накопительные счета", style = MaterialTheme.typography.bodyMedium)
-                            Text(money(savingsAccTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
-            }
+            AccountsAndSavingsCard(
+                vm = vm,
+                accounts = accounts,
+                ops = ops,
+                depositInfos = depositInfos,
+                savings = savings,
+                cur = cur,
+                money = { c, dec -> money(c, dec) }
+            )
         }
 
         // 3.5. Умные кнопки частых категорий (1А: 1 тап → сразу ввод суммы)
@@ -1548,7 +839,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val markedNoSpend = todayIso in settings.noSpendDays
             val isEvening = remember { java.time.LocalTime.now().hour >= 18 }
             val q1Done = todayOps.isNotEmpty() || markedNoSpend
-            val q2Done = q1Done && (f.safeDaily <= 0L || todayExpense <= f.safeDaily)
+            val q2Done = q1Done && (budgetSnap.dailyLimit <= 0L || budgetSnap.spentToday <= budgetSnap.dailyLimit)
             val q3Done = mandatory.isEmpty() || paidCount >= mandatory.size
             val doneCount = listOf(q1Done, q2Done, q3Done).count { it }
             val leftCount = 3 - doneCount
@@ -1622,187 +913,15 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 3.7. Компактный виджет «💳 Рассрочки и сплит» (как кредит: долг, дата платежа, комментарий)
+        // 3.7. Компактный виджет «💳 Рассрочки и сплит»
         item(key = "installments") {
-            var editInstallment by remember { mutableStateOf<ru.familybudget.app.data.InstallmentItem?>(null) }
-            var showInstallmentDialog by remember { mutableStateOf(false) }
-            val installments = settings.installments
-            val totalRemaining = installments.sumOf { (it.totalDebtCents - it.paidCents).coerceAtLeast(0L) }
-
-            if (showInstallmentDialog) {
-                val curItem = editInstallment
-                var title by remember(curItem) { mutableStateOf(curItem?.title.orEmpty()) }
-                var debt by remember(curItem) {
-                    val v = curItem?.let { (it.totalDebtCents - it.paidCents).coerceAtLeast(0L) } ?: 0L
-                    mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
-                }
-                var monthly by remember(curItem) {
-                    val v = curItem?.monthlyPaymentCents ?: 0L
-                    mutableStateOf(if (v > 0L) Fmt.plain(v) else "")
-                }
-                var payDay by remember(curItem) { mutableStateOf((curItem?.paymentDay ?: 10).toString()) }
-                var paymentsCountText by remember(curItem) {
-                    val c = curItem?.paymentsCount ?: 0
-                    mutableStateOf(if (c > 0) c.toString() else "")
-                }
-                var endMonth by remember(curItem) { mutableStateOf(curItem?.endMonth.orEmpty()) }
-                var linkToMandatory by remember(curItem) { mutableStateOf(curItem?.linkToMandatory ?: false) }
-                var comment by remember(curItem) { mutableStateOf(curItem?.comment.orEmpty()) }
-                val debtCents = Fmt.parseCents(debt) ?: 0L
-                val monthlyCents = Fmt.parseCents(monthly) ?: 0L
-                val dayNum = payDay.toIntOrNull()?.coerceIn(1, 31) ?: 10
-                val pCount = paymentsCountText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-                val validEndMonth = endMonth.isBlank() || endMonth.trim().matches(Regex("^\\d{4}-\\d{2}$"))
-
-                FormDialog(
-                    title = if (curItem == null) "Новая рассрочка / сплит" else "Рассрочка / сплит",
-                    onDismiss = { showInstallmentDialog = false; editInstallment = null },
-                    confirmEnabled = title.isNotBlank() && debtCents > 0L && validEndMonth,
-                    onConfirm = {
-                        vm.saveInstallment(
-                            ru.familybudget.app.data.InstallmentItem(
-                                id = curItem?.id ?: 0L,
-                                title = title.trim(),
-                                totalDebtCents = debtCents,
-                                paidCents = 0L,
-                                monthlyPaymentCents = monthlyCents,
-                                paymentDay = dayNum,
-                                comment = comment.trim(),
-                                paymentsCount = pCount,
-                                endMonth = endMonth.trim(),
-                                linkToMandatory = linkToMandatory
-                            )
-                        )
-                        showInstallmentDialog = false
-                        editInstallment = null
-                    },
-                    onDelete = if (curItem != null) ({
-                        vm.deleteInstallment(curItem.id)
-                        showInstallmentDialog = false
-                        editInstallment = null
-                    }) else null
-                ) {
-                    TextField2(title, { title = it }, "Название (напр. Яндекс Сплит, iPhone)")
-                    MoneyField(debt, { debt = it }, "Остаток долга, $cur")
-                    MoneyField(monthly, { monthly = it }, "Платёж в месяц, $cur")
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        androidx.compose.material3.OutlinedTextField(
-                            value = payDay,
-                            onValueChange = { if (it.length <= 2 && it.all { ch -> ch.isDigit() }) payDay = it },
-                            label = { Text("Число (1–31)") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                        androidx.compose.material3.OutlinedTextField(
-                            value = paymentsCountText,
-                            onValueChange = { v ->
-                                if (v.length <= 3 && v.all { ch -> ch.isDigit() }) {
-                                    paymentsCountText = v
-                                    val n = v.toIntOrNull()
-                                    if (n != null && n > 0) {
-                                        endMonth = java.time.YearMonth.now().plusMonths((n - 1).toLong()).toString()
-                                    }
-                                }
-                            },
-                            label = { Text("Кол-во платежей") },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    TextField2(endMonth, { endMonth = it }, "Дата окончания (ГГГГ-ММ)")
-                    Row(
-                        Modifier.fillMaxWidth().clickable { linkToMandatory = !linkToMandatory }.padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Checkbox(checked = linkToMandatory, onCheckedChange = { linkToMandatory = it })
-                        Column(Modifier.weight(1f)) {
-                            Text("Добавить в обязательные платежи", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                            Text(
-                                "Появится в «Платежах в этом месяце» с галочкой и в «Всё по плану»",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    TextField2(comment, { comment = it }, "Комментарий (опционально)", singleLine = false)
-                }
-            }
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                color = Sheet.glass(),
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-            ) {
-                Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CategoryBadge("Сплит и рассрочки", settings.categoryIcons, size = 30.dp)
-                            Column {
-                                Text("Рассрочки и сплит", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text(
-                                    if (installments.isEmpty()) "Добавьте рассрочку или сплит"
-                                    else "Остаток долга: ${money(totalRemaining, false)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        TextButton(onClick = { editInstallment = null; showInstallmentDialog = true }) {
-                            Text("+ Добавить")
-                        }
-                    }
-                    installments.sortedBy { it.paymentDay }.forEach { inst ->
-                        val rem = (inst.totalDebtCents - inst.paidCents).coerceAtLeast(0L)
-                        val progress = if (inst.totalDebtCents > 0L) (inst.paidCents.toFloat() / inst.totalDebtCents).coerceIn(0f, 1f) else 0f
-                        Column(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable { editInstallment = inst; showInstallmentDialog = true }
-                                .padding(vertical = 2.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(inst.title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                    val sub = buildString {
-                                        append("до ${inst.paymentDay} числа")
-                                        if (inst.monthlyPaymentCents > 0L) append(" · ${money(inst.monthlyPaymentCents, false)}/мес")
-                                        if (inst.endMonth.isNotBlank()) append(" · до ${inst.endMonth}")
-                                        if (inst.comment.isNotBlank()) append(" · ${inst.comment}")
-                                    }
-                                    Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Text(money(rem, false), fontWeight = FontWeight.Bold, color = if (rem == 0L) incomeColor else warnColor)
-                                    if (rem > 0L && inst.monthlyPaymentCents > 0L) {
-                                        Button(
-                                            onClick = { vm.payInstallment(inst.id, inst.monthlyPaymentCents) },
-                                            shape = RoundedCornerShape(50),
-                                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
-                                                containerColor = Color(0xFFD97706),
-                                                contentColor = Color.White
-                                            ),
-                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
-                                        ) { Text("Оплатить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false) }
-                                    }
-                                }
-                            }
-                            LinearProgressIndicator(
-                                progress = { progress },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
-                                color = if (rem == 0L) incomeColor else warnColor
-                            )
-                        }
-                    }
-                }
-            }
+            HomeInstallmentsCard(
+                vm = vm,
+                installments = settings.installments,
+                iconOverrides = settings.categoryIcons,
+                cur = cur,
+                money = { c, dec -> money(c, dec) }
+            )
         }
 
         // 4. Переключатель месяца + Сводка (Доходы / Расходы / Остаток)
@@ -1817,9 +936,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
                 MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    StatCard("↓ Доходы", Fmt.money(md.summary.income, cur, false), Modifier.weight(1f), Tone.INCOME)
-                    StatCard("↑ Расходы", Fmt.money(md.summary.expense, cur, false), Modifier.weight(1f), Tone.EXPENSE)
-                    StatCard("⚖️ Остаток", Fmt.money(md.summary.closing, cur, false), Modifier.weight(1f))
+                    StatCard("↓ Доходы", money(md.summary.income, false), Modifier.weight(1f), Tone.INCOME)
+                    StatCard("↑ Расходы", money(md.summary.expense, false), Modifier.weight(1f), Tone.EXPENSE)
+                    StatCard("⚖️ Остаток", money(md.summary.closing, false), Modifier.weight(1f))
                 }
             }
         }
@@ -1871,7 +990,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                sign + Fmt.money(op.amountCents, cur, false),
+                                if (hidden) money(op.amountCents, false) else sign + Fmt.money(op.amountCents, cur, false),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = amountColor
@@ -1911,309 +1030,32 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             item {
                 val totalExpectedMonthly = remember(depositInfos) { depositInfos.sumOf { it.expectedMonthly } }
                 Section("Накопления и вклады") {
-                    KeyValueRow("Общая сумма накоплений", Fmt.money(savings, cur, false), savingsColor)
-                    KeyValueRow("Ожидаемые проценты за месяц", "+" + Fmt.money(totalExpectedMonthly, cur, false), incomeColor)
+                    KeyValueRow("Общая сумма накоплений", money(savings, false), savingsColor)
+                    KeyValueRow(
+                        "Ожидаемые проценты за месяц",
+                        if (hidden) money(totalExpectedMonthly, false) else "+" + Fmt.money(totalExpectedMonthly, cur, false),
+                        incomeColor
+                    )
                 }
             }
         }
 
         // 11. Прогресс уровня, задания и достижения
         item {
-            val animatedXp by animateFloatAsState(
-                targetValue = game.progress,
-                animationSpec = tween(450),
-                label = "xpProgress"
+            HomeGamificationSection(
+                game = game,
+                hasPlan = md.hasPlan,
+                canPlan = canPlan,
+                hasOpToday = ops.any { it.date == todayDay },
+                mandatoryTotalCount = mandatory.size,
+                mandatoryPaidCount = paidCount,
+                hasBudget = md.budget > 0,
+                withinBudget = md.summary.expense <= md.budget,
+                onOpenPlan = { vm.openPlan(ym) },
+                onAddOperation = { vm.startNew() }
             )
-            Section("Задания и достижения · ${game.badges.count { it.unlocked }} из ${game.badges.size}") {
-                LinearProgressIndicator(
-                    progress = { animatedXp },
-                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp))
-                )
-                HelpText("⭐ ${game.xp} XP · ещё ${game.xpToNext} до уровня ${game.level + 1}")
-                QuestRow(md.hasPlan, "План на месяц", "+100 XP", if (!md.hasPlan && canPlan) "Создать" else null) { vm.openPlan(ym) }
-                QuestRow(ops.any { it.date == todayDay }, "Записать траты за сегодня", "+10 XP", "Добавить") { vm.startNew() }
-                if (mandatory.isNotEmpty()) {
-                    QuestRow(paidCount == mandatory.size, "Платежи оплачены: $paidCount из ${mandatory.size}", "+15 XP", null) {}
-                }
-                if (md.budget > 0) {
-                    QuestRow(md.summary.expense <= md.budget, "Уложиться в план месяца", "🏅", null) {}
-                }
-                HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
-                // Сводка трофеев в стиле PS5: Платина / Золото / Серебро / Бронза
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        TrophyTier.PLATINUM,
-                        TrophyTier.GOLD,
-                        TrophyTier.SILVER,
-                        TrophyTier.BRONZE
-                    ).forEach { tier ->
-                        val earned = game.badges.count { it.tier == tier && it.unlocked }
-                        val total = game.badges.count { it.tier == tier }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Image(
-                                painter = painterResource(trophyDrawable(tier)),
-                                contentDescription = tier.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(22.dp).clip(CircleShape)
-                            )
-                            Text(
-                                "$earned/$total",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-                var selectedBadge by remember { mutableStateOf<ru.familybudget.app.logic.Badge?>(null) }
-                selectedBadge?.let { b ->
-                    androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { selectedBadge = null },
-                        icon = {
-                            Image(
-                                painter = painterResource(trophyDrawable(b.tier)),
-                                contentDescription = b.tier.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(64.dp)
-                                    .clip(CircleShape)
-                                    .alpha(if (b.unlocked) 1f else 0.45f)
-                            )
-                        },
-                        title = { Text(b.title, textAlign = TextAlign.Center) },
-                        text = {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(
-                                    "${b.tier.label} · +${b.tier.xp} XP · " +
-                                        if (b.unlocked) "✅ Получено" else "🔒 Не получено",
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (b.unlocked) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                if (b.hint.isNotBlank()) {
-                                    Text(b.hint, textAlign = TextAlign.Center)
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(onClick = { selectedBadge = null }) { Text("Отлично") }
-                        }
-                    )
-                }
-                var trophiesExpanded by remember { mutableStateOf(false) }
-                Row(
-                    Modifier.fillMaxWidth().clickable { trophiesExpanded = !trophiesExpanded },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Трофеи (${game.badges.count { it.unlocked }}/${game.badges.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        InfoHintIcon(
-                            "Получайте бронзовые (+15 XP), серебряные (+30 XP), золотые (+90 XP) и платиновый (+300 XP) трофеи за ведение бюджета, серию дней и выполнение плана.",
-                            title = "Система трофеев"
-                        )
-                    }
-                    Text(
-                        if (trophiesExpanded) "Свернуть ▴" else "Развернуть ▾",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                androidx.compose.animation.AnimatedVisibility(visible = trophiesExpanded) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    val hasUnlockedPlatinum = remember(game.badges) {
-                        game.badges.any { it.unlocked && it.tier == TrophyTier.PLATINUM }
-                    }
-                    // Статичный мягкий акцент вместо бесконечной анимации (экономит GPU и заряд АКБ)
-                    val platScale = if (hasUnlockedPlatinum) 1.03f else 1.0f
-                    val platGlowAlpha = if (hasUnlockedPlatinum) 0.55f else 0f
-                    game.badges.chunked(3).forEach { rowBadges ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            rowBadges.forEach { b ->
-                        val cardTone = when {
-                            !b.unlocked -> Sheet.glass()
-                            b.tier == TrophyTier.PLATINUM -> AppColors.accentBlue()
-                            b.tier == TrophyTier.GOLD -> Sheet.tone(Tone.SAVINGS)
-                            b.tier == TrophyTier.SILVER -> Sheet.glass()
-                            else -> Sheet.tone(Tone.WARN)
-                        }
-                        val badgeBg = when (b.tier) {
-                            TrophyTier.GOLD -> Color(0xFFFFD54F).copy(alpha = if (b.unlocked) 0.35f else 0.14f)
-                            TrophyTier.SILVER -> Color(0xFFB0BEC5).copy(alpha = if (b.unlocked) 0.38f else 0.14f)
-                            TrophyTier.BRONZE -> Color(0xFFD78852).copy(alpha = if (b.unlocked) 0.32f else 0.14f)
-                            TrophyTier.PLATINUM -> Color(0xFF4FC3F7).copy(alpha = platGlowAlpha)
-                        }
-                        Surface(
-                            modifier = Modifier.weight(1f).height(132.dp).clickable { selectedBadge = b },
-                            shape = RoundedCornerShape(16.dp),
-                            color = cardTone,
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(
-                                if (b.tier == TrophyTier.PLATINUM) 1.6.dp else 1.dp,
-                                if (b.tier == TrophyTier.PLATINUM) {
-                                    androidx.compose.ui.graphics.SolidColor(Color(0xFF81D4FA).copy(alpha = platGlowAlpha))
-                                } else {
-                                    Sheet.glassBorderBrush()
-                                }
-                            )
-                        ) {
-                            Column(
-                                Modifier.fillMaxSize().padding(8.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                if (b.tier == TrophyTier.PLATINUM) {
-                                    // Платиновый трофей: ТОЛЬКО яркий анимированный кубок с сиянием
-                                    Box(
-                                        modifier = Modifier.size(50.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier
-                                                .size(46.dp)
-                                                .graphicsLayer {
-                                                    scaleX = platScale
-                                                    scaleY = platScale
-                                                },
-                                            shape = CircleShape,
-                                            color = badgeBg
-                                        ) {}
-                                        Image(
-                                            painter = painterResource(R.drawable.trophy_platinum),
-                                            contentDescription = b.tier.label,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(CircleShape)
-                                                .graphicsLayer {
-                                                    scaleX = platScale
-                                                    scaleY = platScale
-                                                }
-                                                .alpha(if (b.unlocked) 1f else 0.72f)
-                                        )
-                                    }
-                                } else {
-                                    // Уникальная иконка достижения в стиле PS5 + значок кубка (Бронза/Серебро/Золото)
-                                    Box(
-                                        modifier = Modifier.size(50.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Surface(
-                                            modifier = Modifier.size(44.dp),
-                                            shape = CircleShape,
-                                            color = badgeBg,
-                                            border = BorderStroke(1.dp, Sheet.glassBorderBrush())
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                OrigamiTrophyIcon(
-                                                    title = b.title,
-                                                    unlocked = b.unlocked,
-                                                    modifier = Modifier.size(28.dp)
-                                                )
-                                            }
-                                        }
-                                        Surface(
-                                            modifier = Modifier
-                                                .size(20.dp)
-                                                .align(Alignment.BottomEnd),
-                                            shape = CircleShape,
-                                            color = Sheet.glass(),
-                                            contentColor = MaterialTheme.colorScheme.onSurface,
-                                            border = BorderStroke(0.8.dp, Sheet.glassBorderBrush())
-                                        ) {
-                                            Image(
-                                                painter = painterResource(trophyDrawable(b.tier)),
-                                                contentDescription = b.tier.label,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .clip(CircleShape)
-                                                    .alpha(if (b.unlocked) 1f else 0.45f)
-                                            )
-                                        }
-                                    }
-                                }
-                                Text(
-                                    b.title,
-                                    fontSize = 11.sp,
-                                    textAlign = TextAlign.Center,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (b.unlocked) FontWeight.SemiBold else FontWeight.Normal,
-                                    color = if (b.unlocked) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    "+${b.tier.xp} XP",
-                                    fontSize = 9.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                            }
-                            repeat(3 - rowBadges.size) {
-                                Spacer(Modifier.weight(1f))
-                            }
-                        }
-                    }
-                }
-                }
-            }
         }
     }
-    }
-}
-
-private fun trophyDrawable(tier: TrophyTier): Int = when (tier) {
-    TrophyTier.PLATINUM -> R.drawable.trophy_platinum
-    TrophyTier.GOLD -> R.drawable.trophy_gold
-    TrophyTier.SILVER -> R.drawable.trophy_silver
-    TrophyTier.BRONZE -> R.drawable.trophy_bronze
-}
-
-private fun levelDrawable(level: Int): Int = when {
-    level >= 7 -> R.drawable.level_platinum
-    level >= 5 -> R.drawable.level_gold
-    level >= 3 -> R.drawable.level_silver
-    else -> R.drawable.level_bronze
-}
-
-@Composable
-private fun QuestRow(done: Boolean, title: String, reward: String, action: String?, onAction: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Icon(
-            imageVector = AppIcons.CheckBadge,
-            contentDescription = if (done) "Выполнено" else "Не выполнено",
-            tint = if (done) AppColors.income() else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-            modifier = Modifier.size(22.dp)
-        )
-        Text(
-            title,
-            modifier = Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-        )
-        if (!done && action != null) {
-            Button(onClick = onAction, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)) { Text(action, fontSize = 12.sp) }
-        } else {
-            Text(reward, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
     }
 }
 

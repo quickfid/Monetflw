@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,7 +30,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
@@ -37,7 +40,6 @@ import ru.familybudget.app.data.OpType
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.logic.Stats
-import java.time.LocalDate
 
 /** Вкладка «Отчёты»: переключатель Месяц / Год и кнопка выгрузки красивого отчёта в таблицу. */
 @Composable
@@ -70,6 +72,8 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val plans by vm.plans.collectAsState()
     val settings by vm.settings.collectAsState()
     val cur = settings.currency
+    val hidden = settings.hideAmounts
+    fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val ym = vm.month
     var showIncome by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val type = if (showIncome) OpType.INCOME else OpType.EXPENSE
@@ -85,7 +89,7 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val limitRows = remember(limits) {
         limits.filter { it.value > 0 }.toList().sortedBy { Fmt.planRank(it.first) }
     }
-    val today = remember { LocalDate.now() }
+    val today by vm.today.collectAsState()
     val elapsed = Stats.elapsedDays(ym, today)
     val isCurrentMonth = ym == java.time.YearMonth.from(today)
     val expenseColor = AppColors.expense()
@@ -112,21 +116,21 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 } else {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         DonutChart(stats.map { it.sum.toFloat() }, AppColors.chart)
-                        Text(Fmt.money(total, cur, false), fontWeight = FontWeight.Bold)
+                        Text(money(total), fontWeight = FontWeight.Bold)
                     }
                     stats.forEachIndexed { i, s ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).background(AppColors.chart[i % AppColors.chart.size], CircleShape))
                             Spacer(Modifier.width(8.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(Fmt.emoji(s.name) + " " + s.name, fontWeight = FontWeight.Medium)
+                            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                Text(Fmt.emoji(s.name) + " " + s.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     "${s.count} · ${Fmt.percent(s.share)}",
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(Fmt.money(s.sum, cur, false), fontWeight = FontWeight.SemiBold, color = if (showIncome) incomeColor else expenseColor)
+                            Text(money(s.sum), fontWeight = FontWeight.SemiBold, color = if (showIncome) incomeColor else expenseColor)
                         }
                     }
                 }
@@ -141,7 +145,7 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         val labels = daily.indices.map { d -> if ((d + 1) == 1 || (d + 1) % 5 == 0) (d + 1).toString() else "" }
                         BarChart(daily, labels, expenseColor)
                         val maxDay = daily.indices.maxByOrNull { daily[it] } ?: 0
-                        KeyValueRow("Самый затратный день", "${maxDay + 1}-е · " + Fmt.money(daily[maxDay], cur, false))
+                        KeyValueRow("Самый затратный день", "${maxDay + 1}-е · " + money(daily[maxDay]))
                     }
                 }
             }
@@ -160,19 +164,26 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             val warn = !over && fraction >= 0.85f
                             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(Fmt.emoji(name) + " " + name, fontWeight = FontWeight.Medium)
-                                    Text(Fmt.money(spent, cur, false) + " / " + Fmt.money(limit, cur, false), fontSize = 13.sp)
+                                    Text(
+                                        Fmt.emoji(name) + " " + name,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Text(money(spent) + " / " + money(limit), fontSize = 13.sp)
                                 }
                                 LinearProgressIndicator(
                                     progress = { fraction },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                                    color = if (over) expenseColor else if (warn) AppColors.warning() else MaterialTheme.colorScheme.primary
+                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                                    color = if (over) expenseColor else if (warn) AppColors.warning() else MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
                                 )
                                 if (isCurrentMonth && elapsed >= 5 && !over && !Fmt.isBill(name)) {
                                     val projected = Stats.projectCategory(spent, elapsed, ym.lengthOfMonth())
                                     if (projected > limit) {
                                         Text(
-                                            "🔮 К концу месяца выйдет около " + Fmt.money(projected, cur, false),
+                                            "🔮 К концу месяца выйдет около " + money(projected),
                                             fontSize = 12.sp,
                                             color = AppColors.warning()
                                         )

@@ -57,8 +57,8 @@ data class BudgetSnapshot(
  */
 object BudgetControl {
 
-    fun isFreeExpense(op: Operation): Boolean =
-        op.type == OpType.EXPENSE && op.mandatoryId == null
+    fun isFreeExpense(op: Operation, mandatoryOpIds: Set<Long> = emptySet()): Boolean =
+        op.type == OpType.EXPENSE && op.mandatoryId == null && op.id !in mandatoryOpIds
 
     fun compute(
         md: MonthData,
@@ -86,7 +86,7 @@ object BudgetControl {
         val mandatoryTotal = md.summary.mandatoryTotal
         val monthlyLimit = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
 
-        val freeOps = md.ops.filter { isFreeExpense(it) }
+        val freeOps = md.ops.filter { isFreeExpense(it, md.mandatoryOpIds) }
         val spentMonth = freeOps.sumOf { it.amountCents }
         val remainingMonth = monthlyLimit - spentMonth
 

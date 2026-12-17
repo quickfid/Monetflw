@@ -152,4 +152,42 @@ class LogicTests {
         assertEquals(19_99L, ru.familybudget.app.data.SheetsSync.parseRemoteCents(19.99))
         assertEquals(0L, ru.familybudget.app.data.SheetsSync.parseRemoteCents("abc"))
     }
+
+    @Test
+    fun bankPushParserPreservesPurchasesWithBonusTailAndUsesWordBoundaries() {
+        // Реальная покупка с хвостом о начисленных бонусах / кэшбэке не должна отбрасываться
+        val withBonus = BankPushParser.parsePayment("Т-Банк", "Покупка 1 250 ₽ · Пятёрочка. Начислено 12 бонусов")
+        assertTrue(withBonus != null)
+        assertEquals(125_000L, withBonus!!.amountCents)
+        assertEquals("Продукты", withBonus.category)
+
+        val withCashback = BankPushParser.parsePayment("Альфа-Банк", "Оплата 500 ₽ Магнит · Кэшбэк +5 ₽")
+        assertTrue(withCashback != null)
+        assertEquals(50_000L, withCashback!!.amountCents)
+        assertEquals("Продукты", withCashback.category)
+
+        // Чистые уведомления о начислении бонусов по-прежнему игнорируются
+        assertEquals(null, BankPushParser.parsePayment("СберБанк", "Вам начислено 500 бонусов Спасибо"))
+
+        // Короткие аббревиатуры («t2», «мтс») не срабатывают внутри других слов
+        val part2 = BankPushParser.parsePayment("Т-Банк", "Покупка 990 ₽ · Part2 Store")
+        assertEquals("Прочие расходы", part2?.category)
+        val t2Real = BankPushParser.parsePayment("СберБанк", "Оплата 600 ₽ T2")
+        assertEquals("Связь и интернет", t2Real?.category)
+    }
+
+    @Test
+    fun accountBalanceIsCaseInsensitiveAndCsvEscapesSpecialChars() {
+        val acc = Account(id = 1, name = "Карта", initialCents = 10_000L)
+        val day = LocalDate.of(2026, 5, 10).toEpochDay()
+        val ops = listOf(
+            Operation(id = 1, date = day, amountCents = 5_000L, type = OpType.INCOME, category = "Зарплата", account = "карта", comment = "Премия; \"май\"\nстрока 2"),
+            Operation(id = 2, date = day, amountCents = 2_000L, type = OpType.EXPENSE, category = "Продукты", account = "КАРТА")
+        )
+        assertEquals(13_000L, Stats.accountBalance(acc, ops))
+
+        val csv = ru.familybudget.app.data.BackupManager.buildCsv(ops)
+        assertTrue(csv.startsWith("\uFEFF"))
+        assertTrue(csv.contains("\"Премия; \"\"май\"\"\nстрока 2\""))
+    }
 }

@@ -124,4 +124,61 @@ class BudgetControlTest {
         assertEquals(29, snap.daysLeft)
         assertEquals(1_000_00L, snap.dailyLimit)
     }
+
+    @Test
+    fun `manually paid mandatory payment without mandatoryId is not subtracted twice`() {
+        val today = LocalDate.of(2026, 5, 9)
+        val rent = Mandatory(id = 1, name = "Аренда квартиры", day = 5, amountCents = 50_000_00L, category = "Аренда квартиры")
+        val (mdUnpaid, st) = makeMonthData(
+            ops = listOf(
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 10_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта", person = "Антон")
+            ),
+            mandatory = listOf(rent),
+            today = today,
+            monthlyIncome = 150_000_00L
+        )
+        val snapUnpaid = BudgetControl.compute(mdUnpaid, st, today)
+
+        // Оплата аренды записана вручную / через бота без привязки mandatoryId
+        val (mdManualPaid, _) = makeMonthData(
+            ops = listOf(
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 10_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта", person = "Антон"),
+                Operation(id = 2, date = today.toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Аренда квартиры", account = "Карта", person = "Антон", mandatoryId = null)
+            ),
+            mandatory = listOf(rent),
+            today = today,
+            monthlyIncome = 150_000_00L
+        )
+        val snapManualPaid = BudgetControl.compute(mdManualPaid, st, today)
+
+        assertTrue(1L in mdManualPaid.paid)
+        assertTrue(2L in mdManualPaid.mandatoryOpIds)
+        assertEquals(snapUnpaid.monthlyLimit, snapManualPaid.monthlyLimit)
+        assertEquals(snapUnpaid.spentMonth, snapManualPaid.spentMonth)
+        assertEquals(snapUnpaid.remainingMonth, snapManualPaid.remainingMonth)
+    }
+
+    @Test
+    fun `expired mandatory installment is excluded from current month budget`() {
+        val today = LocalDate.of(2026, 5, 9)
+        val ym = YearMonth.of(2026, 5)
+        val split = Mandatory(id = 7, name = "Сплит телефон", day = 10, amountCents = 15_000_00L, category = "Сплит и рассрочки")
+        val settings = AppSettings(
+            monthlyIncome = 100_000_00L,
+            mandatoryEndMonths = mapOf("сплит телефон" to "2026-04")
+        )
+        val md = Plans.monthData(
+            ops = emptyList(),
+            accounts = listOf(Account(id = 1, name = "Карта", initialCents = 0L)),
+            mandatory = listOf(split),
+            plans = emptyList(),
+            categories = emptyList(),
+            settings = settings,
+            ym = ym,
+            today = today
+        )
+        val snap = BudgetControl.compute(md, settings, today)
+        assertEquals(0L, snap.mandatoryTotal)
+        assertEquals(100_000_00L, snap.monthlyLimit)
+    }
 }
