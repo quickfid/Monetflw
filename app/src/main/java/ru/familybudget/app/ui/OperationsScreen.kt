@@ -119,37 +119,17 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
     Box(Modifier.fillMaxSize().padding(padding)) {
     Column(Modifier.fillMaxSize()) {
-        // Закреплённая шапка: переключатель месяца + кнопка «+» (всегда под рукой и не перекрывает суммы)
-        Row(
+        // Закреплённая шапка: переключатель месяца в стиле Thermal Atelier
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)
         ) {
             MonthSwitcher(
                 title = Fmt.monthTitle(ym),
                 onPrev = { vm.shiftMonth(-1) },
-                onNext = { vm.shiftMonth(1) },
-                modifier = Modifier.weight(1f)
+                onNext = { vm.shiftMonth(1) }
             )
-            Surface(
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(CircleShape)
-                    .clickable { vm.startNew() },
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                shadowElevation = 4.dp
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        AppIcons.Add,
-                        contentDescription = "Добавить операцию"
-                    )
-                }
-            }
         }
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
@@ -160,10 +140,10 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
             val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                border = BorderStroke(1.dp, Sheet.border())
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -384,34 +364,37 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            Fmt.date(day),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f)
+                            Fmt.date(day).uppercase(),
+                            fontFamily = AtelierMonoFamily,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.6.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             if (hidden) money(dayTotal, false) else (if (dayTotal > 0) "+" else "") + Fmt.money(dayTotal, cur, false),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = AtelierMonoFamily,
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                        border = BorderStroke(1.dp, Sheet.border()),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                             dayOps.forEachIndexed { idx, op ->
                                 key(op.id) {
-                                    if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
+                                    if (idx > 0) AtelierDottedDivider()
                                     SwipeableOperationRow(
                                         op = op,
                                         currency = cur,

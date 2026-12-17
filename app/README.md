@@ -1,7 +1,7 @@
 # Monetflw (`ru.familybudget.app`) — Архитектура модуля `app`
 
 Android-приложение для учёта семейного бюджета на **Kotlin + Jetpack Compose + Room + DataStore**.
-Дизайн-система: палитра **Indigo & Lavender**, шрифт **Manrope** (5 начертаний офлайн в `res/font/`), макет **Clean Compact**, векторная система иконок **Porcelain-Origami** (`AppIcons.kt` + `CategoryIcons.kt`, без эмодзи в UI).
+Дизайн-система: **Thermal Atelier (2026)** — матовая бумага/угольный графит + сигнальный вермильон (`#E63B2E`) + типографский зелёный, шрифты **Manrope** (5 начертаний офлайн) и **Monospace** для штампов, перфорированный тикет бюджета с 31-дневной спектрограммой трат, векторные иконки **Porcelain-Origami** (`AppIcons.kt` + `CategoryIcons.kt`, без эмодзи в UI).
 
 ## 1. Ядро и состояние (`ru.familybudget.app`)
 
@@ -39,7 +39,7 @@ Android-приложение для учёта семейного бюджета
 
 ## 4. Интерфейс (`ru.familybudget.app.ui`)
 
-- **Оболочка и тема:** `Theme.kt`, `Common.kt`, `AppShellComponents.kt`, `AppIcons.kt`, `CategoryIcons.kt`, `TrophyOrigamiIcons.kt`, `Charts.kt`.
+- **Оболочка и тема:** `Theme.kt`, `AtelierComponents.kt`, `Common.kt`, `AppShellComponents.kt`, `AppIcons.kt`, `CategoryIcons.kt`, `TrophyOrigamiIcons.kt`, `Charts.kt`.
 - **Главная:** `HomeScreen.kt`, `HomeHeroSection.kt`, `HomeBudgetCards.kt`, `HomeAccountsCard.kt`, `HomeInstallmentsCard.kt`, `HomeGamificationSection.kt`, `HomeDialogs.kt`.
 - **План и онбординг:** `PlanScreen.kt`, `OnboardingScreen.kt`, `FixedPaymentsDialog.kt`.
 - **Операции:** `OperationsScreen.kt`, `OperationRowItem.kt`, `OperationEditor.kt`.
@@ -49,5 +49,5 @@ Android-приложение для учёта семейного бюджета
 ## 5. Правила разработки и UI
 
 - Тяжёлые агрегации месяца считаются на `Dispatchers.Default` в `BudgetViewModel.monthState`, а не на UI-потоке.
-- Полупрозрачные стеклянные карточки (`Sheet.glass()`) и `Color.Transparent` всегда используют `shadowElevation = 0.dp` (иначе Android рисует серый внутренний прямоугольник).
+- Все поверхности Thermal Atelier — матовые, без градиентных подложек и `shadowElevation = 0.dp` на прозрачных карточках.
 - Все иконки интерфейса — векторные `AppIcons.*` / `CategoryBadge` (без системных эмодзи).

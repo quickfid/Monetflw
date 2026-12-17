@@ -143,24 +143,33 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 ) {
                     Column(
                         Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
+                        Text(
+                            "MONETFLW // ${ym.monthValue.toString().padStart(2, '0')}·${(ym.year % 100).toString().padStart(2, '0')}",
+                            fontFamily = AtelierMonoFamily,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
                         Text(
                             if (settings.userName.isBlank()) "Добрый день" else "Привет, ${settings.userName}",
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Image(
                                 painter = painterResource(levelDrawable(game.level)),
                                 contentDescription = "Уровень ${game.level}",
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(18.dp).clip(CircleShape)
+                                modifier = Modifier.size(16.dp).clip(CircleShape)
                             )
                             Text(
                                 "Ур. ${game.level} · ${game.title} ·",
@@ -172,23 +181,24 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Icon(
                                 imageVector = AppIcons.Flame,
                                 contentDescription = "Серия дней",
-                                tint = warnColor,
+                                tint = AppColors.expense(),
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 "${game.streak} дн.",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
+                                fontFamily = AtelierMonoFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
                             )
                         }
                     }
                     Surface(
-                        shape = CircleShape,
+                        shape = RoundedCornerShape(11.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, Sheet.glassBorderBrush()),
+                        border = BorderStroke(1.dp, Sheet.border()),
                         modifier = Modifier.size(40.dp).bouncyClickable { vm.toggleHideAmounts() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -203,10 +213,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
                         val showCount = !vm.syncing && unsynced > 0
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = RoundedCornerShape(11.dp),
                             color = Sheet.glass(),
                             contentColor = MaterialTheme.colorScheme.primary,
-                            border = BorderStroke(1.dp, Sheet.glassBorderBrush()),
+                            border = BorderStroke(1.dp, Sheet.border()),
                             modifier = (if (showCount) Modifier.height(40.dp) else Modifier.size(40.dp))
                                 .bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
                         ) {
@@ -224,8 +234,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 if (showCount) {
                                     Text(
                                         unsynced.toString(),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontFamily = AtelierMonoFamily,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -236,7 +247,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 2. Главная карточка контроля бюджета со встроенным переключателем месяца
+            // 2. Главный тикет бюджета Thermal Atelier со спектрограммой 31 дня и перфорацией
             item(key = "hero_balance") {
                 HomeHeroBudgetCard(
                     vm = vm,
@@ -251,87 +262,78 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     onPrevMonth = { vm.shiftMonth(-1) },
                     onNextMonth = { vm.shiftMonth(1) },
                     onEditHero = { showEditHeroDialog = true },
-                    money = { c, dec -> money(c, dec) }
+                    money = { c, dec -> money(c, dec) },
+                    paceComparison = monthState.paceComparison
                 )
             }
 
-            // 3. Быстрые действия (− Расход / + Доход / ⇄ Перевод) + частые категории в 1 тап
+            // 3. Тактильные быстрые действия (− Расход / + Доход / ⇄) + моно-штампы частых категорий
             item(key = "quick_actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
-                            modifier = Modifier.weight(1f).height(48.dp).bouncyClickable { showQuickExpense = true },
-                            shape = RoundedCornerShape(50),
-                            color = Sheet.tone(Tone.EXPENSE),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
+                            modifier = Modifier.weight(1f).height(46.dp).bouncyClickable { showQuickExpense = true },
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            contentColor = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
                         ) {
                             Row(
                                 Modifier.fillMaxSize(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
-                                Surface(
-                                    modifier = Modifier.size(22.dp),
-                                    shape = CircleShape,
-                                    color = expenseColor.copy(alpha = 0.26f)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("−", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = expenseColor)
-                                    }
-                                }
+                                Text("−", fontWeight = FontWeight.Black, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
                                 Text(
-                                    "Расход",
+                                    "РАСХОД",
+                                    fontFamily = AtelierMonoFamily,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 0.8.sp,
                                     maxLines = 1,
                                     softWrap = false,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.surface
                                 )
                             }
                         }
                         Surface(
-                            modifier = Modifier.weight(1f).height(48.dp).bouncyClickable { vm.startNew(OpType.INCOME) },
-                            shape = RoundedCornerShape(50),
-                            color = Sheet.tone(Tone.INCOME),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                            ) {
-                                Surface(
-                                    modifier = Modifier.size(22.dp),
-                                    shape = CircleShape,
-                                    color = incomeColor.copy(alpha = 0.26f)
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text("+", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = incomeColor)
-                                    }
-                                }
-                                Text(
-                                    "Доход",
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier.width(54.dp).height(48.dp).bouncyClickable { vm.startNew(OpType.TRANSFER) },
-                            shape = RoundedCornerShape(50),
+                            modifier = Modifier.weight(1f).height(46.dp).bouncyClickable { vm.startNew(OpType.INCOME) },
+                            shape = RoundedCornerShape(12.dp),
                             color = Sheet.glass(),
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
+                            border = BorderStroke(1.dp, Sheet.border())
+                        ) {
+                            Row(
+                                Modifier.fillMaxSize(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Text("+", fontWeight = FontWeight.Black, fontSize = 16.sp, color = incomeColor)
+                                Text(
+                                    "ДОХОД",
+                                    fontFamily = AtelierMonoFamily,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 0.8.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier.width(50.dp).height(46.dp).bouncyClickable { vm.startNew(OpType.TRANSFER) },
+                            shape = RoundedCornerShape(12.dp),
+                            color = Sheet.glass(),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, Sheet.border())
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
                                     "⇄",
-                                    fontSize = 18.sp,
+                                    fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -344,37 +346,37 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             verticalAlignment = Alignment.Top
                         ) {
                             topCats.forEach { cat ->
-                                Column(
+                                Surface(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
                                         .bouncyClickable {
                                             quickPreselectedCat = cat
                                             showQuickExpense = true
-                                        }
-                                        .padding(horizontal = 2.dp, vertical = 2.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        },
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Sheet.glass(),
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    border = BorderStroke(1.dp, Sheet.border())
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = Sheet.glass(),
-                                        contentColor = MaterialTheme.colorScheme.onSurface,
-                                        border = BorderStroke(1.1.dp, Sheet.glassBorderBrush())
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
-                                        Box(Modifier.padding(4.dp), contentAlignment = Alignment.Center) {
-                                            CategoryBadge(cat, settings.categoryIcons, size = 34.dp)
-                                        }
+                                        CategoryBadge(cat, settings.categoryIcons, size = 28.dp)
+                                        Text(
+                                            cat,
+                                            fontSize = 9.5.sp,
+                                            lineHeight = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2,
+                                            minLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
-                                    Text(
-                                        cat,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 2,
-                                        minLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
                                 }
                             }
                         }
@@ -382,7 +384,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 4. Плавно всплывающий совет по стратегиям выхода в плюс (можно закрыть)
             // 4. Плавно всплывающий совет по стратегиям выхода в плюс (можно закрыть)
             item(key = "plus_strategy_advice") {
                 PlusStrategyAdviceCard(
@@ -408,56 +409,67 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 6. Последние операции (сразу видно свежие расходы и автозаписи из пушей)
+            // 6. Последние операции (чековый реестр с пунктирными разделителями)
             item(key = "recent_operations") {
-                Section("Последние операции") {
+                Section("Последние записи") {
                     if (recentOps.isEmpty()) {
-                        HelpText("В этом месяце пока нет записей. Нажмите «− Расход» или «+ Доход» выше.")
+                        HelpText("В этом месяце пока нет записей. Нажмите «− Расход» или «+» внизу экрана.")
                     } else {
                         recentOps.forEachIndexed { idx, op ->
-                            if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
+                            if (idx > 0) AtelierDottedDivider()
                             val amountColor = when (op.type) {
                                 OpType.INCOME -> incomeColor
-                                OpType.EXPENSE -> expenseColor
-                                else -> MaterialTheme.colorScheme.onSurface
+                                OpType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                             val sign = when (op.type) {
                                 OpType.INCOME -> "+"
                                 OpType.EXPENSE -> "−"
                                 else -> ""
                             }
+                            val opDate = java.time.LocalDate.ofEpochDay(op.date)
+                            val shortDate = "${opDate.dayOfMonth.toString().padStart(2, '0')}.${opDate.monthValue.toString().padStart(2, '0')}"
                             Row(
-                                Modifier.fillMaxWidth().clickable { vm.edit(op) }.padding(vertical = 4.dp),
+                                Modifier.fillMaxWidth().clickable { vm.edit(op) }.padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
+                                Text(
+                                    shortDate,
+                                    fontFamily = AtelierMonoFamily,
+                                    fontSize = 11.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                                 CategoryBadge(
                                     categoryName = if (op.type == OpType.TRANSFER) "Перевод" else op.category.ifBlank { "Прочее" },
                                     overrides = settings.categoryIcons,
-                                    size = 36.dp
+                                    size = 30.dp
                                 )
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         if (op.type == OpType.TRANSFER) "Перевод: ${op.account} → ${op.destAccount}"
                                         else op.category.ifBlank { "Без категории" },
                                         style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    Text(
-                                        Fmt.date(op.date) + if (op.comment.isNotBlank()) " · ${op.comment}" else "",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    if (op.comment.isNotBlank()) {
+                                        Text(
+                                            op.comment,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
-                                Spacer(Modifier.width(8.dp))
+                                Spacer(Modifier.width(4.dp))
                                 Text(
                                     if (hidden) money(op.amountCents, false) else sign + Fmt.money(op.amountCents, cur, false),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = AtelierMonoFamily,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
                                     color = amountColor
                                 )
                             }

@@ -78,10 +78,10 @@ fun Modifier.bouncyClickable(enabled: Boolean = true, onClick: () -> Unit): Modi
 fun MonthSwitcher(title: String, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(14.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
@@ -92,14 +92,20 @@ fun MonthSwitcher(title: String, onPrev: () -> Unit, onNext: () -> Unit, modifie
             AnimatedContent(
                 targetState = title,
                 transitionSpec = {
-                    (fadeIn(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                        slideInVertically(tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 }) togetherWith
-                        (fadeOut(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                            slideOutVertically(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 4 })
+                    (fadeIn(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                        slideInVertically(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 }) togetherWith
+                        (fadeOut(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                            slideOutVertically(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 4 })
                 },
                 label = "monthTitle"
             ) { label ->
-                Text(label, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    label.uppercase(),
+                    fontFamily = AtelierMonoFamily,
+                    fontSize = 13.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.Bold
+                )
             }
             IconButton(onClick = onNext) { Icon(AppIcons.ChevronRight, contentDescription = "Следующий период") }
         }
@@ -135,12 +141,12 @@ fun Section(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -150,14 +156,16 @@ fun Section(
                         imageVector = icon,
                         contentDescription = null,
                         tint = iconTint,
-                        modifier = Modifier.height(19.dp).width(19.dp)
+                        modifier = Modifier.height(18.dp).width(18.dp)
                     )
                 }
                 Text(
-                    title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    title.uppercase(),
+                    fontFamily = AtelierMonoFamily,
+                    fontSize = 11.5.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             content()
@@ -165,7 +173,7 @@ fun Section(
     }
 }
 
-/** Компактная карточка показателя с мягким тоном, табличными цифрами и скруглёнными углами. */
+/** Компактная карточка показателя Thermal Atelier с табличными цифрами и чёткой 1dp рамкой. */
 @Composable
 fun StatCard(
     label: String,
@@ -183,13 +191,13 @@ fun StatCard(
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(14.dp),
         color = Sheet.tone(tone),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(vertical = 13.dp, horizontal = 10.dp),
+            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -202,12 +210,14 @@ fun StatCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = tintColor,
-                        modifier = Modifier.height(14.dp).width(14.dp)
+                        modifier = Modifier.height(13.dp).width(13.dp)
                     )
                 }
                 Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
+                    label.uppercase(),
+                    fontFamily = AtelierMonoFamily,
+                    fontSize = 10.sp,
+                    letterSpacing = 0.5.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1
@@ -217,8 +227,8 @@ fun StatCard(
                 value,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (value.length > 13) 14.sp else 17.sp,
-                    letterSpacing = (-0.2).sp
+                    fontSize = if (value.length > 13) 14.sp else 16.5.sp,
+                    letterSpacing = (-0.25).sp
                 ),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
@@ -247,22 +257,21 @@ fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecif
     }
 }
 
-/** Премиальная капсульная полоса прогресса с плавным градиентом и мягкой анимацией. */
+/** Чёткая матовая полоса прогресса Thermal Atelier без градиентного свечения. */
 @Composable
 fun GlowProgressBar(
     progress: Float,
     color: Color,
-    trackColor: Color = if (LocalAdaptiveDark.current) Color.White.copy(alpha = 0.16f)
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     modifier: Modifier = Modifier.fillMaxWidth(),
-    height: androidx.compose.ui.unit.Dp = 8.dp
+    height: androidx.compose.ui.unit.Dp = 6.dp
 ) {
     val clamped by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(500, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-        label = "glowProgress"
+        animationSpec = tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "atelierProgress"
     )
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(3.dp)
     Box(
         modifier = modifier
             .height(height)
@@ -275,11 +284,7 @@ fun GlowProgressBar(
                     .fillMaxWidth(clamped)
                     .fillMaxHeight()
                     .clip(shape)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(color.copy(alpha = 0.78f), color)
-                        )
-                    )
+                    .background(color)
             )
         }
     }
@@ -498,10 +503,10 @@ fun Banner(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.tone(tone),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Column(
             Modifier.fillMaxWidth().padding(14.dp),

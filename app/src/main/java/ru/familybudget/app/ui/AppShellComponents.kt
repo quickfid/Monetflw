@@ -68,19 +68,23 @@ import java.time.YearMonth
 internal data class NavTab(val title: String, val icon: ImageVector)
 
 internal val mainNavTabs = listOf(
-    NavTab("Главная", AppIcons.Home),
+    NavTab("Обзор", AppIcons.Home),
     NavTab("План", AppIcons.Plan),
     NavTab("Траты", AppIcons.Expenses),
     NavTab("Вклады", AppIcons.Savings),
     NavTab("Ещё", AppIcons.More)
 )
 
-/** Плавающая полупрозрачная нижняя панель навигации без серой тени. */
+/**
+ * Фирменная нижняя док-панель Thermal Atelier:
+ * матовая панель вкладок с моноширинными подписями + отдельная вермильоновая кнопка-штамп «+».
+ */
 @Composable
 internal fun FloatingBottomNavBar(
     selectedTab: Int,
     isDarkTheme: Boolean,
-    onSelect: (Int) -> Unit
+    onSelect: (Int) -> Unit,
+    onQuickAdd: () -> Unit = {}
 ) {
     Column(
         modifier = Modifier
@@ -89,76 +93,103 @@ internal fun FloatingBottomNavBar(
                 Brush.verticalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.80f),
+                        MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
                     )
                 )
             )
     ) {
-        Surface(
-            shape = RoundedCornerShape(30.dp),
-            color = Sheet.glass(),
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.3.dp, Sheet.glassBorderBrush()),
-            shadowElevation = 0.dp,
+        Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                modifier = Modifier.weight(1f),
+                shape = RoundedCornerShape(16.dp),
+                color = Sheet.glass(),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, Sheet.border()),
+                shadowElevation = 0.dp
             ) {
-                mainNavTabs.forEachIndexed { i, t ->
-                    val selected = selectedTab == i
-                    val pillBg by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.28f else 0.16f)
-                        else Color.Transparent,
-                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                        label = "tabBg_$i"
-                    )
-                    val contentTint by animateColorAsState(
-                        targetValue = if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant,
-                        animationSpec = tween(240, easing = FastOutSlowInEasing),
-                        label = "tabTint_$i"
-                    )
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(20.dp))
-                            .bouncyClickable { onSelect(i) }
-                            .padding(vertical = 2.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Surface(
-                            modifier = Modifier.width(50.dp).height(32.dp),
-                            shape = RoundedCornerShape(50),
-                            color = pillBg,
-                            border = if (selected) BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)) else null
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    t.icon,
-                                    contentDescription = t.title,
-                                    tint = contentTint,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        }
-                        Text(
-                            t.title,
-                            fontSize = 10.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    mainNavTabs.forEachIndexed { i, t ->
+                        val selected = selectedTab == i
+                        val contentTint by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "tabTint_$i"
                         )
+                        val indicatorColor by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                            else Color.Transparent,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing),
+                            label = "tabBar_$i"
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .bouncyClickable { onSelect(i) }
+                                .padding(vertical = 2.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                t.icon,
+                                contentDescription = t.title,
+                                tint = contentTint,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                t.title.uppercase(),
+                                fontFamily = AtelierMonoFamily,
+                                fontSize = 8.5.sp,
+                                letterSpacing = 0.3.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = contentTint
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(16.dp)
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(indicatorColor)
+                            )
+                        }
                     }
+                }
+            }
+            // Отдельная тактильная вермильоновая кнопка-штамп быстрого добавления операции
+            Surface(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(RoundedCornerShape(15.dp))
+                    .bouncyClickable(onClick = onQuickAdd),
+                shape = RoundedCornerShape(15.dp),
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 0.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = AppIcons.Add,
+                        contentDescription = "Добавить операцию",
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }

@@ -176,7 +176,7 @@ private fun BudgetApp() {
                 window.attributes = attrs
             }
             window.setBackgroundDrawable(
-                ColorDrawable(if (isDarkTheme) 0xFF0A1216.toInt() else 0xFFEAF4F8.toInt())
+                ColorDrawable(if (isDarkTheme) 0xFF0D0D0C.toInt() else 0xFFE7E4DC.toInt())
             )
         }
     }
@@ -264,6 +264,7 @@ private fun BudgetApp() {
                         LocalGlassAlpha provides settings.glassOpacity,
                         LocalAccentTheme provides settings.accentTheme,
                         LocalUiStyle provides settings.uiStyle,
+                        ru.familybudget.app.ui.LocalWallpaperMode provides settings.wallpaperBackground,
                         LocalContentColor provides MaterialTheme.colorScheme.onBackground
                     ) {
                         val shellContent: @Composable BoxScope.() -> Unit = {
@@ -274,7 +275,8 @@ private fun BudgetApp() {
                                     FloatingBottomNavBar(
                                         selectedTab = tab,
                                         isDarkTheme = isDarkTheme,
-                                        onSelect = { vm.selectTab(it) }
+                                        onSelect = { vm.selectTab(it) },
+                                        onQuickAdd = { vm.startNew() }
                                     )
                                 }
                             ) { padding ->
