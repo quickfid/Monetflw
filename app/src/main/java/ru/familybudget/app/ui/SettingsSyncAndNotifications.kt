@@ -150,7 +150,7 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (needPermission) {
-            Section("🔔 Разрешение на уведомления") {
+            Section("Разрешение на уведомления", icon = AppIcons.Bell) {
                 Text(
                     "На Android 13+ нужно разрешить показ уведомлений, чтобы напоминания приходили вовремя.",
                     style = MaterialTheme.typography.bodySmall,
@@ -182,7 +182,7 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         val serviceConnected = remember(statusTick, s.bankAutoTrackEnabled) {
             ru.familybudget.app.logic.BankNotificationListener.isConnected
         }
-        Section("🏦 Авто-учёт оплат из банков (Push)") {
+        Section("Авто-учёт оплат из банков (Push)", icon = AppIcons.Bank) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -201,15 +201,31 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
                     onCheckedChange = { vm.setBankAutoTrack(it) }
                 )
             }
-            Text(
-                when {
-                    listenerEnabled && serviceConnected -> "✅ Сервис активен в фоне"
-                    listenerEnabled -> "⏳ Доступ выдан · сервис подключается"
-                    else -> "⚠️ Выдайте доступ к уведомлениям Android"
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (listenerEnabled && serviceConnected) AppColors.income() else AppColors.warning()
-            )
+            val statusColor = if (listenerEnabled && serviceConnected) AppColors.income() else AppColors.warning()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                androidx.compose.material3.Icon(
+                    imageVector = when {
+                        listenerEnabled && serviceConnected -> AppIcons.CheckBadge
+                        listenerEnabled -> AppIcons.Sync
+                        else -> AppIcons.Warning
+                    },
+                    contentDescription = null,
+                    tint = statusColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    when {
+                        listenerEnabled && serviceConnected -> "Сервис активен в фоне"
+                        listenerEnabled -> "Доступ выдан · сервис подключается"
+                        else -> "Выдайте доступ к уведомлениям Android"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = statusColor
+                )
+            }
             if (!listenerEnabled) {
                 OutlinedButton(
                     onClick = {
@@ -224,8 +240,9 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         }
 
         NotifCard(
-            title = "🌅 Утренний брифинг",
+            title = "Утренний брифинг",
             subtitle = "Свободный лимит и обязательные платежи, у которых сегодня окно оплаты",
+            icon = AppIcons.Sun,
             enabled = s.notifMorningEnabled,
             onToggle = { on -> vm.updateNotifications { it.copy(notifMorningEnabled = on) } },
             hour = s.notifMorningHour,
@@ -233,8 +250,9 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         )
 
         NotifCard(
-            title = "🌙 Вечернее напоминание",
+            title = "Вечернее напоминание",
             subtitle = "Приходит только если за сегодня ещё не внесено ни одной операции",
+            icon = AppIcons.Moon,
             enabled = s.notifEveningEnabled,
             onToggle = { on -> vm.updateNotifications { it.copy(notifEveningEnabled = on, dailyReminder = on) } },
             hour = s.notifEveningHour,
@@ -242,8 +260,9 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         )
 
         NotifCard(
-            title = "📅 Обязательные платежи",
+            title = "Обязательные платежи",
             subtitle = "Связано с датами и окном оплаты («с … по … число») в разделе «Платежи»",
+            icon = AppIcons.Calendar,
             enabled = s.notifBillsEnabled,
             onToggle = { on -> vm.updateNotifications { it.copy(notifBillsEnabled = on) } },
             hour = s.notifBillsHour,
@@ -255,8 +274,9 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         )
 
         NotifCard(
-            title = "⚠️ Предупреждение о лимите",
+            title = "Предупреждение о лимите",
             subtitle = "Сообщает, если какая-то категория расходов достигла 85% месячного лимита",
+            icon = AppIcons.Warning,
             enabled = s.notifLimitEnabled,
             onToggle = { on -> vm.updateNotifications { it.copy(notifLimitEnabled = on) } },
             hour = s.notifLimitHour,
@@ -264,8 +284,9 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         )
 
         NotifCard(
-            title = "📊 Итоги недели",
+            title = "Итоги недели",
             subtitle = "Сумма трат за последние 7 дней и главная категория расходов",
+            icon = AppIcons.ChartBar,
             enabled = s.notifWeeklyEnabled,
             onToggle = { on -> vm.updateNotifications { it.copy(notifWeeklyEnabled = on) } },
             hour = s.notifWeeklyHour,
@@ -277,8 +298,9 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         )
 
         NotifCard(
-            title = "🛡️ Пополнение подушки",
+            title = "Пополнение подушки",
             subtitle = "Напоминает пополнить финансовую подушку или перенести свободный остаток",
+            icon = AppIcons.Shield,
             enabled = s.notifCushionEnabled,
             onToggle = { on -> vm.updateNotifications { it.copy(notifCushionEnabled = on) } },
             hour = s.notifCushionHour,
@@ -292,7 +314,12 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         OutlinedButton(
             onClick = { vm.sendTestNotification() },
             modifier = Modifier.fillMaxWidth()
-        ) { Text("🔔 Отправить тестовое уведомление") }
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                androidx.compose.material3.Icon(AppIcons.Bell, contentDescription = null, modifier = Modifier.size(16.dp))
+                Text("Отправить тестовое уведомление")
+            }
+        }
 
         Spacer(Modifier.height(16.dp))
     }
@@ -302,6 +329,7 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
 private fun NotifCard(
     title: String,
     subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
     hour: Int,
@@ -318,7 +346,13 @@ private fun NotifCard(
         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.material3.Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
                 Column(Modifier.weight(1f)) {
                     Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

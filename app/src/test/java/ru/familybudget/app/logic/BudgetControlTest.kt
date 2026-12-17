@@ -254,4 +254,52 @@ class BudgetControlTest {
         assertEquals(62_000_00L, snap.projectedMonth) // 20_000 / 10 * 31
         assertEquals(102_000_00L, snap.projectedTotalWithMandatory)
     }
+
+    @Test
+    fun `past month uses actual income instead of current fixed salary and matches spentMonth`() {
+        val today = LocalDate.of(2026, 6, 15)
+        val pastYm = YearMonth.of(2026, 4)
+        val pastDay = LocalDate.of(2026, 4, 10).toEpochDay()
+        val ops = listOf(
+            Operation(id = 1, date = pastDay, amountCents = 80_000_00L, type = OpType.INCOME, category = "Зарплата", account = "Карта"),
+            Operation(id = 2, date = pastDay, amountCents = 33_333_33L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
+        )
+        val (md, st) = makeMonthData(ops = ops, ym = pastYm, today = today, monthlyIncome = 150_000_00L)
+        val snap = BudgetControl.compute(md, st, today)
+
+        assertEquals(80_000_00L, snap.effectiveIncome)
+        assertEquals(80_000_00L, snap.monthlyLimit)
+        assertEquals(33_333_33L, snap.projectedMonth) // без потери копеек на делении
+    }
+
+    @Test
+    fun `daily limit reflects start-of-day pool even after large overspend today`() {
+        val today = LocalDate.of(2026, 5, 22) // 10 дней осталось (22..31)
+        val ops = listOf(
+            Operation(id = 1, date = today.toEpochDay(), amountCents = 12_000_00L, type = OpType.EXPENSE, category = "Покупки", account = "Карта")
+        )
+        val (md, st) = makeMonthData(ops = ops, ym = YearMonth.of(2026, 5), today = today, monthlyIncome = 10_000_00L)
+        val snap = BudgetControl.compute(md, st, today)
+
+        assertEquals(1_000_00L, snap.dailyLimit) // 10_000 / 10 дней на начало дня
+        assertEquals(-11_000_00L, snap.remainingToday) // 1_000 - 12_000
+        assertEquals(0L, snap.tomorrowDailyLimit)
+        assertEquals(BudgetPaceStatus.EXCEEDED, snap.status)
+    }
+
+    @Test
+    fun `last week weeklyLimit equals exact remainingMonth without truncation`() {
+        val today = LocalDate.of(2026, 5, 27) // 5 дней осталось (27..31)
+        val (md, st) = makeMonthData(
+            ops = listOf(
+                Operation(id = 1, date = LocalDate.of(2026, 5, 5).toEpochDay(), amountCents = 89_999_97L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
+            ),
+            ym = YearMonth.of(2026, 5),
+            today = today,
+            monthlyIncome = 100_000_00L
+        )
+        val snap = BudgetControl.compute(md, st, today)
+        assertEquals(5, snap.weekDaysCount)
+        assertEquals(snap.remainingMonth, snap.weeklyLimit)
+    }
 }

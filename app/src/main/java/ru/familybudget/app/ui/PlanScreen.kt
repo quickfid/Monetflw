@@ -76,8 +76,13 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         val prevYm = ym.minusMonths(1).toString()
         plans.any { it.ym == prevYm && it.amountCents > 0 }
     }
-    val totalIncome = remember(md, settings) {
-        BudgetControl.computeEffectiveIncome(md.ops, settings, md.depositInterestCents)
+    val totalIncome = remember(md, settings, today) {
+        BudgetControl.computeEffectiveIncome(
+            md.ops,
+            settings,
+            md.depositInterestCents,
+            isPastMonth = ym.isBefore(YearMonth.from(today))
+        )
     }
     val free = totalIncome - md.planTotal
     val expenseColor = AppColors.expense()
@@ -92,13 +97,18 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         item(key = "plan_month") { MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) }) }
         if (!md.hasPlan) {
             item(key = "plan_empty") {
-                Banner("📋 Плана на месяц ещё нет", Tone.WARN) {
+                Banner("Плана на месяц ещё нет", Tone.WARN, icon = AppIcons.Plan) {
                     Text("Аренда, кредит, транспорт, связь, коммунальные, прочее")
                     if (hasPrevPlan) {
                         Button(
                             onClick = { vm.copyPlanFromPreviousMonth(ym) },
                             modifier = Modifier.fillMaxWidth()
-                        ) { Text("📋 Скопировать план прошлого месяца") }
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Icon(AppIcons.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Text("Скопировать план прошлого месяца")
+                            }
+                        }
                     }
                     OutlinedButton(
                         onClick = { vm.openPlan(ym) },
@@ -146,12 +156,18 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
                                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.openPlan(ym) }
                             ) {
-                                Text(
-                                    "✏️ Изменить",
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(AppIcons.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        "Изменить",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
                         Row(
@@ -204,16 +220,36 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val plan = md.limits[name] ?: 0L
             val spent = md.spentByCategory[name] ?: 0L
             val ratio = if (plan > 0) spent.toFloat() / plan else 0f
-            val pct = if (plan > 0) ((spent * 100L) / plan).toInt().coerceAtLeast(0) else 0
             val over = plan > 0 && spent > plan
             val exactDone = plan > 0 && spent == plan
-            val status = when {
-                plan <= 0 -> "➕ вне плана"
-                over -> "🔥 $pct% · перерасход лимита"
-                exactDone -> "✓ 100% · оплачено полностью"
-                ratio >= 0.85f -> "⚠️ $pct% · близко к лимиту"
+            val rawPct = if (plan > 0) kotlin.math.round(spent.toDouble() * 100.0 / plan.toDouble()).toInt() else 0
+            val pct = when {
+                plan <= 0 -> 0
+                over -> rawPct.coerceAtLeast(101)
+                exactDone -> 100
+                else -> rawPct.coerceIn(0, 99)
+            }
+            val statusText = when {
+                plan <= 0 -> "Вне плана"
+                over -> "$pct% · перерасход лимита"
+                exactDone -> "100% · оплачено полностью"
+                ratio >= 0.85f -> "$pct% · близко к лимиту"
                 spent == 0L -> "0% · трат пока нет"
-                else -> "✓ $pct% · в рамках плана"
+                else -> "$pct% · в рамках плана"
+            }
+            val statusColor = when {
+                over -> expenseColor
+                plan <= 0 || ratio >= 0.85f && !exactDone -> warnColor
+                exactDone -> incomeColor
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val statusIcon = when {
+                over -> AppIcons.Flame
+                plan <= 0 -> AppIcons.Add
+                exactDone -> AppIcons.CheckBadge
+                ratio >= 0.85f -> AppIcons.Warning
+                spent == 0L -> null
+                else -> AppIcons.CheckBadge
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -269,16 +305,24 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             height = 8.dp
                         )
                     }
-                    Text(
-                        status,
-                        fontSize = 12.sp,
-                        color = when {
-                            over -> expenseColor
-                            plan <= 0 || ratio >= 0.85f && !exactDone -> warnColor
-                            exactDone -> incomeColor
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        if (statusIcon != null) {
+                            Icon(
+                                imageVector = statusIcon,
+                                contentDescription = null,
+                                tint = statusColor,
+                                modifier = Modifier.size(14.dp)
+                            )
                         }
-                    )
+                        Text(
+                            statusText,
+                            fontSize = 12.sp,
+                            color = statusColor
+                        )
+                    }
                 }
             }
         }

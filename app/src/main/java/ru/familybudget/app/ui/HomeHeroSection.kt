@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,13 +101,15 @@ internal fun HomeHeroBudgetCard(
         )
     }
 
+    val heroShape = RoundedCornerShape(28.dp)
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = heroShape,
         color = Color.Transparent,
-        border = BorderStroke(1.4.dp, Sheet.glassBorderBrush()),
-        shadowElevation = 6.dp,
+        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+        shadowElevation = 0.dp,
         modifier = Modifier
             .fillMaxWidth()
+            .clip(heroShape)
             .combinedClickable(
                 onClick = {},
                 onLongClick = { onEditHero() }
@@ -115,27 +118,30 @@ internal fun HomeHeroBudgetCard(
         Box(
             Modifier
                 .fillMaxWidth()
+                .clip(heroShape)
                 .background(AppColors.heroBrush())
         ) {
-            // Мягкий световой блик «стеклянной банковской карты»
+            // Мягкое бесшовное свечение стеклянной карты без резких границ
             androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                val r1 = size.maxDimension * 0.95f
                 drawCircle(
                     brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.90f, size.height * 0.08f),
-                        radius = size.width * 0.62f
+                        colors = listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0.03f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.04f),
+                        radius = r1
                     ),
-                    radius = size.width * 0.62f,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.90f, size.height * 0.08f)
+                    radius = r1,
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.92f, size.height * 0.04f)
                 )
+                val r2 = size.maxDimension * 0.85f
                 drawCircle(
                     brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                        colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.16f), Color.Transparent),
-                        center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.94f),
-                        radius = size.width * 0.50f
+                        colors = listOf(Color(0xFF818CF8).copy(alpha = 0.14f), Color.Transparent),
+                        center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.98f),
+                        radius = r2
                     ),
-                    radius = size.width * 0.50f,
-                    center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.94f)
+                    radius = r2,
+                    center = androidx.compose.ui.geometry.Offset(size.width * 0.05f, size.height * 0.98f)
                 )
             }
             Column(
@@ -221,11 +227,16 @@ internal fun HomeHeroBudgetCard(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable {
-                                val interestNote = if (!settings.excludeInterestFromIncome && md.depositInterestCents > 0L) {
-                                    "\n(включая % по вкладам: +${money(md.depositInterestCents, false)})"
-                                } else ""
+                                val baseLine = if (snap.effectiveIncome > 0L) {
+                                    val interestNote = if (!settings.excludeInterestFromIncome && md.depositInterestCents > 0L) {
+                                        "\n(включая % по вкладам: +${money(md.depositInterestCents, false)})"
+                                    } else ""
+                                    "Доход месяца: ${money(snap.effectiveIncome, false)}$interestNote"
+                                } else {
+                                    "План трат на месяц: ${money(md.budget, false)}"
+                                }
                                 limitHint = "Прозрачный расчёт на месяц:\n\n" +
-                                    "Доход месяца: ${money(snap.effectiveIncome, false)}$interestNote\n" +
+                                    "$baseLine\n" +
                                     "− Обязательные платежи: ${money(snap.mandatoryTotal, false)}\n" +
                                     "= Свободный бюджет: ${money(snap.monthlyLimit, false)}\n" +
                                     "− Потрачено свободных: ${money(snap.spentMonth, false)}\n" +
@@ -254,10 +265,11 @@ internal fun HomeHeroBudgetCard(
                             fontWeight = FontWeight.Bold,
                             color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) Color(0xFFFCA5A5) else Color.White
                         )
-                        Text(
-                            "✏️",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = Color.White.copy(alpha = 0.72f)
+                        Icon(
+                            imageVector = AppIcons.Edit,
+                            contentDescription = "Редактировать бюджет",
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
@@ -316,7 +328,7 @@ internal fun HomeHeroBudgetCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    limitHint = "Осталось на сегодня = Дневной лимит (${money(snap.dailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(snap.tomorrowDailyLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) уже отложены отдельно."
+                                    limitHint = "Осталось на сегодня = Дневной лимит на начало дня (${money(snap.dailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(snap.tomorrowDailyLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) уже отложены отдельно."
                                 }
                         ) {
                             Column(
@@ -358,7 +370,7 @@ internal fun HomeHeroBudgetCard(
                                 .weight(1f)
                                 .clip(RoundedCornerShape(16.dp))
                                 .clickable {
-                                    limitHint = "Недельный ориентир = Дневной лимит × ${snap.weekDaysCount} дн. (не больше общего остатка ${money(snap.remainingMonth.coerceAtLeast(0L), false)})."
+                                    limitHint = "Ориентир на ${snap.weekDaysCount} дн. — пропорциональная доля текущего остатка месяца (${money(snap.remainingMonth.coerceAtLeast(0L), false)} ÷ ${snap.daysLeft} дн. × ${snap.weekDaysCount})."
                                 }
                         ) {
                             Column(
@@ -420,14 +432,25 @@ internal fun HomeHeroBudgetCard(
                             }
                             if (depositInfos.isNotEmpty()) {
                                 val interestPart = if (expectedInterest > 0) " (+${money(expectedInterest, false)}/м)" else ""
-                                Text(
-                                    "🏦 ${money(savings, false)}$interestPart",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = Color(0xFFFDE68A),
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = AppIcons.Bank,
+                                        contentDescription = null,
+                                        tint = Color(0xFFFDE68A),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        "${money(savings, false)}$interestPart",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = Color(0xFFFDE68A),
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }
@@ -437,12 +460,23 @@ internal fun HomeHeroBudgetCard(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                "🎁 Премия: +${money(settings.expectedBonus, false)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFFDE68A),
-                                fontWeight = FontWeight.Medium
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Gift,
+                                    contentDescription = null,
+                                    tint = Color(0xFFFDE68A),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    "Премия: +${money(settings.expectedBonus, false)}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color(0xFFFDE68A),
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(50),
                                 color = if (today.dayOfMonth >= 15) Color(0xFF818CF8).copy(alpha = 0.36f) else Color.White.copy(alpha = 0.16f),
@@ -515,7 +549,12 @@ internal fun PlusStrategyAdviceCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("💡", fontSize = 18.sp, modifier = Modifier.padding(top = 1.dp))
+                Icon(
+                    imageVector = AppIcons.Bulb,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(top = 2.dp).size(19.dp)
+                )
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -560,10 +599,11 @@ internal fun PlusStrategyAdviceCard(
                         .clickable { dismissed = true },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        "✕",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    Icon(
+                        imageVector = AppIcons.Close,
+                        contentDescription = "Скрыть совет",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(15.dp)
                     )
                 }
             }

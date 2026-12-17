@@ -382,7 +382,7 @@ object BackupManager {
         val today = LocalDate.now()
         val allOps = dao.operationsOnce()
         val md = Plans.monthData(
-            allOps, dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today
+            allOps, dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today, interestList
         )
         fun rub(c: Long): Double = c / 100.0
         val root = JSONObject()

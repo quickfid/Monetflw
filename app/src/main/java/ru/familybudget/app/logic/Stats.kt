@@ -244,24 +244,38 @@ object Stats {
         ym: YearMonth,
         initialTotal: Long,
         mandatory: List<Mandatory>,
-        paid: Set<Long>
+        paid: Set<Long>,
+        accountNames: Set<String> = emptySet()
     ): MonthSummary {
         val start = ym.atDay(1).toEpochDay()
         val end = ym.atEndOfMonth().toEpochDay()
+        val tracked = if (accountNames.isEmpty()) emptySet() else accountNames.map { it.trim().lowercase() }.toSet()
+        fun transferEffect(o: Operation): Long {
+            if (tracked.isEmpty() || o.type != OpType.TRANSFER) return 0L
+            val fromTracked = o.account.trim().lowercase() in tracked
+            val toTracked = o.destAccount.trim().lowercase() in tracked
+            return when {
+                fromTracked && !toTracked -> -o.amountCents
+                !fromTracked && toTracked -> o.amountCents
+                else -> 0L
+            }
+        }
         var opening = initialTotal
         var income = 0L
         var expense = 0L
+        var transferNet = 0L
         for (o in ops) {
             if (o.date < start) {
-                opening += o.delta()
+                opening += o.delta() + transferEffect(o)
             } else if (o.date <= end) {
                 if (o.type == OpType.INCOME) income += o.amountCents
                 if (o.type == OpType.EXPENSE) expense += o.amountCents
+                transferNet += transferEffect(o)
             }
         }
         return MonthSummary(
             opening = opening,
-            closing = opening + income - expense,
+            closing = opening + income - expense + transferNet,
             income = income,
             expense = expense,
             mandatoryTotal = mandatory.sumOf { it.amountCents },

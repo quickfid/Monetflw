@@ -235,7 +235,7 @@ internal fun ProfilePage(vm: BudgetViewModel) {
         TextField2(name, { name = it }, "Ваше имя")
         MoneyField(income, { income = it }, "Доход в месяц, $cur")
         ChipPicker(
-            label = "🛡️ Откладывать на подушку" +
+            label = "Откладывать на подушку" +
                 if (incomeCents > 0) " (${Fmt.money(incomeCents * savingsPct / 100L, cur, false)}/мес)" else "",
             value = "$savingsPct%",
             options = listOf("5%", "10%", "15%", "20%"),
@@ -262,7 +262,7 @@ internal fun ProfilePage(vm: BudgetViewModel) {
         var sal2 by remember(settings.salary2Days) { mutableStateOf(settings.salary2Days) }
         var benef by remember(settings.benefitsDay) { mutableStateOf(settings.benefitsDay) }
         var bonus by remember(settings.bonusDay) { mutableStateOf(settings.bonusDay) }
-        Section("📅 Даты поступлений") {
+        Section("Даты поступлений", icon = AppIcons.Calendar) {
             Text(
                 "Укажите числа месяца (через запятую, если аванс и зарплата, например: 10, 25)",
                 style = MaterialTheme.typography.bodySmall,
@@ -354,7 +354,7 @@ internal fun BonusCalculatorPage(vm: BudgetViewModel) {
             }
         }
 
-        Section("🎁 Калькулятор премии (KPI)") {
+        Section("Калькулятор премии (KPI)", icon = AppIcons.Gift) {
             Text(
                 "Личный оборот × 0,5% × коэфф. личн. продаж × коэфф. плана компании.",
                 style = MaterialTheme.typography.bodySmall,
@@ -420,7 +420,10 @@ internal fun BonusCalculatorPage(vm: BudgetViewModel) {
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("💾 Сохранить в ожидаемую премию")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(AppIcons.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text("Сохранить в ожидаемую премию")
+                    }
                 }
             }
         }

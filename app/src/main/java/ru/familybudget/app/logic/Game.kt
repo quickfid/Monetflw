@@ -43,45 +43,29 @@ object Game {
     )
     private val avatars = listOf("🐣", "🐷", "🦊", "🦉", "🐉", "🦁", "💎", "👑")
 
-    fun compute(ops: List<Operation>, plans: List<PlanItem>, mandatory: List<Mandatory>, today: LocalDate): GameState {
-        val paidOps = ops.filter { it.mandatoryId != null }
-            .map { YearMonth.from(LocalDate.ofEpochDay(it.date)) to it.mandatoryId }
-            .distinct()
-            .size
-        val planMonths = plans.map { it.ym }.distinct().size
-        val days = ops.map { it.date }.distinct().sorted()
-        val daySet = days.toHashSet()
+    fun compute(
+        ops: List<Operation>,
+        plans: List<PlanItem>,
+        mandatory: List<Mandatory>,
+        today: LocalDate,
+        noSpendDays: Set<String> = emptySet()
+    ): GameState {
         val todayDay = today.toEpochDay()
-
-        var streak = 0
-        var cursor = if (daySet.contains(todayDay)) todayDay else todayDay - 1
-        while (daySet.contains(cursor)) {
-            streak++
-            cursor--
-        }
-        var best = 0
-        var run = 0
-        var prev = Long.MIN_VALUE
-        for (d in days) {
-            run = if (d == prev + 1) run + 1 else 1
-            if (run > best) best = run
-            prev = d
-        }
-
-        // Месяцы, которые уложились в план / дали накопления
-        val currentKey = YearMonth.from(today).toString()
+        val expenseDays = HashSet<Long>()
         val expenseByMonth = HashMap<String, Long>()
         val incomeByMonth = HashMap<String, Long>()
-        val expenseDays = HashSet<Long>()
         val expenseCategories = HashSet<String>()
         val persons = HashSet<String>()
         val accounts = HashSet<String>()
+        val opsByMonth = HashMap<YearMonth, MutableList<Operation>>()
         var withNotes = 0
         var hasIncome = false
         var hasTransfer = false
 
         for (o in ops) {
-            val k = YearMonth.from(LocalDate.ofEpochDay(o.date)).toString()
+            val ym = YearMonth.from(LocalDate.ofEpochDay(o.date))
+            val k = ym.toString()
+            opsByMonth.getOrPut(ym) { ArrayList() }.add(o)
             if (o.type == OpType.EXPENSE) {
                 expenseByMonth[k] = (expenseByMonth[k] ?: 0L) + o.amountCents
                 expenseDays.add(o.date)
@@ -99,6 +83,43 @@ object Game {
             if (o.account.isNotBlank()) accounts.add(o.account)
             if (o.destAccount.isNotBlank()) accounts.add(o.destAccount)
         }
+
+        // Подтверждённые дни без трат: дата корректна, не в будущем и реально без расходов
+        val verifiedNoSpendEpochs = noSpendDays.mapNotNull { raw ->
+            runCatching { LocalDate.parse(raw.trim()).toEpochDay() }.getOrNull()
+        }.filter { it <= todayDay && it !in expenseDays }.toHashSet()
+
+        // Оплаченные обязательные платежи (и по галочке, и по авто-зачёту за каждый месяц)
+        val paidOps = if (mandatory.isEmpty()) {
+            ops.filter { it.mandatoryId != null }
+                .map { YearMonth.from(LocalDate.ofEpochDay(it.date)) to it.mandatoryId }
+                .distinct()
+                .size
+        } else {
+            opsByMonth.values.sumOf { mOps ->
+                Stats.matchMandatoryPayments(mOps, mandatory).first.size
+            }
+        }
+        val planMonths = plans.map { it.ym }.distinct().size
+        val days = (ops.map { it.date } + verifiedNoSpendEpochs).distinct().sorted()
+        val daySet = days.toHashSet()
+
+        var streak = 0
+        var cursor = if (daySet.contains(todayDay)) todayDay else todayDay - 1
+        while (daySet.contains(cursor)) {
+            streak++
+            cursor--
+        }
+        var best = 0
+        var run = 0
+        var prev = Long.MIN_VALUE
+        for (d in days) {
+            run = if (d == prev + 1) run + 1 else 1
+            if (run > best) best = run
+            prev = d
+        }
+
+        val currentKey = YearMonth.from(today).toString()
         val planTotals = plans.groupBy { it.ym }.mapValues { e -> e.value.sumOf { it.amountCents } }
         val keptPlan = planTotals.any { (k, total) ->
             k < currentKey && total > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) <= total
@@ -110,18 +131,18 @@ object Game {
             income > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) * 4 <= income * 3
         }
         val firstDay = days.firstOrNull()
-        var zeroSpendDays = 0
-        var weekendZeroSpend = false
+        val zeroSpendSet = HashSet<Long>(verifiedNoSpendEpochs)
         if (firstDay != null && firstDay < todayDay) {
             for (d in firstDay until todayDay) {
                 if (!expenseDays.contains(d)) {
-                    zeroSpendDays++
-                    val dow = LocalDate.ofEpochDay(d).dayOfWeek
-                    if (dow == java.time.DayOfWeek.SATURDAY || dow == java.time.DayOfWeek.SUNDAY) {
-                        weekendZeroSpend = true
-                    }
+                    zeroSpendSet.add(d)
                 }
             }
+        }
+        val zeroSpendDays = zeroSpendSet.size
+        val weekendZeroSpend = zeroSpendSet.any { d ->
+            val dow = LocalDate.ofEpochDay(d).dayOfWeek
+            dow == java.time.DayOfWeek.SATURDAY || dow == java.time.DayOfWeek.SUNDAY
         }
         val zeroSpendDay = zeroSpendDays >= 1
         val incomeMonths = incomeByMonth.size
@@ -183,7 +204,8 @@ object Game {
         val badges = listOf(platinum) + coreBadges
 
         val badgeXp = badges.filter { it.unlocked }.sumOf { it.tier.xp }
-        val xp = ops.size * 10 + paidOps * 15 + planMonths * 100 + streak * 5 + badgeXp
+        val noSpendXp = verifiedNoSpendEpochs.size * 20
+        val xp = ops.size * 10 + paidOps * 15 + planMonths * 100 + streak * 5 + noSpendXp + badgeXp
         val level = xp / XP_PER_LEVEL + 1
         val idx = (level - 1).coerceAtMost(titles.size - 1)
 

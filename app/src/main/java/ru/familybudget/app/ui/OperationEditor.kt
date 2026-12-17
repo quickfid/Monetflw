@@ -243,10 +243,10 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                     if (isNew && type == OpType.EXPENSE) {
                         val templates = remember(categoryNames) {
                             listOf(
-                                Triple("☕ Кофе", "250", categoryNames.firstOrNull { it.contains("кафе", true) || it.contains("еда", true) || it.contains("продукт", true) } ?: categoryNames.firstOrNull().orEmpty()),
-                                Triple("🛒 Продукты", "1500", categoryNames.firstOrNull { it.contains("продукт", true) } ?: categoryNames.firstOrNull().orEmpty()),
-                                Triple("🍽️ Обед", "500", categoryNames.firstOrNull { it.contains("кафе", true) || it.contains("продукт", true) } ?: categoryNames.firstOrNull().orEmpty()),
-                                Triple("🚕 Такси", "400", categoryNames.firstOrNull { it.contains("транспорт", true) } ?: categoryNames.firstOrNull().orEmpty())
+                                Triple("Кофе", "250", categoryNames.firstOrNull { it.contains("кофей", true) || it.contains("кафе", true) || it.contains("продукт", true) } ?: categoryNames.firstOrNull().orEmpty()),
+                                Triple("Продукты", "1500", categoryNames.firstOrNull { it.contains("продукт", true) } ?: categoryNames.firstOrNull().orEmpty()),
+                                Triple("Обед", "500", categoryNames.firstOrNull { it.contains("кафе", true) || it.contains("продукт", true) } ?: categoryNames.firstOrNull().orEmpty()),
+                                Triple("Такси", "400", categoryNames.firstOrNull { it.contains("транспорт", true) } ?: categoryNames.firstOrNull().orEmpty())
                             )
                         }
                         Row(
@@ -259,7 +259,10 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                                     onClick = {
                                         amount = sum
                                         if (cat.isNotBlank()) category = cat
-                                        comment = label.substringAfter(" ")
+                                        comment = label
+                                    },
+                                    leadingIcon = {
+                                        CategoryBadge(cat.ifBlank { label }, settings.categoryIcons, size = 18.dp)
                                     },
                                     label = { Text(label) }
                                 )

@@ -58,7 +58,8 @@ object Plans {
         val monthOps = Stats.opsInMonth(ops, ym)
         val activeMandatory = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
         val (paid, mandatoryOpIds) = Stats.matchMandatoryPayments(monthOps, activeMandatory)
-        val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, activeMandatory, paid)
+        val accountNames = accounts.map { it.name }.toSet()
+        val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, activeMandatory, paid, accountNames)
         val limits = limitsFor(plans, categories, ym)
         val planTotal = limits.values.sum()
         val budget = if (settings.monthlyBudget > 0L) settings.monthlyBudget else planTotal
@@ -67,7 +68,8 @@ object Plans {
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
         val ymKey = key(ym)
         val depInterest = interest.filter { it.ym == ymKey }.sumOf { it.amountCents }
-        val effectiveIncome = BudgetControl.computeEffectiveIncome(monthOps, settings, depInterest)
+        val isPastMonth = ym.isBefore(YearMonth.from(today))
+        val effectiveIncome = BudgetControl.computeEffectiveIncome(monthOps, settings, depInterest, isPastMonth = isPastMonth)
         val forecast = Stats.forecast(monthOps, ym, today, summary, budget, effectiveIncome, limits, activeMandatory)
         return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast, mandatoryOpIds, depInterest)
     }

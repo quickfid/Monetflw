@@ -295,7 +295,12 @@ private fun BudgetApp() {
 
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { vm.submitMonthlyBonus(nowMonth, 0L) },
-            title = { Text("✨ Новый месяц · ${Fmt.monthTitle(nowMonth)}") },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(AppIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text("Новый месяц · ${Fmt.monthTitle(nowMonth)}")
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (prevInc > 0L || prevExp > 0L) {
@@ -305,11 +310,14 @@ private fun BudgetApp() {
                             border = BorderStroke(1.dp, Sheet.glassBorderBrush())
                         ) {
                             Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    "🏆 Итоги ${Fmt.monthTitle(prevYm)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Icon(AppIcons.Trophy, contentDescription = null, tint = AppColors.savings(), modifier = Modifier.size(16.dp))
+                                    Text(
+                                        "Итоги ${Fmt.monthTitle(prevYm)}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                                 Text(
                                     "Доход: ${Fmt.money(prevInc, settings.currency, false)} · Расход: ${Fmt.money(prevExp, settings.currency, false)}",
                                     style = MaterialTheme.typography.bodySmall
@@ -502,7 +510,12 @@ private fun BudgetApp() {
                 if (askMonthlyGoals) {
                     AlertDialog(
                         onDismissRequest = { vm.dismissFixed(nowMonth) },
-                        title = { Text("🗓️ Цели на ${Fmt.monthTitle(nowMonth)}") },
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(AppIcons.Calendar, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Text("Цели на ${Fmt.monthTitle(nowMonth)}")
+                            }
+                        },
                         text = { Text("Начался новый месяц, а цели расходов ещё не заполнены. Хотите запланировать бюджет сейчас?") },
                         confirmButton = {
                             TextButton(onClick = { vm.dismissFixed(nowMonth); vm.openPlan(nowMonth) }) {
@@ -521,7 +534,12 @@ private fun BudgetApp() {
                     val prog = vm.updateProgress
                     AlertDialog(
                         onDismissRequest = { vm.dismissUpdate() },
-                        title = { Text("✨ Доступно обновление ${upd.version}") },
+                        title = {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Icon(AppIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                                Text("Доступно обновление ${upd.version}")
+                            }
+                        },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (upd.notes.isNotBlank()) {

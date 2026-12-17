@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -57,7 +58,12 @@ fun ReportsHost(vm: BudgetViewModel, padding: PaddingValues) {
             OutlinedButton(
                 onClick = { vm.exportReport(vm.month) },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-            ) { Text("📤 В таблицу", fontSize = 13.sp) }
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Icon(AppIcons.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                    Text("В таблицу", fontSize = 13.sp)
+                }
+            }
         }
         Box(Modifier.weight(1f)) {
             if (mode == 0) ReportsScreen(vm, PaddingValues(0.dp)) else YearScreen(vm, PaddingValues(0.dp))
@@ -93,8 +99,11 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val stats = remember(reportOps, type) { Stats.categoryStats(reportOps, type) }
     val total = stats.sumOf { it.sum }
     val daily = remember(reportOps, ym) { Stats.dailyExpenses(reportOps, ym) }
-    val spentByCategory = remember(monthOps) {
-        Stats.categoryStats(monthOps, OpType.EXPENSE).associate { it.name to it.sum }
+    val spentByCategoryLower = remember(monthOps) {
+        monthOps
+            .filter { it.type == OpType.EXPENSE }
+            .groupBy { it.category.trim().lowercase() }
+            .mapValues { e -> e.value.sumOf { it.amountCents } }
     }
     val limits = remember(plans, categories, ym) { Plans.limitsFor(plans, categories, ym) }
     val limitRows = remember(limits) {
@@ -129,11 +138,12 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
         item {
             Section(
-                when {
-                    showIncome -> "🧾 Доходы"
-                    hideMandatory -> "🧾 Свободные траты"
-                    else -> "🧾 Расходы"
-                }
+                title = when {
+                    showIncome -> "Доходы"
+                    hideMandatory -> "Свободные траты"
+                    else -> "Расходы"
+                },
+                icon = AppIcons.Expenses
             ) {
                 if (stats.isEmpty()) {
                     EmptyHint("Пока пусто")
@@ -161,8 +171,10 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(10.dp).background(AppColors.chart[i % AppColors.chart.size], CircleShape))
                             Spacer(Modifier.width(8.dp))
+                            CategoryBadge(s.name, settings.categoryIcons, size = 28.dp)
+                            Spacer(Modifier.width(8.dp))
                             Column(Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(Fmt.emoji(s.name) + " " + s.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(s.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     "${s.count} · ${Fmt.percent(s.share)}",
                                     fontSize = 12.sp,
@@ -177,7 +189,7 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
         if (!showIncome) {
             item {
-                Section("📅 По дням") {
+                Section("По дням", icon = AppIcons.Calendar) {
                     if (daily.all { it == 0L }) {
                         EmptyHint("Пока пусто")
                     } else {
@@ -189,27 +201,33 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
             item {
-                Section("🎯 План и факт") {
+                Section("План и факт", icon = AppIcons.Target) {
                     if (limitRows.isEmpty()) {
                         EmptyHint("Составьте план на вкладке «План»")
                     } else {
                         limitRows.forEach { row ->
                             val name = row.first
                             val limit = row.second
-                            val spent = spentByCategory[name] ?: 0L
+                            val spent = spentByCategoryLower[name.trim().lowercase()] ?: 0L
                             val left = limit - spent
                             val fraction = (spent.toFloat() / limit).coerceIn(0f, 1f)
                             val over = left < 0
                             val warn = !over && fraction >= 0.85f
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(
-                                        Fmt.emoji(name) + " " + name,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                    )
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        CategoryBadge(name, settings.categoryIcons, size = 24.dp)
+                                        Text(
+                                            name,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                     Text(money(spent) + " / " + money(limit), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 }
                                 GlowProgressBar(
@@ -221,11 +239,22 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 if (isCurrentMonth && elapsed >= 5 && !over && !Fmt.isBill(name)) {
                                     val projected = Stats.projectCategory(spent, elapsed, ym.lengthOfMonth())
                                     if (projected > limit) {
-                                        Text(
-                                            "🔮 К концу месяца выйдет около " + money(projected),
-                                            fontSize = 12.sp,
-                                            color = AppColors.warning()
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.Sparkle,
+                                                contentDescription = null,
+                                                tint = AppColors.warning(),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                "К концу месяца выйдет около " + money(projected),
+                                                fontSize = 12.sp,
+                                                color = AppColors.warning()
+                                            )
+                                        }
                                     }
                                 }
                             }

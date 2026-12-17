@@ -97,22 +97,27 @@ class ReminderReceiver : BroadcastReceiver() {
                         val upcoming = activeMandatory.filter { m ->
                             if (m.id in paidIds) return@filter false
                             val inWindow = isDayInWindow(today.dayOfMonth, m.day, m.endDay)
-                            val clampedCur = m.day.coerceIn(1, ym.lengthOfMonth())
-                            val nextYm = ym.plusMonths(1)
-                            val clampedNext = m.day.coerceIn(1, nextYm.lengthOfMonth())
-                            val nextDue = if (today.dayOfMonth <= clampedCur) ym.atDay(clampedCur) else nextYm.atDay(clampedNext)
-                            val diff = java.time.temporal.ChronoUnit.DAYS.between(today, nextDue)
-                            inWindow || (diff in 0L..lead.toLong())
+                            val clampedStart = m.day.coerceIn(1, ym.lengthOfMonth())
+                            val clampedEnd = if (m.endDay > m.day) m.endDay.coerceIn(clampedStart, ym.lengthOfMonth()) else clampedStart
+                            val isOverdue = today.dayOfMonth > clampedEnd
+                            val diff = java.time.temporal.ChronoUnit.DAYS.between(today, ym.atDay(clampedStart))
+                            isOverdue || inWindow || (diff in 0L..lead.toLong())
                         }
                         if (upcoming.isNotEmpty()) {
                             val lines = upcoming.joinToString("; ") { m ->
-                                val windowStr = if (m.endDay > m.day) "с ${m.day} по ${m.endDay}" else "до ${m.day}"
+                                val clampedStart = m.day.coerceIn(1, ym.lengthOfMonth())
+                                val clampedEnd = if (m.endDay > m.day) m.endDay.coerceIn(clampedStart, ym.lengthOfMonth()) else clampedStart
+                                val windowStr = when {
+                                    today.dayOfMonth > clampedEnd -> "просрочено, срок ${clampedEnd}-го"
+                                    m.endDay > m.day -> "с ${m.day} по ${m.endDay}"
+                                    else -> "до ${m.day}"
+                                }
                                 "${m.name} — ${Fmt.money(m.amountCents, cur, false)} ($windowStr)"
                             }
                             ReminderScheduler.show(
                                 appCtx,
                                 NotifType.requestCode(type),
-                                "📅 Обязательные платежи",
+                                "Обязательные платежи",
                                 lines
                             )
                         }

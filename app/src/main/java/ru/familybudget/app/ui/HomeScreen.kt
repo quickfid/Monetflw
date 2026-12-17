@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -190,11 +191,24 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 modifier = Modifier.size(18.dp).clip(CircleShape)
                             )
                             Text(
-                                "Ур. ${game.level} · ${game.title} · 🔥 ${game.streak} дн.",
+                                "Ур. ${game.level} · ${game.title} ·",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = AppIcons.Flame,
+                                contentDescription = "Серия дней",
+                                tint = warnColor,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                "${game.streak} дн.",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
                         }
                     }
@@ -206,9 +220,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         modifier = Modifier.size(40.dp).bouncyClickable { vm.toggleHideAmounts() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                if (hidden) "🙈" else "👁",
-                                fontSize = 15.sp
+                            Icon(
+                                imageVector = if (hidden) AppIcons.EyeOff else AppIcons.Eye,
+                                contentDescription = if (hidden) "Показать суммы" else "Скрыть суммы",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -222,21 +238,26 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             modifier = (if (showCount) Modifier.height(40.dp) else Modifier.size(40.dp))
                                 .bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                                 modifier = if (showCount) Modifier.padding(horizontal = 10.dp) else Modifier
                             ) {
-                                Text(
-                                    when {
-                                        vm.syncing -> "🔄"
-                                        unsynced > 0 -> "☁️ $unsynced"
-                                        else -> "☁️"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    color = MaterialTheme.colorScheme.primary
+                                Icon(
+                                    imageVector = if (vm.syncing) AppIcons.Sync else AppIcons.Cloud,
+                                    contentDescription = "Синхронизация",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(18.dp)
                                 )
+                                if (showCount) {
+                                    Text(
+                                        unsynced.toString(),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
@@ -513,8 +534,11 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
-            // 10. Сводка за месяц (Доходы / Расходы / Остаток)
+            // 10. Сводка за месяц (Доходы / Расходы / Итог месяца)
             item(key = "month_summary") {
+                val monthNet = md.summary.income - md.summary.expense
+                val netText = if (hidden) money(monthNet, false)
+                else (if (monthNet > 0L) "+" else "") + Fmt.money(monthNet, cur, false)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         "Сводка за ${Fmt.monthTitle(ym).lowercase()}",
@@ -526,7 +550,13 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         StatCard("↓ Доходы", money(md.summary.income, false), Modifier.weight(1f), Tone.INCOME)
                         StatCard("↑ Расходы", money(md.summary.expense, false), Modifier.weight(1f), Tone.EXPENSE)
-                        StatCard("⚖️ Остаток", money(md.summary.closing, false), Modifier.weight(1f))
+                        StatCard(
+                            label = "Итог",
+                            value = netText,
+                            modifier = Modifier.weight(1f),
+                            tone = if (monthNet >= 0L) Tone.INCOME else Tone.EXPENSE,
+                            icon = AppIcons.Balance
+                        )
                     }
                 }
             }

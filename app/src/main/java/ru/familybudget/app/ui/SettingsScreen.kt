@@ -206,7 +206,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
     val syncSub = when {
         settings.apiUrl.isBlank() || settings.token.isBlank() -> "Не подключена"
         unsynced > 0 -> "Не отправлено: $unsynced"
-        else -> "🟢 Синхронизировано"
+        else -> "Синхронизировано ✓"
     }
 
     Column(
@@ -282,7 +282,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
         MenuGroup("О ПРИЛОЖЕНИИ") {
             MenuItem(
                 "Проверить обновления",
-                if (vm.checkingUpdate) "Проверяем…" else "Версия v$appVer · 🔒 Данные только на вашем телефоне",
+                if (vm.checkingUpdate) "Проверяем…" else "Версия v$appVer · Данные хранятся локально",
                 "gifts"
             ) { vm.checkForUpdate(silent = false) }
         }

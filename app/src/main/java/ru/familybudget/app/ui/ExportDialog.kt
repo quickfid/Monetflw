@@ -5,13 +5,18 @@ import android.net.Uri
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import ru.familybudget.app.BudgetViewModel
@@ -23,7 +28,12 @@ fun ExportDialog(vm: BudgetViewModel) {
     when (vm.exportState) {
         1 -> AlertDialog(
             onDismissRequest = {},
-            title = { Text("📤 Готовлю отчёт…") },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(AppIcons.Share, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Text("Готовлю отчёт…")
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator()
@@ -34,7 +44,12 @@ fun ExportDialog(vm: BudgetViewModel) {
         )
         2 -> AlertDialog(
             onDismissRequest = { vm.closeExport() },
-            title = { Text("🎉 Отчёт готов") },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(AppIcons.CheckBadge, contentDescription = null, tint = AppColors.income(), modifier = Modifier.size(20.dp))
+                    Text("Отчёт готов")
+                }
+            },
             text = { Text("Он в вашей Google Таблице. Откройте или отправьте ссылку близкому человеку.") },
             confirmButton = {
                 Button(onClick = {

@@ -205,19 +205,37 @@ object AppColors {
         val accent = LocalAccentTheme.current
         val dark = LocalAdaptiveDark.current
         return when (accent) {
-            "calm_glass", "graphite" -> if (dark) Brush.linearGradient(listOf(Color(0xC71D2333), Color(0xC7131724)))
-                else Brush.linearGradient(listOf(Color(0xD42E384D), Color(0xD41F2738)))
-            "violet" -> if (dark) Brush.linearGradient(listOf(Color(0xBD4C1D95), Color(0xBD2E1065)))
-                else Brush.linearGradient(listOf(Color(0xCC6D28D9), Color(0xCC4C1D95)))
-            "ocean" -> if (dark) Brush.linearGradient(listOf(Color(0xBD1E3A8A), Color(0xBD172554)))
-                else Brush.linearGradient(listOf(Color(0xCC2563EB), Color(0xCC1D4ED8)))
-            "rose" -> if (dark) Brush.linearGradient(listOf(Color(0xBD701A4F), Color(0xBD4A1138)))
-                else Brush.linearGradient(listOf(Color(0xCCBE185D), Color(0xCC831843)))
-            "amber" -> if (dark) Brush.linearGradient(listOf(Color(0xBD6B3A10), Color(0xBD45230A)))
-                else Brush.linearGradient(listOf(Color(0xCCB45309), Color(0xCC78350F)))
-            // По умолчанию ("indigo", а также устаревшие "teal"/"emerald"): фирменный Индиго и лаванда
-            else -> if (dark) Brush.linearGradient(listOf(Color(0xBD3730A3), Color(0xBD1E1B4B)))
-                else Brush.linearGradient(listOf(Color(0xCC4F46E5), Color(0xCC312E81)))
+            "calm_glass", "graphite" -> if (dark) Brush.linearGradient(
+                listOf(Color(0xD4242C40), Color(0xCC1A2032), Color(0xD4121624))
+            ) else Brush.linearGradient(
+                listOf(Color(0xDE334059), Color(0xD6263147), Color(0xDE1D2538))
+            )
+            "violet" -> if (dark) Brush.linearGradient(
+                listOf(Color(0xCF4C1D95), Color(0xC9371875), Color(0xD423104F))
+            ) else Brush.linearGradient(
+                listOf(Color(0xD97C3AED), Color(0xD45B21B6), Color(0xD943188A))
+            )
+            "ocean" -> if (dark) Brush.linearGradient(
+                listOf(Color(0xCF1E3A8A), Color(0xC91A2F6E), Color(0xD4132048))
+            ) else Brush.linearGradient(
+                listOf(Color(0xD92563EB), Color(0xD41D4ED8), Color(0xD91E3A8A))
+            )
+            "rose" -> if (dark) Brush.linearGradient(
+                listOf(Color(0xCF701A4F), Color(0xC9581641), Color(0xD43B102E))
+            ) else Brush.linearGradient(
+                listOf(Color(0xD9BE185D), Color(0xD49D174D), Color(0xD9701A4F))
+            )
+            "amber" -> if (dark) Brush.linearGradient(
+                listOf(Color(0xCF6B3A10), Color(0xC9542D0E), Color(0xD43B1F0A))
+            ) else Brush.linearGradient(
+                listOf(Color(0xD9B45309), Color(0xD492400E), Color(0xD970300C))
+            )
+            // По умолчанию ("indigo"): фирменный Индиго и лаванда
+            else -> if (dark) Brush.linearGradient(
+                listOf(Color(0xCF3730A3), Color(0xC927236E), Color(0xD4191845))
+            ) else Brush.linearGradient(
+                listOf(Color(0xD94F46E5), Color(0xD43F38B8), Color(0xD92E2A85))
+            )
         }
     }
 

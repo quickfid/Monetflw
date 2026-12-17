@@ -41,14 +41,21 @@ class LogicTests {
 
     @Test
     fun depositInterestCalculation() {
-        val dep = Deposit(id = 1, name = "Вклад", principalCents = 12_000_000L, baselineYm = "2026-01", ratePercent = 12.0, ratePeriod = 0, compound = false)
-        val missing = Deposits.missing(dep, emptyList(), YearMonth.of(2026, 4))
-        assertEquals(2, missing.size) // 2026-02 and 2026-03
-        assertEquals(120_000L, missing[0].amountCents)
-        val info = Deposits.info(dep, missing)
-        assertEquals(12_240_000L, info.balance)
-        assertEquals(240_000L, info.received)
-        assertEquals(120_000L, info.expectedMonthly)
+        val depSimple = Deposit(id = 1, name = "Вклад", principalCents = 12_000_000L, baselineYm = "2026-01", ratePercent = 12.0, ratePeriod = 0, compound = false)
+        val missingSimple = Deposits.missing(depSimple, emptyList(), YearMonth.of(2026, 4))
+        assertEquals(2, missingSimple.size) // 2026-02 and 2026-03
+        assertEquals(120_000L, missingSimple[0].amountCents)
+        val infoSimple = Deposits.info(depSimple, missingSimple)
+        // При выводе процентов на карту (compound = false) тело вклада не раздувается
+        assertEquals(12_000_000L, infoSimple.balance)
+        assertEquals(240_000L, infoSimple.received)
+        assertEquals(120_000L, infoSimple.expectedMonthly)
+
+        val depCompound = depSimple.copy(id = 2, compound = true)
+        val missingCompound = Deposits.missing(depCompound, emptyList(), YearMonth.of(2026, 4))
+        val infoCompound = Deposits.info(depCompound, missingCompound)
+        assertEquals(12_241_200L, infoCompound.balance)
+        assertEquals(241_200L, infoCompound.received)
     }
 
     @Test
@@ -267,5 +274,48 @@ class LogicTests {
         val summary = Stats.monthSummary(emptyList(), ym, 0L, listOf(c1, c2), emptySet())
         val fc = Stats.forecast(emptyList(), ym, today, summary, 0L, 100_000_00L, emptyMap(), listOf(c1, c2))
         assertEquals(30_000_00L, fc.projectedExpense)
+    }
+
+    @Test
+    fun gameNoSpendDaysAwardXpAndKeepStreakAndRejectDaysWithExpenses() {
+        val today = LocalDate.of(2026, 5, 10)
+        val yesterday = today.minusDays(1)
+        val ops = listOf(
+            Operation(id = 1, date = yesterday.toEpochDay(), amountCents = 50_000L, type = OpType.EXPENSE, category = "Продукты")
+        )
+        val base = Game.compute(ops, emptyList(), emptyList(), today, emptySet())
+        val withNoSpend = Game.compute(
+            ops = ops,
+            plans = emptyList(),
+            mandatory = emptyList(),
+            today = today,
+            noSpendDays = setOf(today.toString(), yesterday.toString()) // yesterday has expense -> ignored
+        )
+        assertEquals(1, base.streak)
+        assertEquals(2, withNoSpend.streak)
+        assertTrue(withNoSpend.xp >= base.xp + 25) // +20 XP no-spend + 5 XP streak (+ optional badge)
+        assertTrue(withNoSpend.badges.any { it.title == "День без трат" && it.unlocked })
+    }
+
+    @Test
+    fun externalTransferToCushionAlignsMonthSummaryWithAccountBalance() {
+        val ym = YearMonth.of(2026, 5)
+        val day = LocalDate.of(2026, 5, 10).toEpochDay()
+        val card = Account(id = 1, name = "Карта", initialCents = 100_000_00L)
+        val ops = listOf(
+            Operation(id = 1, date = day, amountCents = 20_000_00L, type = OpType.TRANSFER, category = "Подушка безопасности", account = "Карта", destAccount = "Подушка безопасности")
+        )
+        val bal = Stats.accountBalance(card, ops)
+        val summary = Stats.monthSummary(ops, ym, card.initialCents, emptyList(), emptySet(), accountNames = setOf("Карта"))
+        assertEquals(80_000_00L, bal)
+        assertEquals(bal, summary.closing)
+        assertEquals(0L, summary.expense)
+    }
+
+    @Test
+    fun bankPushParserMatchesCoffeeCafeAndSalonCategories() {
+        assertEquals("Кофейни и пекарни", BankPushParser.parsePayment("Т-Банк", "Покупка 350 ₽ · Surf Coffee")?.category)
+        assertEquals("Кафе и рестораны", BankPushParser.parsePayment("СберБанк", "Оплата 890 ₽ Додо Пицца")?.category)
+        assertEquals("Стрижка, маникюр", BankPushParser.parsePayment("Альфа-Банк", "Покупка 1 800 ₽ Барбершоп")?.category)
     }
 }

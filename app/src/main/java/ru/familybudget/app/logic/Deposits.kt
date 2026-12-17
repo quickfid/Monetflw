@@ -48,7 +48,7 @@ object Deposits {
     fun info(d: Deposit, allEntries: List<InterestEntry>): DepositInfo {
         val mine = allEntries.filter { it.depositId == d.id }.sortedBy { it.ym }
         val received = mine.sumOf { it.amountCents }
-        val balance = d.principalCents + received
+        val balance = if (d.compound) d.principalCents + received else d.principalCents
         val base = if (d.compound) balance else d.principalCents
         return DepositInfo(d, balance, Math.round(base * monthlyRate(d)), received, mine)
     }

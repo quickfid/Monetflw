@@ -116,11 +116,22 @@ internal fun HomeGamificationSection(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Text(
-                        "⭐ ${game.xp} XP · ещё ${game.xpToNext} до ур. ${game.level + 1}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Star,
+                            contentDescription = null,
+                            tint = AppColors.savings(),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            "${game.xp} XP · ещё ${game.xpToNext} до ур. ${game.level + 1}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
                 Text(
                     if (expanded) "Свернуть ▴" else "Развернуть ▾",
@@ -147,7 +158,7 @@ internal fun HomeGamificationSection(
                         ) {}
                     }
                     if (hasBudget) {
-                        QuestRow(withinBudget, "Уложиться в план месяца", "🏅", null) {}
+                        QuestRow(withinBudget, "Уложиться в план месяца", "Трофей", null) {}
                     }
                     if (canMarkNoSpend) {
                         androidx.compose.material3.OutlinedButton(
@@ -156,10 +167,20 @@ internal fun HomeGamificationSection(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(50)
                         ) {
-                            Text(
-                                if (isEvening) "🧘 Сегодня без трат (+20 XP)"
-                                else "«День без трат» откроется после 18:00"
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.Leaf,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    if (isEvening) "Сегодня без трат (+20 XP)"
+                                    else "«День без трат» откроется после 18:00"
+                                )
+                            }
                         }
                     }
                     HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
@@ -219,12 +240,23 @@ internal fun HomeGamificationSection(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            "${b.tier.label} · +${b.tier.xp} XP · " +
-                                if (b.unlocked) "✅ Получено" else "🔒 Не получено",
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (b.unlocked) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (b.unlocked) AppIcons.CheckBadge else AppIcons.Lock,
+                                contentDescription = null,
+                                tint = if (b.unlocked) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                "${b.tier.label} · +${b.tier.xp} XP · " +
+                                    if (b.unlocked) "Получено" else "Не получено",
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (b.unlocked) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         if (b.hint.isNotBlank()) {
                             Text(b.hint, textAlign = TextAlign.Center)
                         }

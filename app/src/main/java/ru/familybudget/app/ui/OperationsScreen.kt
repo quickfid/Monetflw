@@ -202,12 +202,22 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
-                        placeholder = { Text("🔍 Категория, счёт, сумма или комментарий") },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = AppIcons.Search,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        placeholder = { Text("Категория, счёт, сумма или комментарий") },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         trailingIcon = if (query.isNotEmpty()) {
                             {
-                                androidx.compose.material3.TextButton(onClick = { query = "" }) { Text("✕") }
+                                androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                                    Icon(AppIcons.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
+                                }
                             }
                         } else null,
                         modifier = Modifier.fillMaxWidth()
@@ -278,7 +288,15 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             FilterChip(
                                 selected = onlyDuplicates,
                                 onClick = { onlyDuplicates = !onlyDuplicates },
-                                label = { Text("⚠️ Дубли (${duplicateIds.size})") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Warning,
+                                        contentDescription = null,
+                                        tint = AppColors.warning(),
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                },
+                                label = { Text("Дубли (${duplicateIds.size})") },
                                 border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = onlyDuplicates,
@@ -316,9 +334,15 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 ) {
                     Column(
                         Modifier.fillMaxWidth().padding(vertical = 24.dp, horizontal = 16.dp),
-                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally
+                        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("🧾", fontSize = 40.sp)
+                        Icon(
+                            imageVector = AppIcons.Expenses,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f),
+                            modifier = Modifier.size(40.dp)
+                        )
                         EmptyHint(
                             if (monthOps.isEmpty()) "Пока пусто. Запишите первую трату!"
                             else "Ничего не найдено"
@@ -451,13 +475,23 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             contentColor = MaterialTheme.colorScheme.inverseOnSurface,
             shadowElevation = 6.dp
         ) {
-            Text(
-                "🔁 $repeatedMsg",
+            Row(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = AppIcons.Repeat,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    repeatedMsg,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
     }
@@ -501,22 +535,39 @@ private fun SwipeableOperationRow(
                 else -> Color.Transparent
             }
             val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
+            val swipeColor = if (dir == SwipeToDismissBoxValue.EndToStart) AppColors.expense() else AppColors.income()
             val label = when (dir) {
-                SwipeToDismissBoxValue.EndToStart -> "🗑️ Удалить"
-                SwipeToDismissBoxValue.StartToEnd -> "🔁 Повторить сегодня"
+                SwipeToDismissBoxValue.EndToStart -> "Удалить"
+                SwipeToDismissBoxValue.StartToEnd -> "Повторить сегодня"
                 else -> ""
+            }
+            val swipeIcon = when (dir) {
+                SwipeToDismissBoxValue.EndToStart -> AppIcons.Trash
+                SwipeToDismissBoxValue.StartToEnd -> AppIcons.Repeat
+                else -> null
             }
             Box(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(bgColor).padding(horizontal = 16.dp),
                 contentAlignment = align
             ) {
-                if (label.isNotEmpty()) {
-                    Text(
-                        label,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 13.sp,
-                        color = if (dir == SwipeToDismissBoxValue.EndToStart) AppColors.expense() else AppColors.income()
-                    )
+                if (label.isNotEmpty() && swipeIcon != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = swipeIcon,
+                            contentDescription = null,
+                            tint = swipeColor,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            label,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            color = swipeColor
+                        )
+                    }
                 }
             }
         },
@@ -540,7 +591,6 @@ private fun OperationRow(
     val title = if (transfer) "Перевод: ${op.account} → ${op.destAccount}" else op.category.ifBlank { "Без категории" }
     val cleanComment = op.comment.trim().takeUnless { !transfer && it.equals(op.category.trim(), ignoreCase = true) }.orEmpty()
     val subtitle = listOf(
-        if (isMandatory) "📌 Обязательный" else "",
         cleanComment,
         op.person,
         if (transfer) "" else op.account
@@ -565,8 +615,27 @@ private fun OperationRow(
             overrides = iconOverrides,
             size = 36.dp
         )
-        Column(Modifier.weight(1f).padding(end = 8.dp)) {
-            Text(title, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    title,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isMandatory) {
+                    Icon(
+                        imageVector = AppIcons.Pin,
+                        contentDescription = "Обязательный платёж",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
@@ -577,12 +646,23 @@ private fun OperationRow(
                 )
             }
             if (isPossibleDuplicate) {
-                Text(
-                    "⚠️ Возможный дубль · свайп влево чтобы удалить",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = AppColors.expense()
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Warning,
+                        contentDescription = null,
+                        tint = AppColors.expense(),
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        "Возможный дубль · свайп влево чтобы удалить",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = AppColors.expense()
+                    )
+                }
             }
         }
         Text(

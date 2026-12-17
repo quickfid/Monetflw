@@ -61,13 +61,16 @@ internal fun BudgetViewModel.doSaveInstallment(item: ru.familybudget.app.data.In
                     )
                 )
             }
+            if (oldItem != null && !oldItem.title.trim().equals(item.title.trim(), ignoreCase = true)) {
+                setMandatoryEndMonth(oldItem.title, "")
+            }
             setMandatoryEndMonth(item.title, item.endMonth)
         } else if (existing != null && oldItem?.linkToMandatory == true) {
             dao.deleteMandatory(existing)
             setMandatoryEndMonth(existing.name, "")
         }
     }
-    message = if (item.linkToMandatory) "Рассрочка сохранена и добавлена в обязательные 💳" else "Рассрочка сохранена 💳"
+    message = if (item.linkToMandatory) "Рассрочка сохранена и добавлена в обязательные" else "Рассрочка сохранена"
 }
 
 internal fun BudgetViewModel.doDeleteInstallment(id: Long) {
@@ -88,19 +91,43 @@ internal fun BudgetViewModel.doPayInstallment(id: Long, amountCents: Long, targe
     if (amountCents <= 0L) return
     val target = settings.value.installments.firstOrNull { it.id == id } ?: return
     val ymStr = targetYm.toString()
-    store.update { s ->
-        val list = s.installments.map {
-            if (it.id == id) {
-                val nextPaid = (it.paidCents + amountCents).coerceAtMost(it.totalDebtCents)
-                it.copy(paidCents = nextPaid, paidMonths = it.paidMonths + ymStr)
-            } else it
-        }
-        s.copy(installments = list)
+    if (ymStr in target.paidMonths) {
+        message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} уже отмечен"
+        return
     }
+    val remaining = (target.totalDebtCents - target.paidCents).coerceAtLeast(0L)
+    if (target.totalDebtCents > 0L && remaining == 0L) {
+        message = "Рассрочка «${target.title}» уже полностью погашена"
+        return
+    }
+    val actualAmount = if (remaining > 0L) minOf(amountCents, remaining) else amountCents
+    if (actualAmount <= 0L) return
+
     viewModelScope.launch {
         val linkedMandatoryId = if (target.linkToMandatory) {
             dao.mandatoryOnce().firstOrNull { it.name.equals(target.title.trim(), ignoreCase = true) }?.id
         } else null
+        val start = targetYm.atDay(1).toEpochDay()
+        val end = targetYm.atEndOfMonth().toEpochDay()
+        val monthOps = dao.operationsOnce().filter { it.date in start..end && it.type == OpType.EXPENSE }
+        val alreadyRecorded = monthOps.any { op ->
+            (linkedMandatoryId != null && op.mandatoryId == linkedMandatoryId) ||
+                (op.category.equals("Сплит и рассрочки", ignoreCase = true) &&
+                    op.comment.trim().equals(target.title.trim(), ignoreCase = true))
+        }
+        store.update { s ->
+            val list = s.installments.map {
+                if (it.id == id) {
+                    val nextPaid = if (alreadyRecorded) it.paidCents else (it.paidCents + actualAmount).coerceAtMost(it.totalDebtCents)
+                    it.copy(paidCents = nextPaid, paidMonths = it.paidMonths + ymStr)
+                } else it
+            }
+            s.copy(installments = list)
+        }
+        if (alreadyRecorded) {
+            message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} уже записан в тратах"
+            return@launch
+        }
         val person = settings.value.persons.firstOrNull().orEmpty()
         val account = accounts.value.firstOrNull()?.name.orEmpty()
         val nowDate = LocalDate.now()
@@ -112,7 +139,7 @@ internal fun BudgetViewModel.doPayInstallment(id: Long, amountCents: Long, targe
         saveOperation(
             Operation(
                 date = opDate.toEpochDay(),
-                amountCents = amountCents,
+                amountCents = actualAmount,
                 type = OpType.EXPENSE,
                 category = "Сплит и рассрочки",
                 comment = target.title.trim(),
@@ -121,8 +148,8 @@ internal fun BudgetViewModel.doPayInstallment(id: Long, amountCents: Long, targe
                 mandatoryId = linkedMandatoryId
             )
         )
+        message = "Платёж по «${target.title}» (${Fmt.money(actualAmount, settings.value.currency, false)}) записан (+10 XP)"
     }
-    message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} записан (+10 XP) 💳"
 }
 
 internal fun BudgetViewModel.doAddToCushion(deltaCents: Long, deductFromAccount: Boolean = false) {

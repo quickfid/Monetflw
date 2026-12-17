@@ -131,7 +131,13 @@ fun InfoHintIcon(text: String, title: String = "Подсказка") {
 }
 
 @Composable
-fun Section(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Section(
+    title: String,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    iconTint: Color = MaterialTheme.colorScheme.primary,
+    content: @Composable ColumnScope.() -> Unit
+) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -140,12 +146,25 @@ fun Section(title: String, modifier: Modifier = Modifier, content: @Composable C
         border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.height(19.dp).width(19.dp)
+                    )
+                }
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             content()
         }
     }
@@ -153,7 +172,20 @@ fun Section(title: String, modifier: Modifier = Modifier, content: @Composable C
 
 /** Компактная карточка показателя с мягким тоном, табличными цифрами и скруглёнными углами. */
 @Composable
-fun StatCard(label: String, value: String, modifier: Modifier = Modifier, tone: Tone = Tone.NEUTRAL) {
+fun StatCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    tone: Tone = Tone.NEUTRAL,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
+) {
+    val tintColor = when (tone) {
+        Tone.INCOME -> AppColors.income()
+        Tone.EXPENSE -> AppColors.expense()
+        Tone.WARN -> AppColors.warning()
+        Tone.SAVINGS -> AppColors.savings()
+        Tone.NEUTRAL -> MaterialTheme.colorScheme.primary
+    }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
@@ -166,13 +198,26 @@ fun StatCard(label: String, value: String, modifier: Modifier = Modifier, tone: 
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                maxLines = 1
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tintColor,
+                        modifier = Modifier.height(14.dp).width(14.dp)
+                    )
+                }
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+            }
             Text(
                 value,
                 style = MaterialTheme.typography.titleMedium.copy(
@@ -442,7 +487,20 @@ fun ChipPicker(label: String, value: String, options: List<String>, onSelect: (S
 
 /** Мягкий статусный блок (хорошо / осторожно / риск / накопления). */
 @Composable
-fun Banner(title: String, tone: Tone, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Banner(
+    title: String,
+    tone: Tone,
+    modifier: Modifier = Modifier,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val tintColor = when (tone) {
+        Tone.INCOME -> AppColors.income()
+        Tone.EXPENSE -> AppColors.expense()
+        Tone.WARN -> AppColors.warning()
+        Tone.SAVINGS -> AppColors.savings()
+        Tone.NEUTRAL -> MaterialTheme.colorScheme.primary
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -454,7 +512,20 @@ fun Banner(title: String, tone: Tone, modifier: Modifier = Modifier, content: @C
             Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (icon != null) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = tintColor,
+                        modifier = Modifier.height(19.dp).width(19.dp)
+                    )
+                }
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            }
             content()
         }
     }

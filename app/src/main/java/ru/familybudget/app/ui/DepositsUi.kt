@@ -136,7 +136,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     label = "strategyProgress"
                 )
                 val pctDone = (progressVal * 100).toInt()
-                Banner("🎮 Активный вызов: ${activeInfo.second}", Tone.INCOME) {
+                Banner("Активный вызов: ${activeInfo.second}", Tone.INCOME, icon = AppIcons.Trophy) {
                     Text(activeInfo.third, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LinearProgressIndicator(
                         progress = { animatedStrat },
@@ -245,7 +245,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             }
         }
 
-        Section("🎮 Стратегии накоплений (выберите вызов)") {
+        Section("Стратегии накоплений (выберите вызов)", icon = AppIcons.Trophy) {
             strategies.forEachIndexed { idx, (id, title, desc) ->
                 if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
                 val isActive = activeStrategy == id
@@ -256,7 +256,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         if (isActive) {
                             TextButton(onClick = { vm.setStrategy("") }) { Text("Отказаться") }
                         } else {
-                            OutlinedButton(onClick = { vm.setStrategy(id) }) { Text("Принять вызов 🎮") }
+                            OutlinedButton(onClick = { vm.setStrategy(id) }) { Text("Принять вызов") }
                         }
                     }
                 }
@@ -275,7 +275,12 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             val isAdd = cushionDialogMode == "add"
             AlertDialog(
                 onDismissRequest = { cushionDialogMode = null },
-                title = { Text(if (isAdd) "🛡️ Пополнить подушку" else "🛡️ Сумма в подушке") },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(AppIcons.Shield, contentDescription = null, tint = savingsColor, modifier = Modifier.height(20.dp))
+                        Text(if (isAdd) "Пополнить подушку" else "Сумма в подушке")
+                    }
+                },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
@@ -328,7 +333,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             label = "cushionProgress"
         )
         val monthsCovered = if (monthlyBase > 0) cushionNow.toDouble() / monthlyBase else 0.0
-        Section("🛡️ Финансовая подушка (цель: 3 месяца)") {
+        Section("Финансовая подушка (цель: 3 месяца)", icon = AppIcons.Shield, iconTint = savingsColor) {
             KeyValueRow("Накоплено в подушке", money(cushionNow, false), savingsColor)
             if (cushionGoal > 0) {
                 LinearProgressIndicator(
@@ -364,13 +369,16 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("✨ Перенести свободный остаток (${money(currentFreeBalance, false)}) в подушку")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(AppIcons.Sparkle, contentDescription = null, modifier = Modifier.height(15.dp))
+                        Text("Перенести свободный остаток (${money(currentFreeBalance, false)}) в подушку")
+                    }
                 }
             }
         }
 
         // Финансовые цели (копилки на мечту)
-        Section("🎯 Финансовые цели") {
+        Section("Финансовые цели", icon = AppIcons.Target, iconTint = savingsColor) {
             if (settings.goals.isEmpty()) {
                 HelpText("Создайте копилку на конкретную цель — например, отпуск, ремонт или новый телефон.")
             } else {
@@ -414,7 +422,8 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         var amountText by remember(d.id, suggestedCents) {
             mutableStateOf(if (suggestedCents > 0) Fmt.plain(suggestedCents) else "")
         }
-        val ymNow = remember { YearMonth.now() }
+        val todayNow by vm.today.collectAsState()
+        val ymNow = remember(todayNow) { YearMonth.from(todayNow) }
         val parsed = Fmt.parseCents(amountText)
         AlertDialog(
             onDismissRequest = { interestPrompt = null },
@@ -422,7 +431,11 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Запишется в баланс вклада за ${Fmt.monthTitle(ymNow)} и не будет учитываться в общем доходе за месяц.",
+                        if (settings.excludeInterestFromIncome) {
+                            "Запишется в историю вклада за ${Fmt.monthTitle(ymNow)} и не будет учитываться в общем доходе за месяц."
+                        } else {
+                            "Запишется в историю вклада за ${Fmt.monthTitle(ymNow)} и учтётся в общем доходе за месяц."
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -525,9 +538,20 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     info.entries.reversed().forEach { e ->
                         Row(
                             Modifier.fillMaxWidth().clickable { fixing = e }.padding(vertical = 6.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(Fmt.monthTitle(YearMonth.parse(e.ym)) + if (e.manual) " ✍️" else "")
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(Fmt.monthTitle(YearMonth.parse(e.ym)))
+                                if (e.manual) {
+                                    Icon(
+                                        imageVector = AppIcons.Edit,
+                                        contentDescription = "Исправлено вручную",
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.height(13.dp)
+                                    )
+                                }
+                            }
                             Text("+" + Fmt.money(e.amountCents, cur), fontWeight = FontWeight.SemiBold)
                         }
                     }

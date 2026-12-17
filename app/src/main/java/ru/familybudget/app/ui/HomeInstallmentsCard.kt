@@ -155,7 +155,10 @@ internal fun HomeInstallmentsCard(
                             paymentsCountText = v
                             val n = v.toIntOrNull()
                             if (n != null && n > 0) {
-                                endMonth = ym.plusMonths((n - 1).toLong()).toString()
+                                val baseStart = curItem?.startMonth?.takeIf { it.isNotBlank() }?.let { raw ->
+                                    runCatching { YearMonth.parse(raw) }.getOrNull()
+                                } ?: ym
+                                endMonth = baseStart.plusMonths((n - 1).toLong()).toString()
                             }
                         }
                     },
@@ -278,8 +281,9 @@ internal fun HomeInstallmentsCard(
                                         )
                                     }
                                 } else {
+                                    val payNowAmount = minOf(inst.monthlyPaymentCents, rem)
                                     Button(
-                                        onClick = { vm.payInstallment(inst.id, inst.monthlyPaymentCents, ym) },
+                                        onClick = { vm.payInstallment(inst.id, payNowAmount, ym) },
                                         shape = RoundedCornerShape(50),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = Color(0xFFD97706),

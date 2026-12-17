@@ -107,8 +107,8 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     val today: StateFlow<LocalDate> = _today
 
     /** Единое состояние геймификации (считается на Dispatchers.Default, а не повторно на UI-потоке). */
-    val gameState: StateFlow<GameState> = combine(operations, plans, mandatory, _today) { ops, pl, mand, date ->
-        Game.compute(ops, pl, mand, date)
+    val gameState: StateFlow<GameState> = combine(operations, plans, mandatory, _today, settings) { ops, pl, mand, date, st ->
+        Game.compute(ops, pl, mand, date, st.noSpendDays)
     }.flowOn(Dispatchers.Default).stateIn(
         viewModelScope,
         shared,
@@ -250,6 +250,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteOperation(op: Operation) {
         viewModelScope.launch {
             dao.softDeleteOperation(op.id, System.currentTimeMillis())
+            syncLinkedStateForOperation(op, removed = true)
             editing = null
             syncOnBackground()
         }
@@ -259,7 +260,48 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun restoreOperation(op: Operation) {
         viewModelScope.launch {
             dao.restoreOperation(op.id, System.currentTimeMillis())
+            syncLinkedStateForOperation(op, removed = false)
             if (settings.value.autoSync) sync()
+        }
+    }
+
+    /** Синхронизирует связанные рассрочки и подушку безопасности при удалении или восстановлении операции. */
+    private suspend fun syncLinkedStateForOperation(op: Operation, removed: Boolean) {
+        if (op.type == OpType.TRANSFER && op.destAccount.trim().equals("Подушка безопасности", ignoreCase = true)) {
+            store.update { s ->
+                val next = if (removed) (s.cushionCents - op.amountCents).coerceAtLeast(0L)
+                else (s.cushionCents + op.amountCents).coerceAtLeast(0L)
+                s.copy(cushionCents = next)
+            }
+            return
+        }
+        if (op.type != OpType.EXPENSE) return
+        val mandName = op.mandatoryId?.let { id -> dao.mandatoryOnce().firstOrNull { it.id == id }?.name?.trim() }
+        val opYmStr = YearMonth.from(LocalDate.ofEpochDay(op.date)).toString()
+        val commentTrim = op.comment.trim()
+        val isSplitCat = op.category.equals("Сплит и рассрочки", ignoreCase = true)
+        store.update { s ->
+            var changed = false
+            val updated = s.installments.map { inst ->
+                val titleTrim = inst.title.trim()
+                val matches = (mandName != null && titleTrim.equals(mandName, ignoreCase = true)) ||
+                    (isSplitCat && commentTrim.equals(titleTrim, ignoreCase = true))
+                if (!matches) inst else {
+                    changed = true
+                    if (removed) {
+                        inst.copy(
+                            paidCents = (inst.paidCents - op.amountCents).coerceAtLeast(0L),
+                            paidMonths = inst.paidMonths - opYmStr
+                        )
+                    } else {
+                        inst.copy(
+                            paidCents = (inst.paidCents + op.amountCents).coerceAtMost(inst.totalDebtCents),
+                            paidMonths = inst.paidMonths + opYmStr
+                        )
+                    }
+                }
+            }
+            if (changed) s.copy(installments = updated) else s
         }
     }
 
@@ -315,35 +357,48 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             val now = System.currentTimeMillis()
             var inserted = false
             var removed = false
+            var autoMatchedNotice = false
             db.withTransaction {
                 val existing = dao.findMandatoryOperationsInRange(m.id, start, end)
+                val monthOps = Stats.opsInMonth(dao.operationsOnce(), ym)
+                val (_, matchedIds) = Stats.matchMandatoryPayments(monthOps, listOf(m))
                 if (paid) {
                     if (existing.isEmpty()) {
-                        val today = LocalDate.now()
-                        val date = if (YearMonth.from(today) == ym) today else ym.atDay(minOf(m.day, ym.lengthOfMonth()))
-                        val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
-                        dao.insertOperation(
-                            Operation(
-                                date = date.toEpochDay(),
-                                amountCents = m.amountCents,
-                                type = OpType.EXPENSE,
-                                category = m.category.ifBlank { "Обязательные платежи" },
-                                comment = m.name,
-                                person = settings.value.persons.firstOrNull().orEmpty(),
-                                account = acc,
-                                mandatoryId = m.id,
-                                createdAt = now,
-                                updatedAt = now
+                        val autoOp = monthOps.firstOrNull { it.id in matchedIds && it.mandatoryId == null }
+                        if (autoOp != null) {
+                            dao.updateOperation(autoOp.copy(mandatoryId = m.id, synced = false, updatedAt = now))
+                        } else {
+                            val today = LocalDate.now()
+                            val date = if (YearMonth.from(today) == ym) today else ym.atDay(minOf(m.day, ym.lengthOfMonth()))
+                            val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
+                            dao.insertOperation(
+                                Operation(
+                                    date = date.toEpochDay(),
+                                    amountCents = m.amountCents,
+                                    type = OpType.EXPENSE,
+                                    category = m.category.ifBlank { "Обязательные платежи" },
+                                    comment = m.name,
+                                    person = settings.value.persons.firstOrNull().orEmpty(),
+                                    account = acc,
+                                    mandatoryId = m.id,
+                                    createdAt = now,
+                                    updatedAt = now
+                                )
                             )
-                        )
-                        inserted = true
+                            inserted = true
+                        }
                     }
                 } else {
                     if (existing.isNotEmpty()) {
                         dao.softDeleteMandatoryInRange(m.id, start, end, now)
                         removed = true
+                    } else if (matchedIds.isNotEmpty()) {
+                        autoMatchedNotice = true
                     }
                 }
+            }
+            if (autoMatchedNotice) {
+                message = "Платёж зачтён по ручной операции — отредактируйте или удалите её в «Тратах»"
             }
             // Если это связанный Сплит/рассрочка — обновляем оплаченную часть долга и отметку конкретного месяца
             if (inserted || removed) {
@@ -358,15 +413,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                                 inst.copy(paidCents = nextPaid, paidMonths = inst.paidMonths + ymStr)
                             } else {
                                 val nextMonths = inst.paidMonths - ymStr
-                                if (inst.paidCents >= m.amountCents) {
-                                    inst.copy(paidCents = inst.paidCents - m.amountCents, paidMonths = nextMonths)
-                                } else {
-                                    inst.copy(
-                                        totalDebtCents = inst.totalDebtCents + (m.amountCents - inst.paidCents),
-                                        paidCents = 0L,
-                                        paidMonths = nextMonths
-                                    )
-                                }
+                                inst.copy(
+                                    paidCents = (inst.paidCents - m.amountCents).coerceAtLeast(0L),
+                                    paidMonths = nextMonths
+                                )
                             }
                         } else inst
                     })
@@ -585,20 +635,29 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** balanceCents = null означает «сумму не меняли». Новая сумма становится точкой отсчёта с этого месяца. */
+    /** balanceCents = null означает «сумму не меняли». История прошлых процентов сохраняется. */
     fun saveDeposit(d: Deposit, balanceCents: Long?) {
         viewModelScope.launch {
             val now = YearMonth.now().toString()
             if (d.id == 0L) {
                 dao.insertDeposit(d.copy(principalCents = balanceCents ?: 0L, baselineYm = now))
             } else if (balanceCents != null) {
-                dao.updateDeposit(d.copy(principalCents = balanceCents, baselineYm = now))
-                dao.clearInterest(d.id)
+                val existingReceived = dao.interestOnce().filter { it.depositId == d.id }.sumOf { it.amountCents }
+                if (d.compound) {
+                    if (balanceCents >= existingReceived) {
+                        dao.updateDeposit(d.copy(principalCents = balanceCents - existingReceived, baselineYm = now))
+                    } else {
+                        dao.updateDeposit(d.copy(principalCents = balanceCents, baselineYm = now))
+                        dao.clearInterest(d.id)
+                    }
+                } else {
+                    dao.updateDeposit(d.copy(principalCents = balanceCents, baselineYm = now))
+                }
             } else {
                 dao.updateDeposit(d)
             }
             ensureInterest()
-            message = "Сохранено ✅"
+            message = "Сохранено"
         }
     }
 
@@ -614,7 +673,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.updateInterest(e.copy(amountCents = amountCents, manual = true)) }
     }
 
-    /** Записать доход по процентам на вклад за месяц (не учитывается в месячном общем доходе). */
+    /** Записать доход по процентам на вклад за месяц (учёт в доходе зависит от настройки excludeInterestFromIncome). */
     fun recordDepositInterest(depositId: Long, ym: YearMonth, amountCents: Long) {
         viewModelScope.launch {
             val ymStr = ym.toString()
@@ -626,7 +685,11 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     listOf(InterestEntry(depositId = depositId, ym = ymStr, amountCents = amountCents, manual = true))
                 )
             }
-            message = "Проценты записаны во вклад (без учёта в доходе месяца) ✅"
+            message = if (settings.value.excludeInterestFromIncome) {
+                "Проценты записаны во вклад (без учёта в доходе месяца)"
+            } else {
+                "Проценты записаны во вклад и учтены в доходе месяца"
+            }
         }
     }
 

@@ -72,14 +72,14 @@ object BudgetControl {
 
     /**
      * Единый расчёт дохода месяца без двойного учёта зарплаты:
-     * max(фикс. зарплата + пособие, записанные операции зарплаты/аванса/пособий)
-     * + доп. доходы (премия, подработка, подарки и т.д.)
-     * + проценты по вкладам за месяц (если выключен флаг excludeInterestFromIncome).
+     * - для текущего и будущих месяцев: max(фикс. зарплата + пособие, записанные операции зарплаты/аванса/пособий) + доп. доходы + проценты;
+     * - для прошлых месяцев: только реальные операции месяца + проценты (текущая зарплата из настроек не искажает историю).
      */
     fun computeEffectiveIncome(
         monthOps: List<Operation>,
         settings: AppSettings,
-        depositInterestCents: Long = 0L
+        depositInterestCents: Long = 0L,
+        isPastMonth: Boolean = false
     ): Long {
         val plannedFixed = (settings.monthlyIncome + settings.fixedAllowance).coerceAtLeast(0L)
         var salaryOps = 0L
@@ -90,7 +90,8 @@ object BudgetControl {
             else extraOps += op.amountCents
         }
         val interestIncome = if (!settings.excludeInterestFromIncome) depositInterestCents.coerceAtLeast(0L) else 0L
-        return maxOf(plannedFixed, salaryOps) + extraOps + interestIncome
+        val baseSalary = if (isPastMonth) salaryOps else maxOf(plannedFixed, salaryOps)
+        return baseSalary + extraOps + interestIncome
     }
 
     fun compute(
@@ -114,7 +115,7 @@ object BudgetControl {
             else -> daysInMonth
         }
 
-        val effectiveIncome = computeEffectiveIncome(md.ops, settings, md.depositInterestCents)
+        val effectiveIncome = computeEffectiveIncome(md.ops, settings, md.depositInterestCents, isPastMonth = isPast)
         val totalIncome = if (effectiveIncome > 0L) effectiveIncome else md.budget
         val mandatoryTotal = md.summary.mandatoryTotal
         val monthlyLimit = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
@@ -131,9 +132,10 @@ object BudgetControl {
             freeOps.filter { it.date == todayEpoch }.sumOf { it.amountCents }
         } else 0L
 
-        // Дневной ориентир на начало сегодняшнего дня (при превышении месячного бюджета = 0)
-        val dailyLimit = if (monthlyLimit > 0L && daysLeft > 0 && remainingMonth > 0L) {
-            (remainingMonth + spentToday).coerceAtLeast(0L) / daysLeft
+        // Дневной ориентир на начало сегодняшнего дня (сохраняет честный лимит дня, даже если сегодня случился перерасход)
+        val remainingAtDayStart = remainingMonth + spentToday
+        val dailyLimit = if (monthlyLimit > 0L && daysLeft > 0 && remainingAtDayStart > 0L) {
+            remainingAtDayStart / daysLeft
         } else 0L
         val remainingToday = dailyLimit - spentToday
         val tomorrowDailyLimit = if (monthlyLimit > 0L && daysLeft > 1 && remainingMonth > 0L) {
@@ -142,12 +144,17 @@ object BudgetControl {
 
         val weekDaysCount = if (daysLeft > 0) minOf(7, daysLeft) else 0
         val weeklyLimit = if (monthlyLimit > 0L && daysLeft > 0 && remainingMonth > 0L) {
-            val baseDaily = remainingMonth / daysLeft
-            (baseDaily * weekDaysCount).coerceAtMost(remainingMonth)
+            if (weekDaysCount >= daysLeft) remainingMonth
+            else Math.round(remainingMonth.toDouble() * weekDaysCount.toDouble() / daysLeft.toDouble())
+                .coerceAtMost(remainingMonth)
         } else 0L
 
-        val avgPerDay = if (elapsedDays > 0) spentMonth / elapsedDays else 0L
-        val projectedMonth = if (elapsedDays > 0) avgPerDay * daysInMonth else 0L
+        val avgPerDay = if (elapsedDays > 0) Math.round(spentMonth.toDouble() / elapsedDays.toDouble()) else 0L
+        val projectedMonth = when {
+            isPast -> spentMonth
+            elapsedDays > 0 -> Math.round(spentMonth.toDouble() * daysInMonth.toDouble() / elapsedDays.toDouble())
+            else -> 0L
+        }
         val projectedTotalWithMandatory = projectedMonth + mandatoryTotal
         val projectedRemaining = monthlyLimit - projectedMonth
         val hasEnoughData = elapsedDays >= 3 && spentMonth > 0L
