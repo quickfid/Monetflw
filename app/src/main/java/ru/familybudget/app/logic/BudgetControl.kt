@@ -48,7 +48,11 @@ data class BudgetSnapshot(
     val projectedRemaining: Long,
     val hasEnoughDataForForecast: Boolean,
     val status: BudgetPaceStatus,
-    val isCurrentMonth: Boolean
+    val isCurrentMonth: Boolean,
+    /** Реальный эффективный доход месяца (фикс/зарплата + премии/подработки + проценты при выключенном excludeInterestFromIncome). */
+    val effectiveIncome: Long = 0L,
+    /** Единый прогноз всех трат за месяц: прогноз свободных трат + обязательные платежи. */
+    val projectedTotalWithMandatory: Long = 0L
 )
 
 /**
@@ -59,6 +63,35 @@ object BudgetControl {
 
     fun isFreeExpense(op: Operation, mandatoryOpIds: Set<Long> = emptySet()): Boolean =
         op.type == OpType.EXPENSE && op.mandatoryId == null && op.id !in mandatoryOpIds
+
+    /** Категории регулярного фиксированного дохода (не суммируются повторно с настройкой monthlyIncome + fixedAllowance). */
+    private fun isFixedSalaryCategory(category: String): Boolean {
+        val c = category.trim().lowercase()
+        return c.contains("зарплат") || c.contains("аванс") || c.contains("пособи") || c.contains("оклад")
+    }
+
+    /**
+     * Единый расчёт дохода месяца без двойного учёта зарплаты:
+     * max(фикс. зарплата + пособие, записанные операции зарплаты/аванса/пособий)
+     * + доп. доходы (премия, подработка, подарки и т.д.)
+     * + проценты по вкладам за месяц (если выключен флаг excludeInterestFromIncome).
+     */
+    fun computeEffectiveIncome(
+        monthOps: List<Operation>,
+        settings: AppSettings,
+        depositInterestCents: Long = 0L
+    ): Long {
+        val plannedFixed = (settings.monthlyIncome + settings.fixedAllowance).coerceAtLeast(0L)
+        var salaryOps = 0L
+        var extraOps = 0L
+        for (op in monthOps) {
+            if (op.type != OpType.INCOME) continue
+            if (isFixedSalaryCategory(op.category)) salaryOps += op.amountCents
+            else extraOps += op.amountCents
+        }
+        val interestIncome = if (!settings.excludeInterestFromIncome) depositInterestCents.coerceAtLeast(0L) else 0L
+        return maxOf(plannedFixed, salaryOps) + extraOps + interestIncome
+    }
 
     fun compute(
         md: MonthData,
@@ -81,8 +114,8 @@ object BudgetControl {
             else -> daysInMonth
         }
 
-        val plannedIncome = settings.monthlyIncome + settings.fixedAllowance
-        val totalIncome = if (plannedIncome > 0L) plannedIncome else md.budget
+        val effectiveIncome = computeEffectiveIncome(md.ops, settings, md.depositInterestCents)
+        val totalIncome = if (effectiveIncome > 0L) effectiveIncome else md.budget
         val mandatoryTotal = md.summary.mandatoryTotal
         val monthlyLimit = if (totalIncome > 0L) (totalIncome - mandatoryTotal).coerceAtLeast(0L) else 0L
 
@@ -115,6 +148,7 @@ object BudgetControl {
 
         val avgPerDay = if (elapsedDays > 0) spentMonth / elapsedDays else 0L
         val projectedMonth = if (elapsedDays > 0) avgPerDay * daysInMonth else 0L
+        val projectedTotalWithMandatory = projectedMonth + mandatoryTotal
         val projectedRemaining = monthlyLimit - projectedMonth
         val hasEnoughData = elapsedDays >= 3 && spentMonth > 0L
 
@@ -150,7 +184,9 @@ object BudgetControl {
             projectedRemaining = projectedRemaining,
             hasEnoughDataForForecast = hasEnoughData,
             status = status,
-            isCurrentMonth = isCurrent
+            isCurrentMonth = isCurrent,
+            effectiveIncome = effectiveIncome,
+            projectedTotalWithMandatory = projectedTotalWithMandatory
         )
     }
 

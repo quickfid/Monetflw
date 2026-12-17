@@ -6,6 +6,7 @@ import org.junit.Test
 import ru.familybudget.app.data.Account
 import ru.familybudget.app.data.AppSettings
 import ru.familybudget.app.data.Category
+import ru.familybudget.app.data.InterestEntry
 import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
@@ -180,5 +181,77 @@ class BudgetControlTest {
         val snap = BudgetControl.compute(md, settings, today)
         assertEquals(0L, snap.mandatoryTotal)
         assertEquals(100_000_00L, snap.monthlyLimit)
+    }
+
+    @Test
+    fun `extra income increases budget without double counting fixed salary`() {
+        val today = LocalDate.of(2026, 5, 15)
+        val day = today.toEpochDay()
+        val ops = listOf(
+            Operation(id = 1, date = day, amountCents = 100_000_00L, type = OpType.INCOME, category = "Зарплата", account = "Карта"),
+            Operation(id = 2, date = day, amountCents = 30_000_00L, type = OpType.INCOME, category = "Премия", account = "Карта")
+        )
+        val (md, st) = makeMonthData(ops = ops, today = today, monthlyIncome = 100_000_00L)
+        val snap = BudgetControl.compute(md, st, today)
+
+        // Зарплата 100k не задваивается с фиксом 100k, а премия 30k прибавляется сверху = 130k
+        assertEquals(130_000_00L, snap.effectiveIncome)
+        assertEquals(130_000_00L, snap.monthlyLimit)
+
+        // Если фактическая зарплата выше фикса (110k > 100k), берётся 110k + 30k = 140k
+        val higherSalaryOps = listOf(
+            Operation(id = 1, date = day, amountCents = 110_000_00L, type = OpType.INCOME, category = "Зарплата", account = "Карта"),
+            Operation(id = 2, date = day, amountCents = 30_000_00L, type = OpType.INCOME, category = "Подработка", account = "Карта")
+        )
+        assertEquals(140_000_00L, BudgetControl.computeEffectiveIncome(higherSalaryOps, st, 0L))
+    }
+
+    @Test
+    fun `deposit interest toggle controls inclusion in effective income`() {
+        val today = LocalDate.of(2026, 5, 15)
+        val ym = YearMonth.of(2026, 5)
+        val interest = listOf(
+            InterestEntry(id = 1, depositId = 1, ym = "2026-05", amountCents = 8_500_00L),
+            InterestEntry(id = 2, depositId = 1, ym = "2026-04", amountCents = 7_000_00L)
+        )
+        val includeSettings = AppSettings(monthlyIncome = 100_000_00L, excludeInterestFromIncome = false)
+        val mdIncluded = Plans.monthData(
+            ops = emptyList(),
+            accounts = listOf(Account(id = 1, name = "Карта", initialCents = 0L)),
+            mandatory = emptyList(),
+            plans = emptyList(),
+            categories = emptyList(),
+            settings = includeSettings,
+            ym = ym,
+            today = today,
+            interest = interest
+        )
+        val snapIncluded = BudgetControl.compute(mdIncluded, includeSettings, today)
+        assertEquals(8_500_00L, mdIncluded.depositInterestCents)
+        assertEquals(108_500_00L, snapIncluded.effectiveIncome)
+        assertEquals(108_500_00L, snapIncluded.monthlyLimit)
+
+        val excludeSettings = includeSettings.copy(excludeInterestFromIncome = true)
+        val snapExcluded = BudgetControl.compute(mdIncluded, excludeSettings, today)
+        assertEquals(100_000_00L, snapExcluded.effectiveIncome)
+        assertEquals(100_000_00L, snapExcluded.monthlyLimit)
+    }
+
+    @Test
+    fun `projectedTotalWithMandatory equals projectedMonth plus mandatoryTotal`() {
+        val today = LocalDate.of(2026, 5, 10)
+        val rent = Mandatory(id = 1, name = "Аренда", day = 5, amountCents = 40_000_00L)
+        val (md, st) = makeMonthData(
+            ops = listOf(
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 20_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
+            ),
+            mandatory = listOf(rent),
+            today = today,
+            monthlyIncome = 140_000_00L
+        )
+        val snap = BudgetControl.compute(md, st, today)
+        assertEquals(snap.projectedMonth + snap.mandatoryTotal, snap.projectedTotalWithMandatory)
+        assertEquals(62_000_00L, snap.projectedMonth) // 20_000 / 10 * 31
+        assertEquals(102_000_00L, snap.projectedTotalWithMandatory)
     }
 }

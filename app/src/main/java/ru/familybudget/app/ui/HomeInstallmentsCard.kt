@@ -36,16 +36,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.InstallmentItem
+import ru.familybudget.app.data.Mandatory
+import ru.familybudget.app.data.OpType
 import ru.familybudget.app.logic.Fmt
+import ru.familybudget.app.logic.MonthData
 import java.time.YearMonth
 
 /**
- * Карточка «Рассрочки и сплит» на Главной с рабочим прогрессом погашения и формой редактирования.
+ * Карточка «Рассрочки и сплит» на Главной с рабочим прогрессом погашения,
+ * защитой от двойной оплаты в одном месяце и формой редактирования.
  */
 @Composable
 internal fun HomeInstallmentsCard(
     vm: BudgetViewModel,
     installments: List<InstallmentItem>,
+    mandatory: List<Mandatory>,
+    md: MonthData,
     iconOverrides: Map<String, String>,
     cur: String,
     money: (Long, Boolean) -> String
@@ -55,6 +61,15 @@ internal fun HomeInstallmentsCard(
     var editInstallment by remember { mutableStateOf<InstallmentItem?>(null) }
     var showInstallmentDialog by remember { mutableStateOf(false) }
     val totalRemaining = installments.sumOf { (it.totalDebtCents - it.paidCents).coerceAtLeast(0L) }
+
+    // Определяем, какие рассрочки уже оплачены в выбранном месяце (по галочке обязательных или по кнопке «Оплатить»)
+    val paidThisMonthTitles = remember(mandatory, md) {
+        val set = HashSet<String>()
+        mandatory.filter { it.id in md.paid }.forEach { set.add(it.name.trim().lowercase()) }
+        md.ops.filter { it.type == OpType.EXPENSE && it.category.equals("Сплит и рассрочки", ignoreCase = true) }
+            .forEach { if (it.comment.isNotBlank()) set.add(it.comment.trim().lowercase()) }
+        set
+    }
 
     if (showInstallmentDialog) {
         val curItem = editInstallment
@@ -88,7 +103,6 @@ internal fun HomeInstallmentsCard(
             onConfirm = {
                 val prevPaid = curItem?.paidCents ?: 0L
                 val prevRem = curItem?.let { (it.totalDebtCents - it.paidCents).coerceAtLeast(0L) } ?: 0L
-                // Если пользователь не менял остаток долга, сохраняем накопленный прогресс погашения
                 val (nextTotal, nextPaid) = if (curItem != null && debtCents == prevRem) {
                     curItem.totalDebtCents to prevPaid
                 } else {
@@ -154,7 +168,7 @@ internal fun HomeInstallmentsCard(
                 Column(Modifier.weight(1f)) {
                     Text("Добавить в обязательные платежи", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                     Text(
-                        "Появится в «Платежах в этом месяце» с галочкой и в «Всё по плану»",
+                        "Появится в «Платежах в этом месяце» с галочкой и учтётся в лимите",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -196,6 +210,7 @@ internal fun HomeInstallmentsCard(
             }
             installments.sortedBy { it.paymentDay }.forEach { inst ->
                 val rem = (inst.totalDebtCents - inst.paidCents).coerceAtLeast(0L)
+                val paidThisMonth = inst.title.trim().lowercase() in paidThisMonthTitles
                 val targetProgress = when {
                     rem == 0L -> 1f
                     inst.totalDebtCents > 0L -> (inst.paidCents.toFloat() / inst.totalDebtCents).coerceIn(0f, 1f)
@@ -236,16 +251,32 @@ internal fun HomeInstallmentsCard(
                                 color = if (rem == 0L) incomeColor else warnColor
                             )
                             if (rem > 0L && inst.monthlyPaymentCents > 0L) {
-                                Button(
-                                    onClick = { vm.payInstallment(inst.id, inst.monthlyPaymentCents) },
-                                    shape = RoundedCornerShape(50),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFD97706),
-                                        contentColor = Color.White
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
-                                ) {
-                                    Text("Оплатить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                if (paidThisMonth) {
+                                    Surface(
+                                        shape = RoundedCornerShape(50),
+                                        color = incomeColor.copy(alpha = 0.16f)
+                                    ) {
+                                        Text(
+                                            "✅ Оплачено",
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = incomeColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = { vm.payInstallment(inst.id, inst.monthlyPaymentCents) },
+                                        shape = RoundedCornerShape(50),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFFD97706),
+                                            contentColor = Color.White
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                                    ) {
+                                        Text("Оплатить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
+                                    }
                                 }
                             }
                         }
@@ -253,7 +284,7 @@ internal fun HomeInstallmentsCard(
                     LinearProgressIndicator(
                         progress = { animProgress },
                         modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = if (rem == 0L) incomeColor else warnColor,
+                        color = if (rem == 0L || paidThisMonth) incomeColor else warnColor,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                     )
                 }

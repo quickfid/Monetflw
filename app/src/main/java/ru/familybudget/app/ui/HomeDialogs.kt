@@ -157,13 +157,18 @@ internal fun EditHeroBudgetDialog(
 }
 
 /**
- * Нижняя шторка быстрого добавления расхода за 2 секунды (поддерживает умную строку «продукты 1450»).
+ * Нижняя шторка быстрого добавления расхода за 2 секунды:
+ * - умная строка («пятёрочка 450+320») с автоподбором категории по истории операций;
+ * - встроенный мини-калькулятор (+ / −) прямо в поле суммы;
+ * - выбор счёта и опциональный комментарий.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun QuickExpenseSheet(
     vm: BudgetViewModel,
     expenseCats: List<String>,
+    accountNames: List<String>,
+    recentOps: List<ru.familybudget.app.data.Operation>,
     preselectedCat: String?,
     cur: String,
     onDismiss: () -> Unit
@@ -171,13 +176,34 @@ internal fun QuickExpenseSheet(
     var quickCat by remember(preselectedCat, expenseCats) {
         mutableStateOf(preselectedCat ?: expenseCats.firstOrNull() ?: "Продукты")
     }
+    var quickAccount by remember(accountNames) {
+        mutableStateOf(accountNames.firstOrNull().orEmpty())
+    }
     var quickAmt by remember { mutableStateOf("") }
+    var quickComment by remember { mutableStateOf("") }
     var smartLine by remember { mutableStateOf("") }
+
+    // Словарь автоподбора категории по прошлым комментариям (например «пятёрочка» → «Продукты»)
+    val commentToCat = remember(recentOps) {
+        val map = LinkedHashMap<String, String>()
+        for (op in recentOps) {
+            if (op.type != OpType.EXPENSE || op.comment.isBlank() || op.category.isBlank()) continue
+            val key = op.comment.trim().lowercase()
+            if (key.length >= 2 && key !in map) map[key] = op.category
+        }
+        map
+    }
+
+    val parsedCents = Fmt.parseMathCents(quickAmt)
+    val isMathExpr = quickAmt.contains('+') || quickAmt.contains('-') || quickAmt.contains('−')
 
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -193,29 +219,71 @@ internal fun QuickExpenseSheet(
                 value = smartLine,
                 onChange = { raw ->
                     smartLine = raw
-                    val numMatch = Regex("""(\d+(?:[.,]\d{1,2})?)""").find(raw)
-                    if (numMatch != null) {
-                        quickAmt = numMatch.groupValues[1]
+                    val exprMatch = Regex("""(\d+(?:[.,]\d{1,2})?(?:\s*[+\-−]\s*\d+(?:[.,]\d{1,2})?)*)""").find(raw)
+                    if (exprMatch != null) {
+                        quickAmt = exprMatch.groupValues[1].replace(" ", "")
                     }
-                    val wordPart = raw.replace(Regex("""\d+(?:[.,]\d{1,2})?"""), "").trim().lowercase()
-                    if (wordPart.length >= 2) {
-                        val matched = expenseCats.firstOrNull { it.lowercase().contains(wordPart) }
-                        if (matched != null) quickCat = matched
+                    val wordPart = raw.replace(Regex("""\d+(?:[.,]\d{1,2})?|[+\-−]"""), " ")
+                        .replace(Regex("""\s+"""), " ")
+                        .trim()
+                    val wordLower = wordPart.lowercase()
+                    if (wordLower.length >= 2) {
+                        val matchedCat = expenseCats.firstOrNull { it.lowercase().contains(wordLower) }
+                            ?: commentToCat.entries.firstOrNull { (k, _) -> k.contains(wordLower) || wordLower.contains(k) }?.value
+                        if (matchedCat != null) quickCat = matchedCat
+                        quickComment = wordPart
+                    } else if (wordPart.isEmpty()) {
+                        quickComment = ""
                     }
                 },
-                label = "Быстрая строка (напр. продукты 1450)"
+                label = "Быстро (напр. пятёрочка 450+320)"
             )
-            MoneyField(quickAmt, { quickAmt = it }, "Сумма ($cur)")
+            OutlinedTextField(
+                value = quickAmt,
+                onValueChange = { v ->
+                    val cleaned = v.replace(" ", "").replace("\u00A0", "")
+                    if (Regex("""^[\d.,+\-−]{0,24}$""").matches(cleaned)) quickAmt = cleaned
+                },
+                label = {
+                    Text(
+                        if (isMathExpr && parsedCents != null) "Сумма ($cur) = ${Fmt.money(parsedCents, cur, true)}"
+                        else "Сумма или 450+320 ($cur)"
+                    )
+                },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Text
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(200L, 500L, 1_000L, 2_000L, 5_000L).forEach { v ->
                     FilterChip(
                         selected = false,
                         onClick = {
-                            val curCents = Fmt.parseCents(quickAmt) ?: 0L
+                            val curCents = Fmt.parseMathCents(quickAmt) ?: 0L
                             quickAmt = Fmt.plain(curCents + v * 100L)
                         },
                         label = { Text("+${v}") }
                     )
+                }
+            }
+            if (accountNames.size > 1) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Счёт:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        accountNames.forEach { acc ->
+                            FilterChip(
+                                selected = quickAccount == acc,
+                                onClick = { quickAccount = acc },
+                                label = { Text(acc) }
+                            )
+                        }
+                    }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -227,19 +295,25 @@ internal fun QuickExpenseSheet(
                     )
                 }
             }
+            TextField2(
+                value = quickComment,
+                onChange = { quickComment = it },
+                label = "Комментарий (необязательно)"
+            )
             Button(
                 onClick = {
-                    val cents = Fmt.parseCents(quickAmt) ?: 0L
+                    val cents = parsedCents ?: 0L
                     if (cents > 0L) {
-                        vm.quickAddExpense(cents, quickCat)
+                        vm.quickAddExpense(cents, quickCat, quickAccount, quickComment)
                         onDismiss()
                     }
                 },
-                enabled = (Fmt.parseCents(quickAmt) ?: 0L) > 0L,
+                enabled = (parsedCents ?: 0L) > 0L,
                 modifier = Modifier.fillMaxWidth().padding(bottom = 18.dp),
                 shape = RoundedCornerShape(50)
             ) {
-                Text("Записать (+10 XP)", fontWeight = FontWeight.SemiBold)
+                val sumLabel = parsedCents?.takeIf { it > 0L }?.let { " · ${Fmt.money(it, cur, true)}" }.orEmpty()
+                Text("Записать$sumLabel", fontWeight = FontWeight.SemiBold)
             }
         }
     }

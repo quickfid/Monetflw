@@ -190,4 +190,15 @@ class LogicTests {
         assertTrue(csv.startsWith("\uFEFF"))
         assertTrue(csv.contains("\"Премия; \"\"май\"\"\nстрока 2\""))
     }
+
+    @Test
+    fun parseMathCentsSupportsQuickCalculatorExpressions() {
+        assertEquals(77_000L, Fmt.parseMathCents("450+320"))
+        assertEquals(150_000L, Fmt.parseMathCents("1200,50 + 350 - 50,50"))
+        assertEquals(6_000L, Fmt.parseMathCents("100−40"))
+        assertEquals(125_050L, Fmt.parseMathCents("1 250.50"))
+        assertEquals(null, Fmt.parseMathCents("100-250"))
+        assertEquals(null, Fmt.parseMathCents("450+"))
+        assertEquals(null, Fmt.parseMathCents(""))
+    }
 }

@@ -25,11 +25,33 @@ object Fmt {
     fun plain(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString().replace('.', ',')
 
     fun parseCents(text: String): Long? = try {
-        val t = text.trim().replace(" ", "").replace(',', '.')
+        val t = text.trim().replace(" ", "").replace("\u00A0", "").replace(',', '.')
         if (t.isEmpty()) null
         else BigDecimal(t).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
     } catch (e: Exception) {
         null
+    }
+
+    /**
+     * Парсит сумму или простое выражение со сложением/вычитанием (например «450+320», «1200,50 - 150»).
+     * Возвращает null, если выражение некорректно или итог меньше нуля.
+     */
+    fun parseMathCents(text: String): Long? {
+        val cleaned = text.trim()
+            .replace(" ", "")
+            .replace("\u00A0", "")
+            .replace('−', '-')
+            .replace(',', '.')
+        if (cleaned.isEmpty()) return null
+        if (!cleaned.contains('+') && !cleaned.contains('-')) return parseCents(cleaned)
+        val tokens = Regex("""[+-]?[^+-]+""").findAll(cleaned).map { it.value }.toList()
+        if (tokens.isEmpty() || tokens.joinToString("") != cleaned) return null
+        var sum = 0L
+        for (tok in tokens) {
+            val part = parseCents(tok) ?: return null
+            sum += part
+        }
+        return if (sum >= 0L) sum else null
     }
 
     fun monthTitle(ym: YearMonth): String =

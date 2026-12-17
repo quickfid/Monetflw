@@ -3,6 +3,7 @@ package ru.familybudget.app.logic
 import ru.familybudget.app.data.Account
 import ru.familybudget.app.data.AppSettings
 import ru.familybudget.app.data.Category
+import ru.familybudget.app.data.InterestEntry
 import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
@@ -24,7 +25,9 @@ data class MonthData(
     val spentByCategory: Map<String, Long>,
     val forecast: Forecast,
     /** ID операций месяца, зачтённых в счёт обязательных платежей (по галочке или авто-зачёту). */
-    val mandatoryOpIds: Set<Long> = emptySet()
+    val mandatoryOpIds: Set<Long> = emptySet(),
+    /** Начисленные проценты по вкладам за этот месяц (учитываются в доходе, если выключен excludeInterestFromIncome). */
+    val depositInterestCents: Long = 0L
 )
 
 object Plans {
@@ -49,7 +52,8 @@ object Plans {
         categories: List<Category>,
         settings: AppSettings,
         ym: YearMonth,
-        today: LocalDate
+        today: LocalDate,
+        interest: List<InterestEntry> = emptyList()
     ): MonthData {
         val monthOps = Stats.opsInMonth(ops, ym)
         val activeMandatory = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
@@ -61,8 +65,11 @@ object Plans {
         val spent = monthOps.filter { it.type == OpType.EXPENSE }
             .groupBy { it.category.ifBlank { "Без категории" } }
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
-        val forecast = Stats.forecast(monthOps, ym, today, summary, budget, settings.monthlyIncome, limits, activeMandatory)
-        return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast, mandatoryOpIds)
+        val ymKey = key(ym)
+        val depInterest = interest.filter { it.ym == ymKey }.sumOf { it.amountCents }
+        val effectiveIncome = BudgetControl.computeEffectiveIncome(monthOps, settings, depInterest)
+        val forecast = Stats.forecast(monthOps, ym, today, summary, budget, effectiveIncome, limits, activeMandatory)
+        return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast, mandatoryOpIds, depInterest)
     }
 
     /** Заготовка плана для месяца: прошлый план → лимиты категорий → пусто. */

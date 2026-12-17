@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
+import ru.familybudget.app.logic.BudgetControl
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Plans
 import java.time.YearMonth
@@ -57,14 +58,15 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val mandatory by vm.mandatory.collectAsState()
     val categories by vm.categories.collectAsState()
     val plans by vm.plans.collectAsState()
+    val interest by vm.interest.collectAsState()
     val settings by vm.settings.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
     fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val ym = vm.month
     val today by vm.today.collectAsState()
-    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym, today) {
-        Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today)
+    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym, today, interest) {
+        Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today, interest)
     }
     val rows = remember(md) { (md.limits.keys + md.spentByCategory.keys).toList().sortedBy { Fmt.planRank(it) } }
     val plannedRows = remember(rows, md) { rows.filter { (md.limits[it] ?: 0L) > 0L } }
@@ -74,7 +76,9 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         val prevYm = ym.minusMonths(1).toString()
         plans.any { it.ym == prevYm && it.amountCents > 0 }
     }
-    val totalIncome = settings.monthlyIncome + settings.fixedAllowance
+    val totalIncome = remember(md, settings) {
+        BudgetControl.computeEffectiveIncome(md.ops, settings, md.depositInterestCents)
+    }
     val free = totalIncome - md.planTotal
     val expenseColor = AppColors.expense()
     val incomeColor = AppColors.income()

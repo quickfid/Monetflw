@@ -1,16 +1,11 @@
 package ru.familybudget.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -36,19 +31,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.Account
-import ru.familybudget.app.data.AppSettings
 import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.BudgetControl
-import ru.familybudget.app.logic.BudgetPaceStatus
 import ru.familybudget.app.logic.BudgetPeriod
 import ru.familybudget.app.logic.BudgetSnapshot
 import ru.familybudget.app.logic.DepositInfo
@@ -218,7 +209,7 @@ internal fun SpendingStructureCard(
                                     Text(money(snap.avgPerDay, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 }
                                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                    Text("Прогноз трат", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("Свободные (прогноз)", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Text(money(snap.projectedMonth, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                                 }
                                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -236,8 +227,14 @@ internal fun SpendingStructureCard(
                                     )
                                 }
                             }
+                            if (snap.mandatoryTotal > 0L) {
+                                KeyValueRow(
+                                    "Всего за месяц (с обязательными)",
+                                    money(snap.projectedTotalWithMandatory, false)
+                                )
+                            }
                             Text(
-                                "Ориентировочный расчёт по текущему темпу — не является гарантированным результатом.",
+                                "Единый расчёт по текущему темпу свободных трат — совпадает с главной карточкой.",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                             )
@@ -250,7 +247,8 @@ internal fun SpendingStructureCard(
 }
 
 /**
- * Карточка обязательных платежей месяца и ближайших начислений по вкладам.
+ * Карточка обязательных платежей месяца и ближайших начислений по вкладам
+ * с сортировкой (сначала неоплаченные) и индикацией срочности (просрочено / сегодня / скоро).
  */
 @Composable
 internal fun TimelineAndBillsCard(
@@ -258,14 +256,19 @@ internal fun TimelineAndBillsCard(
     mandatory: List<Mandatory>,
     md: MonthData,
     ym: YearMonth,
+    today: LocalDate,
     depositInfos: List<DepositInfo>,
     billsOpen: Boolean,
     money: (Long, Boolean) -> String
 ) {
     val incomeColor = AppColors.income()
     val expenseColor = AppColors.expense()
+    val warnColor = AppColors.warning()
     val paidBillsCount = mandatory.count { it.id in md.paid }
-    val allBills = remember(mandatory) { mandatory.sortedBy { it.day } }
+    val isCurrentYm = ym == YearMonth.from(today)
+    val allBills = remember(mandatory, md.paid) {
+        mandatory.sortedWith(compareBy<Mandatory> { it.id in md.paid }.thenBy { it.day })
+    }
     val interestEvents = remember(depositInfos) { depositInfos.filter { it.expectedMonthly > 0L }.take(3) }
 
     Surface(
@@ -295,7 +298,7 @@ internal fun TimelineAndBillsCard(
                             if (md.summary.mandatoryUnpaid > 0) "Осталось оплатить: ${money(md.summary.mandatoryUnpaid, false)}"
                             else "Все платежи оплачены ✅",
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (md.summary.mandatoryUnpaid > 0) AppColors.warning() else incomeColor
+                            color = if (md.summary.mandatoryUnpaid > 0) warnColor else incomeColor
                         )
                     }
                 }
@@ -309,6 +312,17 @@ internal fun TimelineAndBillsCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     allBills.forEach { m ->
                         val isPaid = m.id in md.paid
+                        val dueStart = m.day.coerceIn(1, ym.lengthOfMonth())
+                        val dueEnd = if (m.endDay > m.day) m.endDay.coerceIn(dueStart, ym.lengthOfMonth()) else dueStart
+                        val urgency: Pair<String, Color>? = if (!isPaid && isCurrentYm) {
+                            when {
+                                today.dayOfMonth > dueEnd -> "Просрочено" to expenseColor
+                                today.dayOfMonth in dueStart..dueEnd -> "Сегодня" to warnColor
+                                dueStart - today.dayOfMonth in 1..3 -> "Через ${dueStart - today.dayOfMonth} дн." to warnColor
+                                else -> null
+                            }
+                        } else null
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -319,29 +333,51 @@ internal fun TimelineAndBillsCard(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).padding(end = 6.dp),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Icon(
                                     imageVector = AppIcons.CheckBadge,
                                     contentDescription = if (isPaid) "Оплачено" else "Не оплачено",
-                                    tint = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                    tint = if (isPaid) incomeColor else urgency?.second ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
                                     modifier = Modifier.size(20.dp)
                                 )
-                                Text(
-                                    if (m.endDay > m.day) "с ${m.day} по ${m.endDay}" else "${m.day}-го",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    m.name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            m.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        urgency?.let { (badgeText, badgeColor) ->
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = badgeColor.copy(alpha = 0.16f)
+                                            ) {
+                                                Text(
+                                                    badgeText,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = badgeColor,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        if (m.endDay > m.day) "окно с ${m.day} по ${m.endDay} число" else "${m.day}-го числа",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isPaid) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                             Text(
                                 "−${money(m.amountCents, false)}",
@@ -379,176 +415,8 @@ internal fun TimelineAndBillsCard(
 }
 
 /**
- * Статус бюджета, круговой индикатор и подробный прогноз (полностью поддерживает режим приватности).
- */
-@Composable
-internal fun BudgetForecastCard(
-    md: MonthData,
-    snap: BudgetSnapshot,
-    settings: AppSettings,
-    prevExpense: Long,
-    money: (Long, Boolean) -> String
-) {
-    val f = md.forecast
-    val incomeColor = AppColors.income()
-    val expenseColor = AppColors.expense()
-    var expanded by remember { mutableStateOf(false) }
-    val tone = when (snap.status) {
-        BudgetPaceStatus.ON_TRACK -> Tone.INCOME
-        BudgetPaceStatus.ABOVE_PACE, BudgetPaceStatus.RISK -> Tone.WARN
-        BudgetPaceStatus.EXCEEDED -> Tone.EXPENSE
-        BudgetPaceStatus.NO_BUDGET -> Tone.NEUTRAL
-    }
-    val title = when {
-        f.isPast -> "Итоги месяца"
-        !f.isCurrent -> "План по тратам"
-        snap.status == BudgetPaceStatus.ON_TRACK -> "Всё по плану"
-        snap.status == BudgetPaceStatus.ABOVE_PACE -> "Близко к лимиту"
-        snap.status == BudgetPaceStatus.RISK -> "Риск превышения"
-        snap.status == BudgetPaceStatus.EXCEEDED -> "Бюджет превышен"
-        else -> "Прогноз месяца"
-    }
-    val mandatoryPaid = (md.summary.mandatoryTotal - md.summary.mandatoryUnpaid).coerceAtLeast(0L)
-    val freeSpent = snap.spentMonth
-
-    Banner(title, tone) {
-        Column(
-            modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (snap.monthlyLimit > 0L) {
-                val fraction = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f)
-                val animatedFraction by animateFloatAsState(
-                    targetValue = fraction,
-                    animationSpec = tween(450),
-                    label = "budgetProgress"
-                )
-                val leftPct = snap.leftPercent.toInt().coerceIn(0, 100)
-                val over = snap.remainingMonth < 0L
-                val leftAmount = snap.remainingMonth
-                val ringColor = if (over) expenseColor else MaterialTheme.colorScheme.primary
-                Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    Box(Modifier.size(64.dp), contentAlignment = Alignment.Center) {
-                        Canvas(Modifier.fillMaxSize()) {
-                            val stroke = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
-                            drawArc(
-                                color = Color.White.copy(alpha = 0.35f),
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = stroke
-                            )
-                            drawArc(
-                                color = ringColor,
-                                startAngle = -90f,
-                                sweepAngle = 360f * animatedFraction,
-                                useCenter = false,
-                                style = stroke
-                            )
-                        }
-                        Text(
-                            "$leftPct%",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (over) expenseColor else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            if (over) "Перерасход плана: ${money(-leftAmount, false)}"
-                            else "Осталось по плану: ${money(leftAmount, false)}",
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = if (over) expenseColor else incomeColor
-                        )
-                        Text(
-                            "Потрачено ${money(snap.spentMonth, false)} из ${money(snap.monthlyLimit, false)} (${BudgetControl.formatPercent(snap.usedPercent)})",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        val freeOverPlan = (settings.monthlyIncome + settings.fixedAllowance) - md.budget
-                        if ((settings.monthlyIncome + settings.fixedAllowance) > 0 && freeOverPlan > 0) {
-                            Text(
-                                "Сверх плана (от дохода): +${money(freeOverPlan, false)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            } else {
-                KeyValueRow("Потрачено за месяц", money(md.summary.expense, false))
-            }
-
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (f.isPast) "Итог месяца" else "Прогноз: ${money(f.projectedExpense, false)}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    if (expanded) "Свернуть ▴" else "Подробнее ▾",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.4f))
-                    if (md.summary.mandatoryTotal > 0L) {
-                        KeyValueRow(
-                            "Обязательные платежи",
-                            "${money(mandatoryPaid, false)} из ${money(md.summary.mandatoryTotal, false)}"
-                        )
-                        if (md.summary.mandatoryUnpaid > 0L) {
-                            KeyValueRow(
-                                "Ещё к оплате",
-                                money(md.summary.mandatoryUnpaid, false),
-                                AppColors.warning()
-                            )
-                        }
-                    }
-                    KeyValueRow("Свободные траты", money(freeSpent, false))
-                    if (!f.isPast) {
-                        KeyValueRow(
-                            "Потратим к концу месяца",
-                            money(f.projectedExpense, false) + if (md.budget > 0) " из ${money(md.budget, false)}" else ""
-                        )
-                        if (f.isCurrent) {
-                            KeyValueRow(
-                                "Останется к концу месяца",
-                                money(f.projectedBalance, false),
-                                if (f.projectedBalance >= 0) incomeColor else expenseColor
-                            )
-                            if (!f.reliable) {
-                                HelpText("В начале месяца прогноз ориентировочный — через пару дней он станет точнее.")
-                            }
-                        }
-                    }
-                    if (prevExpense > 0L) {
-                        KeyValueRow("В прошлом месяце", money(prevExpense, false))
-                    }
-                }
-            }
-        }
-    }
-}
-
-/**
- * Карточка «Мои деньги» (карты, наличные, вклады и накопительные счета) с ручной корректировкой остатков.
+ * Карточка «Мои деньги» (карты, наличные, вклады, накопительные счета и финансовая подушка)
+ * с честным общим капиталом и ручной корректировкой остатков.
  */
 @Composable
 internal fun AccountsAndSavingsCard(
@@ -557,10 +425,12 @@ internal fun AccountsAndSavingsCard(
     ops: List<Operation>,
     depositInfos: List<DepositInfo>,
     savings: Long,
+    cushionCents: Long,
     cur: String,
     money: (Long, Boolean) -> String
 ) {
     val incomeColor = AppColors.income()
+    val savingsColor = AppColors.savings()
     var showAdjustDialog by remember { mutableStateOf(false) }
     val accBalances = remember(accounts, ops) {
         accounts.map { it to Stats.accountBalance(it, ops) }
@@ -568,7 +438,7 @@ internal fun AccountsAndSavingsCard(
     val cardsTotal = accBalances.sumOf { it.second }
     val depositsOnlyTotal = depositInfos.filter { !it.deposit.kind.startsWith("Накопительный") }.sumOf { it.balance }
     val savingsAccTotal = depositInfos.filter { it.deposit.kind.startsWith("Накопительный") }.sumOf { it.balance }
-    val grandTotal = cardsTotal + savings
+    val grandTotal = cardsTotal + savings + cushionCents
 
     if (showAdjustDialog) {
         val accInputs = remember(showAdjustDialog) {
@@ -686,6 +556,12 @@ internal fun AccountsAndSavingsCard(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("💰 Накопительные счета", style = MaterialTheme.typography.bodyMedium)
                     Text(money(savingsAccTotal, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            if (cushionCents > 0L) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("🛡️ Подушка безопасности", style = MaterialTheme.typography.bodyMedium)
+                    Text(money(cushionCents, false), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = savingsColor)
                 }
             }
         }

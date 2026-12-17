@@ -957,18 +957,24 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         message = if (deductFromAccount) "Подушка пополнена (перевод с карты) 🛡️" else "Подушка пополнена 🛡️"
     }
 
-    /** Быстрая запись расхода за 2 секунды из нижней шторки. */
-    fun quickAddExpense(amountCents: Long, category: String) {
+    /** Быстрая запись расхода за 2 секунды из нижней шторки (с выбором счёта и комментарием). */
+    fun quickAddExpense(
+        amountCents: Long,
+        category: String,
+        accountName: String = "",
+        comment: String = ""
+    ) {
         if (amountCents <= 0L) return
         val cat = category.trim().ifBlank { "Продукты" }
         val person = settings.value.persons.firstOrNull().orEmpty()
-        val account = accounts.value.firstOrNull()?.name.orEmpty()
+        val account = accountName.trim().ifBlank { accounts.value.firstOrNull()?.name.orEmpty() }
         saveOperation(
             Operation(
                 date = LocalDate.now().toEpochDay(),
                 amountCents = amountCents,
                 type = OpType.EXPENSE,
                 category = cat,
+                comment = comment.trim(),
                 person = person,
                 account = account
             )

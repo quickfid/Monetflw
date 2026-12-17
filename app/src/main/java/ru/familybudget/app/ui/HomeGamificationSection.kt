@@ -67,7 +67,7 @@ internal fun levelDrawable(level: Int): Int = when {
 }
 
 /**
- * Секция прогресса уровня, ежедневных заданий и витрины трофеев на Главной.
+ * Единая сворачиваемая секция прогресса уровня, заданий дня и витрины трофеев на Главной.
  */
 @Composable
 internal fun HomeGamificationSection(
@@ -75,10 +75,16 @@ internal fun HomeGamificationSection(
     hasPlan: Boolean,
     canPlan: Boolean,
     hasOpToday: Boolean,
+    withinDailyLimit: Boolean,
+    canMarkNoSpend: Boolean,
+    isEvening: Boolean,
     mandatoryTotalCount: Int,
     mandatoryPaidCount: Int,
     hasBudget: Boolean,
     withinBudget: Boolean,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    onMarkNoSpend: () -> Unit,
     onOpenPlan: () -> Unit,
     onAddOperation: () -> Unit
 ) {
@@ -90,26 +96,73 @@ internal fun HomeGamificationSection(
     )
     val unlockedCount = remember(game.badges) { game.badges.count { it.unlocked } }
 
-    Section("Задания и достижения · $unlockedCount из ${game.badges.size}") {
-        LinearProgressIndicator(
-            progress = { animatedXp },
-            modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp))
-        )
-        HelpText("⭐ ${game.xp} XP · ещё ${game.xpToNext} до уровня ${game.level + 1}")
-        QuestRow(hasPlan, "План на месяц", "+100 XP", if (!hasPlan && canPlan) "Создать" else null, onOpenPlan)
-        QuestRow(hasOpToday, "Записать траты за сегодня", "+10 XP", "Добавить", onAddOperation)
-        if (mandatoryTotalCount > 0) {
-            QuestRow(
-                mandatoryPaidCount == mandatoryTotalCount,
-                "Платежи оплачены: $mandatoryPaidCount из $mandatoryTotalCount",
-                "+15 XP",
-                null
-            ) {}
-        }
-        if (hasBudget) {
-            QuestRow(withinBudget, "Уложиться в план месяца", "🏅", null) {}
-        }
-        HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = Sheet.glass(),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggleExpanded),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "Задания и трофеи · $unlockedCount/${game.badges.size}",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        "⭐ ${game.xp} XP · ещё ${game.xpToNext} до ур. ${game.level + 1}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    if (expanded) "Свернуть ▴" else "Развернуть ▾",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            LinearProgressIndicator(
+                progress = { animatedXp },
+                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            )
+            AnimatedVisibility(visible = expanded) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    QuestRow(hasPlan, "План на месяц", "+100 XP", if (!hasPlan && canPlan) "Создать" else null, onOpenPlan)
+                    QuestRow(hasOpToday, "Записать траты или день без трат", "+10 XP", "Добавить", onAddOperation)
+                    QuestRow(withinDailyLimit, "Уложиться в дневной лимит", "+25 XP", null) {}
+                    if (mandatoryTotalCount > 0) {
+                        QuestRow(
+                            mandatoryPaidCount == mandatoryTotalCount,
+                            "Платежи оплачены: $mandatoryPaidCount из $mandatoryTotalCount",
+                            "+15 XP",
+                            null
+                        ) {}
+                    }
+                    if (hasBudget) {
+                        QuestRow(withinBudget, "Уложиться в план месяца", "🏅", null) {}
+                    }
+                    if (canMarkNoSpend) {
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = onMarkNoSpend,
+                            enabled = isEvening,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                if (isEvening) "🧘 Сегодня без трат (+20 XP)"
+                                else "«День без трат» откроется после 18:00"
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
 
         // Сводка трофеев в стиле PS5: Платина / Золото / Серебро / Бронза
         Row(
@@ -229,6 +282,9 @@ internal fun HomeGamificationSection(
                             Spacer(Modifier.weight(1f))
                         }
                     }
+                }
+            }
+        }
                 }
             }
         }

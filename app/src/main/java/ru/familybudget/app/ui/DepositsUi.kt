@@ -269,13 +269,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         var deductFromCard by remember { mutableStateOf(true) }
         val accountsNow by vm.accounts.collectAsState()
         val currentFreeBalance = remember(accountsNow, ops) {
-            accountsNow.sumOf { it.initialCents } + ops.sumOf {
-                when (it.type) {
-                    ru.familybudget.app.data.OpType.INCOME -> it.amountCents
-                    ru.familybudget.app.data.OpType.EXPENSE -> -it.amountCents
-                    else -> 0L
-                }
-            }
+            accountsNow.sumOf { ru.familybudget.app.logic.Stats.accountBalance(it, ops) }
         }
         if (cushionDialogMode != null) {
             val isAdd = cushionDialogMode == "add"
@@ -295,8 +289,8 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(5_000L, 10_000L, 20_000L).forEach { v ->
                                     TextButton(onClick = {
-                                        val curRub = (Fmt.parseCents(cushionInput) ?: 0L) / 100L
-                                        cushionInput = (curRub + v).toString()
+                                        val curCents = Fmt.parseCents(cushionInput) ?: 0L
+                                        cushionInput = Fmt.plain(curCents + v * 100L)
                                     }) { Text("+${v / 1000}к") }
                                 }
                             }
@@ -335,7 +329,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         )
         val monthsCovered = if (monthlyBase > 0) cushionNow.toDouble() / monthlyBase else 0.0
         Section("🛡️ Финансовая подушка (цель: 3 месяца)") {
-            KeyValueRow("Накоплено в подушке", Fmt.money(cushionNow, cur, false), savingsColor)
+            KeyValueRow("Накоплено в подушке", money(cushionNow, false), savingsColor)
             if (cushionGoal > 0) {
                 LinearProgressIndicator(
                     progress = { animatedCushion },
@@ -347,7 +341,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     String.format(java.util.Locale.getDefault(), "%.1f из 3,0 мес.", monthsCovered),
                     savingsColor
                 )
-                KeyValueRow("Цель (3 месяца бюджета)", Fmt.money(cushionGoal, cur, false))
+                KeyValueRow("Цель (3 месяца бюджета)", money(cushionGoal, false))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
@@ -356,7 +350,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                 ) { Text("+ Пополнить") }
                 TextButton(
                     onClick = {
-                        cushionInput = if (cushionNow > 0) (cushionNow / 100L).toString() else ""
+                        cushionInput = if (cushionNow > 0) Fmt.plain(cushionNow) else ""
                         cushionDialogMode = "set"
                     }
                 ) { Text("Изменить") }
@@ -364,13 +358,13 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             if (currentFreeBalance > 0L) {
                 TextButton(
                     onClick = {
-                        cushionInput = (currentFreeBalance / 100L).toString()
+                        cushionInput = Fmt.plain(currentFreeBalance)
                         deductFromCard = true
                         cushionDialogMode = "add"
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("✨ Перенести свободный остаток (${Fmt.money(currentFreeBalance, cur, false)}) в подушку")
+                    Text("✨ Перенести свободный остаток (${money(currentFreeBalance, false)}) в подушку")
                 }
             }
         }
@@ -389,7 +383,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(g.title, fontWeight = FontWeight.SemiBold)
+                            Text(g.title, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(end = 8.dp))
                             Text("$gPct%", color = savingsColor, fontWeight = FontWeight.SemiBold)
                         }
                         LinearProgressIndicator(
@@ -397,7 +391,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
                             color = savingsColor
                         )
-                        KeyValueRow("Накоплено", "${Fmt.money(g.savedCents, cur, false)} из ${Fmt.money(g.targetCents, cur, false)}")
+                        KeyValueRow("Накоплено", "${money(g.savedCents, false)} из ${money(g.targetCents, false)}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             TextButton(onClick = { vm.saveGoal(g.copy(savedCents = g.savedCents + 100_000L)) }) { Text("+1 000") }
                             TextButton(onClick = { vm.saveGoal(g.copy(savedCents = g.savedCents + 500_000L)) }) { Text("+5 000") }
