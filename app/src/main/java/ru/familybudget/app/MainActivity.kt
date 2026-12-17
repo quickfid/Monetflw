@@ -9,90 +9,62 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
-import java.time.LocalDate
-import java.time.YearMonth
 import kotlinx.coroutines.delay
 import ru.familybudget.app.logic.Badge
 import ru.familybudget.app.logic.Fmt
-import ru.familybudget.app.logic.TrophyTier
-import ru.familybudget.app.ui.AppColors
-import ru.familybudget.app.ui.AppIcons
+import ru.familybudget.app.logic.Plans
+import ru.familybudget.app.ui.AmbientAuroraBackground
+import ru.familybudget.app.ui.AppUpdateDialog
 import ru.familybudget.app.ui.BudgetTheme
 import ru.familybudget.app.ui.DepositsPage
 import ru.familybudget.app.ui.ExportDialog
 import ru.familybudget.app.ui.FixedPaymentsDialog
+import ru.familybudget.app.ui.FloatingBottomNavBar
 import ru.familybudget.app.ui.HomeScreen
+import ru.familybudget.app.ui.LocalAccentTheme
+import ru.familybudget.app.ui.LocalGlassAlpha
+import ru.familybudget.app.ui.LocalUiStyle
+import ru.familybudget.app.ui.MonthlyBonusDialog
+import ru.familybudget.app.ui.MonthlyGoalsPromptDialog
 import ru.familybudget.app.ui.OnboardingScreen
 import ru.familybudget.app.ui.OperationEditor
 import ru.familybudget.app.ui.OperationsScreen
 import ru.familybudget.app.ui.PlanEditor
 import ru.familybudget.app.ui.PlanScreen
 import ru.familybudget.app.ui.SettingsScreen
-import ru.familybudget.app.ui.Sheet
-import ru.familybudget.app.ui.bouncyClickable
+import ru.familybudget.app.ui.TrophyToastBanner
+import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -102,7 +74,7 @@ class MainActivity : ComponentActivity() {
             // Если суммы скрыты, закрываем окно от скриншотов и превью в списке последних приложений.
             val appSettings by FamilyBudgetApp.settingsStore(applicationContext).flow.collectAsState()
             val hideAmounts = appSettings.hideAmounts
-            androidx.compose.runtime.LaunchedEffect(hideAmounts) {
+            LaunchedEffect(hideAmounts) {
                 if (hideAmounts) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
@@ -121,16 +93,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private class Tab(val title: String, val icon: ImageVector)
-
-private val tabs = listOf(
-    Tab("Главная", AppIcons.Home),
-    Tab("План", AppIcons.Plan),
-    Tab("Траты", AppIcons.Expenses),
-    Tab("Вклады", AppIcons.Savings),
-    Tab("Ещё", AppIcons.More)
-)
-
 @Composable
 private fun BudgetApp() {
     val vm: BudgetViewModel = viewModel()
@@ -143,7 +105,7 @@ private fun BudgetApp() {
     val systemDark = isSystemInDarkTheme()
     var wallpaperLightBg by remember { mutableStateOf<Boolean?>(null) }
 
-    androidx.compose.runtime.DisposableEffect(settings.wallpaperBackground, view) {
+    DisposableEffect(settings.wallpaperBackground, view) {
         if (!settings.wallpaperBackground || Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
             wallpaperLightBg = null
             onDispose {}
@@ -219,9 +181,7 @@ private fun BudgetApp() {
         }
     }
 
-    LaunchedEffect(Unit) {
-        vm.checkForUpdate(silent = true)
-    }
+    LaunchedEffect(Unit) { vm.checkForUpdate(silent = true) }
 
     LaunchedEffect(vm.message) {
         if (vm.message.isNotBlank()) {
@@ -231,413 +191,131 @@ private fun BudgetApp() {
     }
 
     BudgetTheme(darkTheme = isDarkTheme) {
-    val planMonth = vm.planEditing
-    val opsNow by vm.operations.collectAsState()
-    val categoriesNow by vm.categories.collectAsState()
-    val plansNow by vm.plans.collectAsState()
-    val todayDate by vm.today.collectAsState()
-    val nowMonth = remember(todayDate) { YearMonth.from(todayDate) }
-    val gameNow by vm.gameState.collectAsState()
+        val planMonth = vm.planEditing
+        val opsNow by vm.operations.collectAsState()
+        val categoriesNow by vm.categories.collectAsState()
+        val plansNow by vm.plans.collectAsState()
+        val todayDate by vm.today.collectAsState()
+        val nowMonth = remember(todayDate) { YearMonth.from(todayDate) }
+        val gameNow by vm.gameState.collectAsState()
 
-    // Всплывающее уведомление «Трофей получен!» в стиле PS5 — только при фактическом новом получении
-    val unlockedNow = remember(gameNow) {
-        gameNow.badges.filter { it.unlocked }
-    }
-    var badgesInitialized by remember { mutableStateOf(false) }
-    var trophyToast by remember { mutableStateOf<Badge?>(null) }
-    LaunchedEffect(unlockedNow) {
-        val currentTitles = unlockedNow.map { it.title }.toSet()
-        if (currentTitles.isEmpty()) return@LaunchedEffect
-        val persisted = settings.seenBadges
-        if (!badgesInitialized && persisted.isEmpty()) {
-            // Первый запуск после обновления: тихо запоминаем уже полученные трофеи без спама
+        // Всплывающее уведомление «Трофей получен!» — только при фактическом новом получении
+        val unlockedNow = remember(gameNow) { gameNow.badges.filter { it.unlocked } }
+        var badgesInitialized by remember { mutableStateOf(false) }
+        var trophyToast by remember { mutableStateOf<Badge?>(null) }
+        LaunchedEffect(unlockedNow) {
+            val currentTitles = unlockedNow.map { it.title }.toSet()
+            if (currentTitles.isEmpty()) return@LaunchedEffect
+            val persisted = settings.seenBadges
+            if (!badgesInitialized && persisted.isEmpty()) {
+                // Первый запуск после обновления: тихо запоминаем уже полученные трофеи без спама
+                badgesInitialized = true
+                vm.markBadgesSeen(currentTitles)
+                return@LaunchedEffect
+            }
             badgesInitialized = true
-            vm.markBadgesSeen(currentTitles)
-            return@LaunchedEffect
+            val newlyUnlocked = unlockedNow.firstOrNull { it.title !in persisted }
+            if (newlyUnlocked != null) {
+                vm.markBadgesSeen(currentTitles)
+                trophyToast = newlyUnlocked
+            }
         }
-        badgesInitialized = true
-        val newlyUnlocked = unlockedNow.firstOrNull { it.title !in persisted }
-        if (newlyUnlocked != null) {
-            vm.markBadgesSeen(currentTitles)
-            trophyToast = newlyUnlocked
+        LaunchedEffect(trophyToast) {
+            if (trophyToast != null) {
+                delay(3500)
+                trophyToast = null
+            }
         }
-    }
-    LaunchedEffect(trophyToast) {
-        if (trophyToast != null) {
-            delay(3500)
-            trophyToast = null
-        }
-    }
-    val askMonthlyGoals = settings.onboarded && settings.fixedPromptYm != nowMonth.toString() &&
-        !ru.familybudget.app.logic.Plans.hasPlan(plansNow, nowMonth)
-    val askFixed = settings.onboarded && !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
-        categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
-    val askMonthlyBonus = settings.onboarded && !askMonthlyGoals && !askFixed &&
-        settings.bonusPromptYm != nowMonth.toString() &&
-        (settings.bonusPromptYm.isBlank() || todayDate.dayOfMonth == 1)
 
-    if (askMonthlyBonus) {
-        val prevYm = remember(nowMonth) { nowMonth.minusMonths(1) }
-        val prevOps = remember(opsNow, prevYm) {
-            opsNow.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == prevYm }
-        }
-        val prevInc = remember(prevOps) { prevOps.filter { it.type == ru.familybudget.app.data.OpType.INCOME }.sumOf { it.amountCents } }
-        val prevExp = remember(prevOps) { prevOps.filter { it.type == ru.familybudget.app.data.OpType.EXPENSE }.sumOf { it.amountCents } }
-        val prevSaved = prevInc - prevExp
-        val canCopyPlan = remember(plansNow, prevYm, nowMonth) {
-            plansNow.any { it.ym == prevYm.toString() } && plansNow.none { it.ym == nowMonth.toString() }
-        }
-        var salaryText by remember(nowMonth, settings.monthlyIncome) {
-            mutableStateOf(if (settings.monthlyIncome > 0L) Fmt.plain(settings.monthlyIncome) else "")
-        }
-        var bonusText by remember(nowMonth) { mutableStateOf("") }
-        var copyPlan by remember(nowMonth, canCopyPlan) { mutableStateOf(canCopyPlan) }
+        val askMonthlyGoals = settings.onboarded && settings.fixedPromptYm != nowMonth.toString() &&
+            !Plans.hasPlan(plansNow, nowMonth)
+        val askFixed = settings.onboarded && !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
+            categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
+        val askMonthlyBonus = settings.onboarded && !askMonthlyGoals && !askFixed &&
+            settings.bonusPromptYm != nowMonth.toString() &&
+            (settings.bonusPromptYm.isBlank() || todayDate.dayOfMonth == 1)
 
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { vm.submitMonthlyBonus(nowMonth, 0L) },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(AppIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Text("Новый месяц · ${Fmt.monthTitle(nowMonth)}")
-                }
+        if (askMonthlyBonus) {
+            MonthlyBonusDialog(vm, nowMonth, settings, opsNow, plansNow)
+        }
+        ExportDialog(vm)
+
+        val screenKey = when {
+            !settings.onboarded -> 0
+            planMonth != null -> 1
+            editing != null -> 2
+            else -> 3
+        }
+
+        AnimatedContent(
+            targetState = screenKey,
+            transitionSpec = {
+                (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith
+                    (fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 32 })
             },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (prevInc > 0L || prevExp > 0L) {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = Sheet.glass(),
-                            border = BorderStroke(1.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Icon(AppIcons.Trophy, contentDescription = null, tint = AppColors.savings(), modifier = Modifier.size(16.dp))
-                                    Text(
-                                        "Итоги ${Fmt.monthTitle(prevYm)}",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.SemiBold
+            label = "rootScreen"
+        ) { screen ->
+            when (screen) {
+                0 -> OnboardingScreen(vm)
+                1 -> planMonth?.let { PlanEditor(vm, it) }
+                2 -> editing?.let { OperationEditor(vm, it) }
+                else -> {
+                    CompositionLocalProvider(
+                        LocalGlassAlpha provides settings.glassOpacity,
+                        LocalAccentTheme provides settings.accentTheme,
+                        LocalUiStyle provides settings.uiStyle,
+                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
+                    ) {
+                        val shellContent: @Composable BoxScope.() -> Unit = {
+                            Scaffold(
+                                containerColor = Color.Transparent,
+                                snackbarHost = { SnackbarHost(snackbarHostState) },
+                                bottomBar = {
+                                    FloatingBottomNavBar(
+                                        selectedTab = tab,
+                                        isDarkTheme = isDarkTheme,
+                                        onSelect = { vm.selectTab(it) }
                                     )
                                 }
-                                Text(
-                                    "Доход: ${Fmt.money(prevInc, settings.currency, false)} · Расход: ${Fmt.money(prevExp, settings.currency, false)}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                                Text(
-                                    if (prevSaved >= 0L) "В плюсе: +${Fmt.money(prevSaved, settings.currency, false)}"
-                                    else "Баланс: −${Fmt.money(-prevSaved, settings.currency, false)}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (prevSaved >= 0L) AppColors.income() else AppColors.expense()
-                                )
-                            }
-                        }
-                    }
-                    ru.familybudget.app.ui.MoneyField(
-                        value = salaryText,
-                        onChange = { salaryText = it },
-                        label = "Фикс. зарплата, ${settings.currency}"
-                    )
-                    ru.familybudget.app.ui.MoneyField(
-                        value = bonusText,
-                        onChange = { bonusText = it },
-                        label = "Премия за прошлый месяц (необязательно)"
-                    )
-                    if (canCopyPlan) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            androidx.compose.material3.Checkbox(
-                                checked = copyPlan,
-                                onCheckedChange = { copyPlan = it }
-                            )
-                            Text(
-                                "Перенести план с ${Fmt.monthTitle(prevYm)}",
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.Button(
-                    onClick = {
-                        val bonusCents = Fmt.parseCents(bonusText) ?: 0L
-                        val salCents = Fmt.parseCents(salaryText)
-                        vm.submitMonthlyBonus(nowMonth, bonusCents, salCents, copyPlan)
-                    }
-                ) { Text("Начать месяц") }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { vm.submitMonthlyBonus(nowMonth, 0L) }
-                ) { Text("Пропустить") }
-            }
-        )
-    }
-    ExportDialog(vm)
-
-    val screenKey = when {
-        !settings.onboarded -> 0
-        planMonth != null -> 1
-        editing != null -> 2
-        else -> 3
-    }
-
-    AnimatedContent(
-        targetState = screenKey,
-        transitionSpec = {
-            (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith
-                (fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 32 })
-        },
-        label = "rootScreen"
-    ) { screen ->
-        when (screen) {
-            0 -> OnboardingScreen(vm)
-            1 -> planMonth?.let { PlanEditor(vm, it) }
-            2 -> editing?.let { OperationEditor(vm, it) }
-            else -> {
-    androidx.compose.runtime.CompositionLocalProvider(
-        ru.familybudget.app.ui.LocalGlassAlpha provides settings.glassOpacity,
-        ru.familybudget.app.ui.LocalAccentTheme provides settings.accentTheme,
-        ru.familybudget.app.ui.LocalUiStyle provides settings.uiStyle,
-        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground
-    ) {
-        val shellContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
-                    Scaffold(
-                        containerColor = Color.Transparent,
-                        snackbarHost = { SnackbarHost(snackbarHostState) },
-                        bottomBar = {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        androidx.compose.ui.graphics.Brush.verticalGradient(
-                                            colors = listOf(
-                                                Color.Transparent,
-                                                MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
-                                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
-                                            )
-                                        )
-                                    )
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(30.dp),
-                                    color = Sheet.glass(),
-                                    contentColor = MaterialTheme.colorScheme.onSurface,
-                                    border = BorderStroke(1.3.dp, Sheet.glassBorderBrush()),
-                                    shadowElevation = 0.dp,
-                                    modifier = Modifier
-                                        .navigationBarsPadding()
-                                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
-                                ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 7.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    tabs.forEachIndexed { i, t ->
-                                        val selected = tab == i
-                                        val pillBg by androidx.compose.animation.animateColorAsState(
-                                            targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.28f else 0.16f)
-                                            else Color.Transparent,
-                                            animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                            label = "tabBg_$i"
-                                        )
-                                        val contentTint by androidx.compose.animation.animateColorAsState(
-                                            targetValue = if (selected) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            animationSpec = tween(240, easing = FastOutSlowInEasing),
-                                            label = "tabTint_$i"
-                                        )
-                                        Column(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .clip(RoundedCornerShape(20.dp))
-                                                .bouncyClickable { vm.selectTab(i) }
-                                                .padding(vertical = 2.dp),
-                                            horizontalAlignment = Alignment.CenterHorizontally,
-                                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Surface(
-                                                modifier = Modifier.width(50.dp).height(32.dp),
-                                                shape = RoundedCornerShape(50),
-                                                color = pillBg,
-                                                border = if (selected) BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)) else null
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Icon(
-                                                        t.icon,
-                                                        contentDescription = t.title,
-                                                        tint = contentTint,
-                                                        modifier = Modifier.size(20.dp)
-                                                    )
-                                                }
-                                            }
-                                            Text(
-                                                t.title,
-                                                fontSize = 10.sp,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
+                            ) { padding ->
+                                AnimatedContent(
+                                    targetState = tab,
+                                    transitionSpec = {
+                                        fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
+                                            fadeOut(tween(110, easing = FastOutSlowInEasing))
+                                    },
+                                    label = "mainTab"
+                                ) { currentTab ->
+                                    when (currentTab) {
+                                        0 -> HomeScreen(vm, padding)
+                                        1 -> PlanScreen(vm, padding)
+                                        2 -> OperationsScreen(vm, padding)
+                                        3 -> DepositsPage(vm, padding)
+                                        else -> SettingsScreen(vm, padding)
                                     }
                                 }
                             }
+                            if (askMonthlyGoals) {
+                                MonthlyGoalsPromptDialog(vm, nowMonth)
+                            } else if (askFixed) {
+                                FixedPaymentsDialog(vm, nowMonth)
                             }
+                            vm.updateInfo?.let { upd -> AppUpdateDialog(vm, upd) }
+                            TrophyToastBanner(trophyToast = trophyToast, onDismiss = { trophyToast = null })
                         }
-                ) { padding ->
-                    AnimatedContent(
-                        targetState = tab,
-                        transitionSpec = {
-                            fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
-                                fadeOut(tween(110, easing = FastOutSlowInEasing))
-                        },
-                        label = "mainTab"
-                    ) { currentTab ->
-                        when (currentTab) {
-                            0 -> HomeScreen(vm, padding)
-                            1 -> PlanScreen(vm, padding)
-                            2 -> OperationsScreen(vm, padding)
-                            3 -> DepositsPage(vm, padding)
-                            else -> SettingsScreen(vm, padding)
-                        }
-                    }
-                }
-                if (askMonthlyGoals) {
-                    AlertDialog(
-                        onDismissRequest = { vm.dismissFixed(nowMonth) },
-                        title = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(AppIcons.Calendar, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                Text("Цели на ${Fmt.monthTitle(nowMonth)}")
-                            }
-                        },
-                        text = { Text("Начался новый месяц, а цели расходов ещё не заполнены. Хотите запланировать бюджет сейчас?") },
-                        confirmButton = {
-                            TextButton(onClick = { vm.dismissFixed(nowMonth); vm.openPlan(nowMonth) }) {
-                                Text("Заполнить цели")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { vm.dismissFixed(nowMonth) }) { Text("Позже") }
-                        }
-                    )
-                } else if (askFixed) {
-                    FixedPaymentsDialog(vm, nowMonth)
-                }
-                val upd = vm.updateInfo
-                if (upd != null) {
-                    val prog = vm.updateProgress
-                    AlertDialog(
-                        onDismissRequest = { vm.dismissUpdate() },
-                        title = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(AppIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                                Text("Доступно обновление ${upd.version}")
-                            }
-                        },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                if (upd.notes.isNotBlank()) {
-                                    Text(upd.notes)
-                                } else {
-                                    Text("Вышла новая версия приложения. Все ваши данные и настройки сохранятся.")
-                                }
-                                if (prog != null) {
-                                    LinearProgressIndicator(
-                                        progress = { prog / 100f },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Text("Загрузка: $prog%")
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            TextButton(
-                                onClick = { vm.startAppUpdate() },
-                                enabled = prog == null
-                            ) {
-                                Text(if (prog == null) "Обновить" else "Загрузка…")
-                            }
-                        },
-                        dismissButton = {
-                            if (prog == null) {
-                                TextButton(onClick = { vm.dismissUpdate() }) { Text("Позже") }
-                            }
-                        }
-                    )
-                }
-                AnimatedVisibility(
-                    visible = trophyToast != null,
-                    enter = slideInVertically(tween(300)) { -it } + fadeIn(tween(250)),
-                    exit = slideOutVertically(tween(260)) { -it } + fadeOut(tween(200)),
-                    modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    trophyToast?.let { t ->
-                        val iconRes = when (t.tier) {
-                            TrophyTier.PLATINUM -> R.drawable.trophy_platinum
-                            TrophyTier.GOLD -> R.drawable.trophy_gold
-                            TrophyTier.SILVER -> R.drawable.trophy_silver
-                            TrophyTier.BRONZE -> R.drawable.trophy_bronze
-                        }
-                        Surface(
-                            modifier = Modifier.clickable { trophyToast = null },
-                            shape = RoundedCornerShape(24.dp),
-                            color = Color(0xEB101B24),
-                            border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
-                        ) {
-                            Row(
-                                Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(iconRes),
-                                    contentDescription = t.tier.label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(38.dp).clip(CircleShape)
-                                )
-                                Column {
-                                    Text(
-                                        "Трофей получен!",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFF93C5FD),
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                    Text(
-                                        t.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    Text(
-                                        "${t.tier.label} · +${t.tier.xp} XP",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = Color(0xFFFDE68A)
-                                    )
-                                }
-                            }
+                        if (settings.wallpaperBackground) {
+                            Box(
+                                Modifier.fillMaxSize().background(
+                                    if (isDarkTheme) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.28f)
+                                ),
+                                content = shellContent
+                            )
+                        } else {
+                            AmbientAuroraBackground(content = shellContent)
                         }
                     }
-                }
-                }
-            if (settings.wallpaperBackground) {
-                Box(
-                    Modifier.fillMaxSize().background(
-                        if (isDarkTheme) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.28f)
-                    ),
-                    content = shellContent
-                )
-            } else {
-                ru.familybudget.app.ui.AmbientAuroraBackground(content = shellContent)
-            }
                 }
             }
         }
-    }
     }
 }

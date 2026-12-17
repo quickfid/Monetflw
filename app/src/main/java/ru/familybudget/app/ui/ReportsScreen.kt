@@ -20,7 +20,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -43,7 +42,6 @@ import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.logic.BudgetControl
 import ru.familybudget.app.logic.Fmt
-import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.logic.Stats
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -81,24 +79,18 @@ fun ReportsHost(vm: BudgetViewModel, padding: PaddingValues) {
 fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
     val rawMandatory by vm.mandatory.collectAsState()
-    val categories by vm.categories.collectAsState()
-    val plans by vm.plans.collectAsState()
     val settings by vm.settings.collectAsState()
+    val monthState by vm.monthState.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
     fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val ym = vm.month
-    val activeMandatory = remember(rawMandatory, settings.mandatoryEndMonths, ym) {
-        rawMandatory.filter { settings.isMandatoryActive(it.name, ym) }
-    }
     var showIncome by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     var hideMandatory by rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
     val type = if (showIncome) OpType.INCOME else OpType.EXPENSE
 
-    val monthOps = remember(ops, ym) { Stats.opsInMonth(ops, ym) }
-    val mandatoryOpIds = remember(monthOps, activeMandatory) {
-        Stats.matchedMandatoryOpIds(monthOps, activeMandatory)
-    }
+    val monthOps = monthState.md.ops
+    val mandatoryOpIds = monthState.md.mandatoryOpIds
     val reportOps = remember(monthOps, hideMandatory, showIncome, mandatoryOpIds) {
         if (!showIncome && hideMandatory) monthOps.filter { it.id !in mandatoryOpIds } else monthOps
     }
@@ -111,14 +103,16 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             .groupBy { it.category.trim().lowercase() }
             .mapValues { e -> e.value.sumOf { it.amountCents } }
     }
-    val limits = remember(plans, categories, ym) { Plans.limitsFor(plans, categories, ym) }
-    val limitRows = remember(limits) {
-        limits.filter { it.value > 0 }.toList().sortedBy { Fmt.planRank(it.first) }
+    val limitRows = remember(monthState.md.limits) {
+        monthState.md.limits.filter { it.value > 0 }.toList().sortedBy { Fmt.planRank(it.first) }
     }
     val today by vm.today.collectAsState()
-    val paceComparison = remember(ops, ym, today, rawMandatory, settings, hideMandatory, showIncome) {
-        if (showIncome) null
-        else BudgetControl.compareWithPreviousMonth(ops, ym, today, rawMandatory, settings, freeOnly = hideMandatory)
+    val paceComparison = remember(ops, ym, today, rawMandatory, settings, hideMandatory, showIncome, monthState.paceComparison) {
+        when {
+            showIncome -> null
+            hideMandatory -> monthState.paceComparison
+            else -> BudgetControl.compareWithPreviousMonth(ops, ym, today, rawMandatory, settings, freeOnly = false)
+        }
     }
     val elapsed = Stats.elapsedDays(ym, today)
     val isCurrentMonth = ym == java.time.YearMonth.from(today)

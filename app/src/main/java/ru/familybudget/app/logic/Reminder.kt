@@ -17,7 +17,6 @@ import ru.familybudget.app.R
 import ru.familybudget.app.data.AppSettings
 import ru.familybudget.app.data.BudgetDb
 import ru.familybudget.app.data.OpType
-import ru.familybudget.app.data.SettingsStore
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Calendar

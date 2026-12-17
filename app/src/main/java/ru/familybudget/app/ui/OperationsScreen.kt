@@ -17,17 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,7 +44,6 @@ import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.Fmt
-import ru.familybudget.app.logic.Stats
 
 private const val ALL = "Все"
 
@@ -516,181 +511,5 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
     }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SwipeableOperationRow(
-    op: Operation,
-    currency: String,
-    hidden: Boolean,
-    iconOverrides: Map<String, String>,
-    isPossibleDuplicate: Boolean,
-    isMandatory: Boolean,
-    onClick: () -> Unit,
-    onDelete: () -> Unit,
-    onRepeatToday: () -> Unit
-) {
-    val dismissState = rememberSwipeToDismissBoxState(
-        confirmValueChange = { value ->
-            when (value) {
-                SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
-                    true
-                }
-                SwipeToDismissBoxValue.StartToEnd -> {
-                    onRepeatToday()
-                    false
-                }
-                SwipeToDismissBoxValue.Settled -> false
-            }
-        }
-    )
-    SwipeToDismissBox(
-        state = dismissState,
-        backgroundContent = {
-            val dir = dismissState.dismissDirection
-            val bgColor = when (dir) {
-                SwipeToDismissBoxValue.EndToStart -> AppColors.expense().copy(alpha = 0.22f)
-                SwipeToDismissBoxValue.StartToEnd -> AppColors.income().copy(alpha = 0.22f)
-                else -> Color.Transparent
-            }
-            val align = if (dir == SwipeToDismissBoxValue.StartToEnd) Alignment.CenterStart else Alignment.CenterEnd
-            val swipeColor = if (dir == SwipeToDismissBoxValue.EndToStart) AppColors.expense() else AppColors.income()
-            val label = when (dir) {
-                SwipeToDismissBoxValue.EndToStart -> "Удалить"
-                SwipeToDismissBoxValue.StartToEnd -> "Повторить сегодня"
-                else -> ""
-            }
-            val swipeIcon = when (dir) {
-                SwipeToDismissBoxValue.EndToStart -> AppIcons.Trash
-                SwipeToDismissBoxValue.StartToEnd -> AppIcons.Repeat
-                else -> null
-            }
-            Box(
-                Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)).background(bgColor).padding(horizontal = 16.dp),
-                contentAlignment = align
-            ) {
-                if (label.isNotEmpty() && swipeIcon != null) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = swipeIcon,
-                            contentDescription = null,
-                            tint = swipeColor,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            label,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            color = swipeColor
-                        )
-                    }
-                }
-            }
-        },
-        content = {
-            OperationRow(op, currency, hidden, iconOverrides, isPossibleDuplicate, isMandatory, onClick)
-        }
-    )
-}
-
-@Composable
-private fun OperationRow(
-    op: Operation,
-    currency: String,
-    hidden: Boolean,
-    iconOverrides: Map<String, String>,
-    isPossibleDuplicate: Boolean,
-    isMandatory: Boolean,
-    onClick: () -> Unit
-) {
-    val transfer = op.type == OpType.TRANSFER
-    val title = if (transfer) "Перевод: ${op.account} → ${op.destAccount}" else op.category.ifBlank { "Без категории" }
-    val cleanComment = op.comment.trim().takeUnless { !transfer && it.equals(op.category.trim(), ignoreCase = true) }.orEmpty()
-    val subtitle = listOf(
-        cleanComment,
-        op.person,
-        if (transfer) "" else op.account
-    ).filter { it.isNotBlank() }.joinToString(" · ")
-    val color = when (op.type) {
-        OpType.INCOME -> AppColors.income()
-        OpType.EXPENSE -> AppColors.expense()
-        else -> MaterialTheme.colorScheme.onSurface
-    }
-    val sign = when (op.type) {
-        OpType.INCOME -> "+"
-        OpType.EXPENSE -> "−"
-        else -> ""
-    }
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
-    ) {
-        CategoryBadge(
-            categoryName = if (transfer) "Перевод" else op.category.ifBlank { "Прочее" },
-            overrides = iconOverrides,
-            size = 36.dp
-        )
-        Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    title,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                if (isMandatory) {
-                    Icon(
-                        imageVector = AppIcons.Pin,
-                        contentDescription = "Обязательный платёж",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-            }
-            if (subtitle.isNotEmpty()) {
-                Text(
-                    subtitle,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (isPossibleDuplicate) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        imageVector = AppIcons.Warning,
-                        contentDescription = null,
-                        tint = AppColors.expense(),
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        "Возможный дубль · свайп влево чтобы удалить",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = AppColors.expense()
-                    )
-                }
-            }
-        }
-        Text(
-            if (hidden) "•••• $currency" else sign + Fmt.money(op.amountCents, currency),
-            color = color,
-            fontWeight = FontWeight.SemiBold
-        )
     }
 }
