@@ -65,7 +65,7 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
   const token = auth.signUserToken(cfg, vkId);
   const shopUrl = cfg.publicFunctionUrl ? `${cfg.publicFunctionUrl}?page=shop&t=${encodeURIComponent(token)}` : '';
   const bought = list.items.filter(i => i.status === 'bought');
-  const isShopping = list.items.length > 0 && (list.status === 'sent' || list.status === 'shopping' || list.status === 'partial');
+  const isShopping = list.items.length > 0 && (list.status === 'sent' || list.status === 'shopping' || list.status === 'partial' || list.status === 'completed');
 
   const lines = list.items.length
     ? [`🛒 Список покупок (${bought.length}/${list.items.length}):`]
@@ -132,7 +132,15 @@ function buildChecklistPayload(list, cfg, auth, vkId, page = 0) {
   return { text: lines.join('\n'), keyboard: { inline: true, buttons } };
 }
 
-function userNameById(cfg, id) { const u = (cfg.users || []).find(x => x.vkId === Number(id)); return (u && u.name) || "Партнёр"; }
+function userNameById(cfg, id) {
+  const numId = Number(id);
+  const byMap = cfg && cfg.allowedUsers && typeof cfg.allowedUsers.get === 'function'
+    ? cfg.allowedUsers.get(numId)
+    : null;
+  if (byMap && byMap.name) return byMap.name;
+  const byArr = Array.isArray(cfg && cfg.users) ? cfg.users.find(x => Number(x.vkId) === numId) : null;
+  return (byArr && byArr.name) || 'Партнёр';
+}
 
 function clipBtn(str, max = 13) {
   const s = String(str || '').trim();
@@ -849,8 +857,13 @@ async function createApp(env = process.env, deps = {}) {
           let gasInfo = 'GAS_URL не задан';
           if (cfg.gasUrl) {
             try {
-              const sep = cfg.gasUrl.includes('?') ? '&' : '?';
-              const r = await fetchImpl(`${cfg.gasUrl}${sep}action=getSummary&token=${encodeURIComponent(cfg.gasToken || '')}`, { method: 'GET', redirect: 'follow' });
+              const fetchImpl = deps.fetchImpl || globalThis.fetch;
+              const r = await fetchImpl(cfg.gasUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'getSummary', token: cfg.gasToken || '' }),
+                redirect: 'follow'
+              });
               const j = await r.json().catch(() => null);
               gasInfo = j ? JSON.stringify(j).slice(0, 400) : `HTTP ${r.status}`;
             } catch (e) { gasInfo = String(e.message || e); }
@@ -920,10 +933,10 @@ async function createApp(env = process.env, deps = {}) {
               try {
                 const ctrl = new AbortController();
                 const timer = setTimeout(() => ctrl.abort(), 6000);
-                const sep = cfg.gasUrl.includes('?') ? '&' : '?';
-                const summaryUrl = `${cfg.gasUrl}${sep}action=getSummary&token=${encodeURIComponent(cfg.gasToken || '')}`;
-                const sResp = await fetchImpl(summaryUrl, {
-                  method: 'GET',
+                const sResp = await fetchImpl(cfg.gasUrl, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ action: 'getSummary', token: cfg.gasToken || '' }),
                   redirect: 'follow',
                   signal: ctrl.signal
                 }).then(r => r.json()).catch(() => null);
@@ -1047,7 +1060,7 @@ async function createApp(env = process.env, deps = {}) {
             if (st && st.activeList) activeList = st.activeList;
           } catch {}
           // Сразу открываем каталог отделов (как было изначально), а если список уже отправлен — чек-лист покупок
-          const isShopping = activeList.items.length > 0 && (activeList.status === 'sent' || activeList.status === 'shopping' || activeList.status === 'partial');
+          const isShopping = activeList.items.length > 0 && (activeList.status === 'sent' || activeList.status === 'shopping' || activeList.status === 'partial' || activeList.status === 'completed');
           const payload = isShopping
             ? buildChecklistPayload(activeList, cfg, m.auth, fromId)
             : buildCategoriesPayload(m.catalog.PRODUCT_CATALOG, 0, activeList, cfg, m.auth, fromId);
@@ -1123,14 +1136,16 @@ async function createApp(env = process.env, deps = {}) {
               if (cachedCat) {
                 gasBody = JSON.stringify({ ...data, aiCategory: cachedCat });
               } else {
-                const iam = await getYcIamToken();
-                if (iam) {
+                const apiKey = String(env.YC_GPT_API_KEY || '').trim();
+                const iamToken = String(env.YC_IAM_TOKEN || '').trim();
+                const authHeader = apiKey ? `Api-Key ${apiKey}` : (iamToken ? `Bearer ${iamToken}` : '');
+                if (authHeader) {
                   const catsList = 'Продукты, Кофейни и пекарни, Кафе и рестораны, Транспорт, Маркетплейсы, Траты на ребёнка, Здоровье, Дом и быт, Одежда и обувь, Стрижка, маникюр, Спорт, Подарки, Развлечения, Связь и интернет, Коммунальные платежи, Подписки, Аренда квартиры, Кредит, Сплит и рассрочки, Прочие расходы';
                   const ctrl = new AbortController();
                   const t = setTimeout(() => ctrl.abort(), 4000);
                   const cResp = await fetchImpl('https://llm.api.cloud.yandex.net/foundationModels/v1/completion', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${iam}`, 'x-folder-id': String(env.YC_FOLDER_ID).trim() },
+                    headers: { 'Content-Type': 'application/json', Authorization: authHeader, 'x-folder-id': String(env.YC_FOLDER_ID).trim() },
                     body: JSON.stringify({
                       modelUri: `gpt://${String(env.YC_FOLDER_ID).trim()}/yandexgpt-lite/latest`,
                       completionOptions: { stream: false, temperature: 0.0, maxTokens: '15' },
@@ -1185,10 +1200,55 @@ async function createApp(env = process.env, deps = {}) {
     return textResp(200, 'ok');
   }
 
-  return { cfg, storage, service, handleHttp };
+  async function processPendingNotifications() {
+    const st = await service.getState();
+    const pending = Array.isArray(st.pendingNotifications) ? st.pendingNotifications : [];
+    let delivered = 0;
+    let dropped = 0;
+    for (const n of pending) {
+      const targetId = n && (n.targetVkId || n.recipientId);
+      if (!n || !targetId || !n.text) {
+        if (n && n.id) {
+          dropped++;
+          await service.mutate(0, (s) => {
+            s.pendingNotifications = (s.pendingNotifications || []).filter(x => x.id !== n.id);
+            return {};
+          });
+        }
+        continue;
+      }
+      const r = await m.vk.sendOrEditMessage(cfg.vkToken, targetId, {
+        text: n.text,
+        idempotencyKey: `retry:${n.id}`
+      }, vkOpts).catch(() => null);
+      if (r && r.ok) {
+        delivered++;
+        await service.mutate(0, (s) => {
+          s.pendingNotifications = (s.pendingNotifications || []).filter(x => x.id !== n.id);
+          return {};
+        });
+      } else {
+        const nextAttempts = (Number(n.attempts) || 0) + 1;
+        if (nextAttempts >= 10) dropped++;
+        await service.mutate(0, (s) => {
+          s.pendingNotifications = (s.pendingNotifications || []).reduce((acc, x) => {
+            if (x.id !== n.id) { acc.push(x); return acc; }
+            if (nextAttempts < 10) acc.push({ ...x, attempts: nextAttempts });
+            return acc;
+          }, []);
+          return {};
+        });
+      }
+    }
+    return { checked: pending.length, delivered, dropped };
+  }
+
+  return { cfg, storage, service, handleHttp, processPendingNotifications };
 }
 
 module.exports.createApp = createApp;
+module.exports.buildChecklistPayload = buildChecklistPayload;
+module.exports.userNameById = userNameById;
 module.exports.handler = async function (event, context) {
   try {
     const env = { ...process.env };
@@ -1206,25 +1266,8 @@ module.exports.handler = async function (event, context) {
       (event && Array.isArray(event.messages) && event.messages[0] && event.messages[0].event_metadata && String(event.messages[0].event_metadata.event_type || '').includes('Timer'))
     );
     if (isTimer) {
-      const m = await getModules();
-      const st = await app.service.getState();
-      const pending = Array.isArray(st.pendingNotifications) ? st.pendingNotifications : [];
-      let delivered = 0;
-      for (const n of pending) {
-        if (!n || !n.recipientId || !n.text) continue;
-        const r = await m.vk.sendOrEditMessage(app.cfg.vkToken, n.recipientId, {
-          text: n.text,
-          idempotencyKey: `retry:${n.id}`
-        });
-        if (r && r.ok) {
-          delivered++;
-          await app.service.mutate(0, (s) => {
-            s.pendingNotifications = (s.pendingNotifications || []).filter(x => x.id !== n.id);
-            return {};
-          });
-        }
-      }
-      return jsonResp(200, { ok: true, timer: true, checked: pending.length, delivered });
+      const res = await app.processPendingNotifications();
+      return jsonResp(200, { ok: true, timer: true, ...res });
     }
 
     return await app.handleHttp(event, context);

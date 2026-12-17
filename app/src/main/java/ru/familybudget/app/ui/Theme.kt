@@ -154,14 +154,14 @@ enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
 object Sheet {
     @Composable fun header(): Color {
         val wp = LocalWallpaperMode.current
-        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.60f, 0.92f) else 1f
+        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.20f, 0.92f) else 1f
         return if (LocalAdaptiveDark.current) Color(0xFF161614).copy(alpha = a)
         else Color(0xFFFAF8F3).copy(alpha = a)
     }
 
     @Composable fun glass(): Color {
         val wp = LocalWallpaperMode.current
-        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.68f, 0.94f) else 1f
+        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.20f, 0.94f) else 1f
         return if (LocalAdaptiveDark.current) Color(0xFF161614).copy(alpha = a)
         else Color(0xFFFAF8F3).copy(alpha = a)
     }
@@ -173,7 +173,7 @@ object Sheet {
 
     @Composable fun tone(t: Tone): Color {
         val wp = LocalWallpaperMode.current
-        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.72f, 0.94f) else 1f
+        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.25f, 0.94f) else 1f
         return if (LocalAdaptiveDark.current) {
             when (t) {
                 Tone.NEUTRAL -> Color(0xFF161614).copy(alpha = a)
@@ -213,10 +213,10 @@ object AppColors {
     /** Матовая поверхность главного тикета (без AI-градиента). */
     @Composable fun heroBrush(): Brush = SolidColor(Sheet.glass())
 
-    /** Редакционная палитра графиков без кислотных и лавандовых оттенков. */
+    /** Редакционная палитра графиков без кислотных оттенков, контрастная в светлой и тёмной теме. */
     val chart: List<Color> = listOf(
         Color(0xFFE63B2E), // Вермильон
-        Color(0xFF1F2421), // Уголь
+        Color(0xFF3E7C7A), // Минеральный петроль (контрастен и на бумаге, и на графите)
         Color(0xFF1E7A4D), // Изумруд
         Color(0xFFC47A1E), // Охра
         Color(0xFF235C8C), // Стальной синий
@@ -226,7 +226,7 @@ object AppColors {
         Color(0xFF4B6478), // Грифельный
         Color(0xFF8C3B4B), // Бордо
         Color(0xFFB38B3A), // Латунь
-        Color(0xFF5E5C55)  // Графит
+        Color(0xFF6B6961)  // Графит
     )
 }
 

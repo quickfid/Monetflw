@@ -218,11 +218,19 @@ internal fun HomeHeroBudgetCard(
                             .padding(vertical = 2.dp)
                     )
 
-                    val animatedLeft by animateFloatAsState(
-                        targetValue = if (snap.monthlyLimit > 0L) snap.remainingMonth.toFloat() else snap.spentMonth.toFloat(),
-                        animationSpec = tween(480, easing = FastOutSlowInEasing),
-                        label = "atelierHeroBalance"
-                    )
+                    val targetHeroCents = if (snap.monthlyLimit > 0L) snap.remainingMonth else snap.spentMonth
+                    var displayedHeroCents by remember { mutableStateOf(targetHeroCents) }
+                    val animProgress = remember { androidx.compose.animation.core.Animatable(1f) }
+                    LaunchedEffect(targetHeroCents) {
+                        val start = displayedHeroCents
+                        if (start != targetHeroCents) {
+                            animProgress.snapTo(0f)
+                            animProgress.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing)) {
+                                displayedHeroCents = start + ((targetHeroCents - start).toDouble() * value.toDouble()).toLong()
+                            }
+                            displayedHeroCents = targetHeroCents
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -232,7 +240,7 @@ internal fun HomeHeroBudgetCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            money(animatedLeft.toLong(), false),
+                            money(displayedHeroCents, false),
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) alertColor else ink,
@@ -335,16 +343,19 @@ internal fun HomeHeroBudgetCard(
                     ) {
                         AtelierMonoCaption("НА ${snap.weekDaysCount} ДН. ⓘ")
                         Text(
-                            if (snap.monthlyLimit > 0L) money(snap.weeklyLimit, false) else money(snap.spentMonth, false),
+                            if (snap.monthlyLimit > 0L) money(snap.weeklyLimit, false) else "—",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.ExtraBold,
-                            color = ink,
+                            color = if (snap.monthlyLimit > 0L) ink else muted,
                             maxLines = 1,
                             softWrap = false
                         )
                         Text(
-                            if (snap.isCurrentMonth && snap.daysLeft > 1) "завтра ${money(snap.tomorrowDailyLimit, false)}"
-                            else "до конца мес.",
+                            when {
+                                snap.monthlyLimit <= 0L -> "нет плана"
+                                snap.isCurrentMonth && snap.daysLeft > 1 -> "завтра ${money(snap.tomorrowDailyLimit, false)}"
+                                else -> "до конца мес."
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = muted,
                             maxLines = 1,
@@ -416,10 +427,11 @@ internal fun HomeHeroBudgetCard(
                     )
                 }
 
-                // Компактный футер: доход, вклады и фиксация ожидаемой премии (если заданы)
-                if (snap.effectiveIncome > 0L || (paceComparison != null && depositInfos.isNotEmpty()) || settings.expectedBonus > 0L) {
+                // Компактный футер: доход, вклады (только если вклады не уже в колонке 3) и фиксация премии
+                val showDepositsInFooter = paceComparison != null && depositInfos.isNotEmpty()
+                if (snap.effectiveIncome > 0L || showDepositsInFooter || settings.expectedBonus > 0L) {
                     AtelierDottedDivider()
-                    if (snap.effectiveIncome > 0L || (paceComparison != null && depositInfos.isNotEmpty())) {
+                    if (snap.effectiveIncome > 0L || showDepositsInFooter) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -434,7 +446,7 @@ internal fun HomeHeroBudgetCard(
                                     maxLines = 1
                                 )
                             }
-                            if (depositInfos.isNotEmpty()) {
+                            if (showDepositsInFooter) {
                                 val interestPart = if (expectedInterest > 0) " (+${money(expectedInterest, false)}/м)" else ""
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -528,7 +540,7 @@ internal fun PlusStrategyAdviceCard(
     }
 
     AnimatedVisibility(
-        visible = visible && !dismissed && advices.isNotEmpty(),
+        visible = visible && !dismissed && !settings.hideAmounts && advices.isNotEmpty(),
         enter = fadeIn(tween(380)) + expandVertically(tween(380)) + slideInVertically(tween(380)) { -it / 4 },
         exit = fadeOut(tween(220)) + shrinkVertically(tween(220))
     ) {

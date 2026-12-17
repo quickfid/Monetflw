@@ -1,5 +1,6 @@
 package ru.familybudget.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -46,6 +47,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     val isEndOfMonth = today.dayOfMonth >= 28
 
     var step by remember { mutableIntStateOf(0) }
+    BackHandler(enabled = step > 0) { step-- }
 
     // Шаг 1: Доход месяца
     var salary by remember { mutableStateOf("") }
@@ -79,10 +81,18 @@ fun OnboardingScreen(vm: BudgetViewModel) {
     // Доход по вкладам и накопительным счетам — это накопление, в доход месяца на траты не включаем.
     val totalIncomeCents = baseIncomeCents
 
-    val planMap: Map<String, Long> = ONBOARD_CATS
-        .filter { selectedCats[it] == true }
-        .associateWith { Fmt.parseCents(catAmounts[it].orEmpty()) ?: 0L }
-        .filterValues { it > 0L }
+    val planMap: Map<String, Long> = buildMap {
+        ONBOARD_CATS
+            .filter { selectedCats[it] == true }
+            .forEach { cat ->
+                val amt = Fmt.parseCents(catAmounts[cat].orEmpty()) ?: 0L
+                if (amt > 0L) put(cat, amt)
+            }
+        customCats.forEach { (name, amt) ->
+            val clean = name.trim()
+            if (clean.isNotEmpty() && amt > 0L) put(clean, amt)
+        }
+    }
     val mandatoryCatsTotal = planMap.values.sum()
     val splitsTotal = splits.sumOf { it.amountCents }
     val totalCommittedCents = mandatoryCatsTotal + splitsTotal
@@ -149,7 +159,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                         recordIncome = false,
                                         plan = planMap,
                                         billsAlreadyPaid = false,
-                                        savingsPercent = 0,
+                                        savingsPercent = 10,
                                         initialDeposits = deposits.toList(),
                                         forNextMonth = forNextMonth,
                                         monthlyBudgetCents = totalIncomeCents,
@@ -178,6 +188,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(pad)
+                .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -405,7 +416,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                                     val amt = Fmt.parseCents(splitAmount) ?: 0L
                                     if (splitName.isNotBlank() && amt > 0L) {
                                         val d = (splitDay.toIntOrNull() ?: 10).coerceIn(1, 31)
-                                        splits.add(Mandatory(name = splitName.trim(), day = d, amountCents = amt, category = "Рассрочка / Сплит"))
+                                        splits.add(Mandatory(name = splitName.trim(), day = d, amountCents = amt, category = "Сплит и рассрочки"))
                                         splitName = ""
                                         splitAmount = ""
                                     }

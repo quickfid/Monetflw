@@ -7,6 +7,7 @@ import ru.familybudget.app.logic.Deposits
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.logic.Stats
+import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.UUID
@@ -28,10 +29,12 @@ object BackupManager {
     )
 
     fun buildCsv(ops: List<Operation>): String {
-        fun q(s: String): String =
-            if (s.contains(';') || s.contains('"') || s.contains('\n') || s.contains('\r')) {
-                "\"" + s.replace("\"", "\"\"") + "\""
-            } else s
+        fun safeCell(s: String): String {
+            val guarded = if (s.isNotEmpty() && s[0] in charArrayOf('=', '+', '-', '@', '\t', '\r')) "'$s" else s
+            return if (guarded.contains(';') || guarded.contains('"') || guarded.contains('\n') || guarded.contains('\r')) {
+                "\"" + guarded.replace("\"", "\"\"") + "\""
+            } else guarded
+        }
 
         val sb = StringBuilder("\uFEFF")
         sb.append("Дата;Сумма;Тип;Категория;Комментарий;Кто;Счёт;На счёт\n")
@@ -40,7 +43,7 @@ object BackupManager {
                 LocalDate.ofEpochDay(o.date).toString(), Fmt.plain(o.amountCents), o.type,
                 o.category, o.comment, o.person, o.account, o.destAccount
             )
-            sb.append(cells.joinToString(";") { q(it) }).append('\n')
+            sb.append(cells.joinToString(";") { safeCell(it) }).append('\n')
         }
         return sb.toString()
     }
@@ -168,6 +171,7 @@ object BackupManager {
                 .put("uid", o.uid).put("date", o.date).put("amount", o.amountCents).put("type", o.type)
                 .put("category", o.category).put("comment", o.comment).put("person", o.person)
                 .put("account", o.account).put("dest", o.destAccount).put("synced", o.synced)
+                .put("createdAt", o.createdAt).put("updatedAt", o.updatedAt)
             if (o.mandatoryId != null) j.put("mandatoryId", o.mandatoryId)
             opsArr.put(j)
         }
@@ -175,9 +179,12 @@ object BackupManager {
         return root.toString()
     }
 
+    private fun optStr(o: JSONObject, key: String, fallback: String = ""): String =
+        if (o.isNull(key)) fallback else o.optString(key, fallback)
+
     suspend fun restoreBackup(text: String, db: BudgetDb, dao: BudgetDao, store: SettingsStore): String {
         val root = JSONObject(text)
-        if (root.optString("app") != "family-budget") return "Это не резервная копия «Семейного бюджета»."
+        if (optStr(root, "app") != "family-budget") return "Это не резервная копия «Семейного бюджета»."
         val accs = root.getJSONArray("accounts")
         val cats = root.getJSONArray("categories")
         val mand = root.getJSONArray("mandatory")
@@ -200,12 +207,12 @@ object BackupManager {
                     val o = depJson.getJSONObject(i)
                     val newId = dao.insertDeposit(
                         Deposit(
-                            name = o.getString("name"),
-                            kind = o.optString("kind", "Вклад"),
-                            principalCents = o.optLong("principal"),
-                            baselineYm = o.getString("baseline"),
-                            ratePercent = o.optDouble("rate", 0.0),
-                            ratePeriod = o.optInt("period", 0),
+                            name = o.getString("name").trim(),
+                            kind = optStr(o, "kind", "Вклад").ifBlank { "Вклад" },
+                            principalCents = o.optLong("principal").coerceAtLeast(0L),
+                            baselineYm = o.getString("baseline").trim(),
+                            ratePercent = o.optDouble("rate", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                            ratePeriod = o.optInt("period", 0).coerceIn(0, 1),
                             compound = o.optBoolean("compound", true),
                             payoutDay = o.optInt("payoutDay", 1).coerceIn(1, 31)
                         )
@@ -220,8 +227,8 @@ object BackupManager {
                         entries.add(
                             InterestEntry(
                                 depositId = newDep,
-                                ym = o.getString("ym"),
-                                amountCents = o.optLong("amount"),
+                                ym = o.getString("ym").trim(),
+                                amountCents = o.optLong("amount").coerceAtLeast(0L),
                                 manual = o.optBoolean("manual")
                             )
                         )
@@ -235,21 +242,34 @@ object BackupManager {
                 val list = ArrayList<PlanItem>()
                 for (i in 0 until planJson.length()) {
                     val o = planJson.getJSONObject(i)
-                    list.add(PlanItem(ym = o.getString("ym"), category = o.getString("category"), amountCents = o.optLong("amount")))
+                    val amt = o.optLong("amount")
+                    if (amt > 0L) {
+                        list.add(PlanItem(ym = o.getString("ym").trim(), category = o.getString("category").trim(), amountCents = amt))
+                    }
                 }
                 if (list.isNotEmpty()) dao.insertPlans(list)
             }
 
             for (i in 0 until accs.length()) {
                 val o = accs.getJSONObject(i)
-                dao.insertAccount(Account(name = o.getString("name"), initialCents = o.optLong("initial")))
+                val name = o.getString("name").trim()
+                if (name.isNotEmpty()) {
+                    dao.insertAccount(Account(name = name, initialCents = o.optLong("initial")))
+                }
             }
 
             for (i in 0 until cats.length()) {
                 val o = cats.getJSONObject(i)
-                dao.insertCategory(
-                    Category(name = o.getString("name"), isIncome = o.optBoolean("income"), limitCents = o.optLong("limit"))
-                )
+                val name = o.getString("name").trim()
+                if (name.isNotEmpty()) {
+                    dao.insertCategory(
+                        Category(
+                            name = name,
+                            isIncome = o.optBoolean("income"),
+                            limitCents = o.optLong("limit").coerceAtLeast(0L)
+                        )
+                    )
+                }
             }
 
             val idMap = HashMap<Long, Long>()
@@ -257,32 +277,45 @@ object BackupManager {
                 val o = mand.getJSONObject(i)
                 val newId = dao.insertMandatory(
                     Mandatory(
-                        name = o.getString("name"),
-                        day = o.optInt("day", 1),
-                        endDay = o.optInt("endDay", 0),
-                        amountCents = o.optLong("amount"),
-                        category = o.optString("category")
+                        name = o.getString("name").trim(),
+                        day = o.optInt("day", 1).coerceIn(1, 31),
+                        endDay = o.optInt("endDay", 0).coerceIn(0, 31),
+                        amountCents = o.optLong("amount").coerceAtLeast(0L),
+                        category = optStr(o, "category").trim()
                     )
                 )
                 idMap[o.optLong("id")] = newId
             }
 
+            val seenUids = HashSet<String>()
             for (i in 0 until opsArr.length()) {
                 val o = opsArr.getJSONObject(i)
-                val oldMandatory = if (o.has("mandatoryId")) o.optLong("mandatoryId") else null
+                val oldMandatory = if (!o.isNull("mandatoryId")) o.optLong("mandatoryId") else null
+                val rawUid = optStr(o, "uid").trim()
+                val uid = if (rawUid.isNotEmpty() && seenUids.add(rawUid)) rawUid else {
+                    UUID.randomUUID().toString().also { seenUids.add(it) }
+                }
+                val rawType = optStr(o, "type", OpType.EXPENSE).trim()
+                val safeType = if (rawType in OpType.all) rawType else OpType.EXPENSE
+                val amount = o.getLong("amount")
+                if (amount <= 0L) continue
+                val restoredCreated = o.optLong("createdAt", 0L).coerceAtLeast(0L)
+                val restoredUpdated = o.optLong("updatedAt", restoredCreated).coerceAtLeast(0L)
                 dao.insertOperation(
                     Operation(
-                        uid = o.optString("uid").ifBlank { UUID.randomUUID().toString() },
+                        uid = uid,
                         date = o.getLong("date"),
-                        amountCents = o.getLong("amount"),
-                        type = o.getString("type"),
-                        category = o.optString("category"),
-                        comment = o.optString("comment"),
-                        person = o.optString("person"),
-                        account = o.optString("account"),
-                        destAccount = o.optString("dest"),
+                        amountCents = amount,
+                        type = safeType,
+                        category = optStr(o, "category").trim(),
+                        comment = optStr(o, "comment"),
+                        person = optStr(o, "person").trim(),
+                        account = optStr(o, "account").trim(),
+                        destAccount = optStr(o, "dest").trim(),
                         mandatoryId = if (oldMandatory != null) idMap[oldMandatory] else null,
-                        synced = o.optBoolean("synced")
+                        synced = o.optBoolean("synced"),
+                        createdAt = restoredCreated,
+                        updatedAt = restoredUpdated
                     )
                 )
                 restored++
@@ -293,14 +326,14 @@ object BackupManager {
         val personList = ArrayList<String>()
         if (persons != null) {
             for (i in 0 until persons.length()) {
-                val n = persons.optString(i).trim()
+                val n = if (persons.isNull(i)) "" else persons.optString(i).trim()
                 if (n.isNotEmpty()) personList.add(n)
             }
         }
         val restoredGoals = root.optJSONArray("goals")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val title = o.optString("title").trim()
+                val title = optStr(o, "title").trim()
                 if (title.isEmpty()) return@mapNotNull null
                 SavingsGoal(
                     id = o.optLong("id", i.toLong() + 1L),
@@ -313,10 +346,12 @@ object BackupManager {
         val restoredInstallments = root.optJSONArray("installments")?.let { arr ->
             (0 until arr.length()).mapNotNull { i ->
                 val o = arr.optJSONObject(i) ?: return@mapNotNull null
-                val title = o.optString("title").trim()
+                val title = optStr(o, "title").trim()
                 if (title.isEmpty()) return@mapNotNull null
                 val paidMonthsSet = o.optJSONArray("paidMonths")?.let { pm ->
-                    (0 until pm.length()).mapNotNull { j -> pm.optString(j).trim().takeIf { it.isNotEmpty() } }.toSet()
+                    (0 until pm.length()).mapNotNull { j ->
+                        if (pm.isNull(j)) null else pm.optString(j).trim().takeIf { it.isNotEmpty() }
+                    }.toSet()
                 } ?: emptySet()
                 InstallmentItem(
                     id = o.optLong("id", i.toLong() + 1L),
@@ -325,11 +360,11 @@ object BackupManager {
                     paidCents = o.optLong("paidCents", 0L).coerceAtLeast(0L),
                     monthlyPaymentCents = o.optLong("monthlyPaymentCents", 0L).coerceAtLeast(0L),
                     paymentDay = o.optInt("paymentDay", 10).coerceIn(1, 31),
-                    comment = o.optString("comment", ""),
+                    comment = optStr(o, "comment"),
                     paymentsCount = o.optInt("paymentsCount", 0).coerceAtLeast(0),
-                    endMonth = o.optString("endMonth", ""),
+                    endMonth = optStr(o, "endMonth").trim(),
                     linkToMandatory = o.optBoolean("linkToMandatory", false),
-                    startMonth = o.optString("startMonth", ""),
+                    startMonth = optStr(o, "startMonth").trim(),
                     paidMonths = paidMonthsSet
                 )
             }
@@ -337,35 +372,38 @@ object BackupManager {
         val restoredEndMonths = root.optJSONObject("mandatoryEndMonths")?.let { parseStringMap(it) }
         val restoredIcons = root.optJSONObject("categoryIcons")?.let { parseStringMap(it) }
         val restoredNoSpend = root.optJSONArray("noSpendDays")?.let { arr ->
-            (0 until arr.length()).mapNotNull { arr.optString(it).trim().takeIf { s -> s.isNotEmpty() } }.toSet()
+            (0 until arr.length()).mapNotNull {
+                if (arr.isNull(it)) null else arr.optString(it).trim().takeIf { s -> s.isNotEmpty() }
+            }.toSet()
         }
 
-        val currency = root.optString("currency", "₽")
+        val currency = optStr(root, "currency", "₽")
         store.update { st ->
             st.copy(
-                persons = if (personList.isEmpty()) st.persons else personList,
+                persons = if (personList.isEmpty()) listOf("Я") else personList,
                 currency = currency.ifBlank { "₽" },
-                userName = root.optString("userName", st.userName),
-                monthlyIncome = root.optLong("monthlyIncome", st.monthlyIncome),
-                monthlyBudget = root.optLong("monthlyBudget", st.monthlyBudget),
-                fixedAllowance = if (root.has("fixedAllowance")) root.optLong("fixedAllowance", 0L).coerceAtLeast(0L) else st.fixedAllowance,
-                expectedBonus = if (root.has("expectedBonus")) root.optLong("expectedBonus", 0L).coerceAtLeast(0L) else st.expectedBonus,
-                bonusBase = if (root.has("bonusBase")) root.optLong("bonusBase", 0L).coerceAtLeast(0L) else st.bonusBase,
-                bonusPercent = if (root.has("bonusPercent")) root.optDouble("bonusPercent", 0.0).toFloat().coerceAtLeast(0f) else st.bonusPercent,
-                bonusDeductNdfl = if (root.has("bonusDeductNdfl")) root.optBoolean("bonusDeductNdfl", true) else st.bonusDeductNdfl,
-                savingsPercent = if (root.has("savingsPercent")) root.optInt("savingsPercent", st.savingsPercent).coerceIn(1, 50) else st.savingsPercent,
-                cushionCents = if (root.has("cushionCents")) root.optLong("cushionCents", 0L).coerceAtLeast(0L) else st.cushionCents,
-                activeStrategy = if (root.has("activeStrategy")) root.optString("activeStrategy", "") else st.activeStrategy,
-                excludeInterestFromIncome = if (root.has("excludeInterestFromIncome")) root.optBoolean("excludeInterestFromIncome", true) else st.excludeInterestFromIncome,
-                salary1Days = if (root.has("salary1Days")) root.optString("salary1Days", "") else st.salary1Days,
-                salary2Days = if (root.has("salary2Days")) root.optString("salary2Days", "") else st.salary2Days,
-                benefitsDay = if (root.has("benefitsDay")) root.optString("benefitsDay", "") else st.benefitsDay,
-                bonusDay = if (root.has("bonusDay")) root.optString("bonusDay", "") else st.bonusDay,
-                goals = restoredGoals ?: st.goals,
-                installments = restoredInstallments ?: st.installments,
-                mandatoryEndMonths = restoredEndMonths ?: st.mandatoryEndMonths,
-                categoryIcons = restoredIcons ?: st.categoryIcons,
-                noSpendDays = restoredNoSpend ?: st.noSpendDays,
+                userName = optStr(root, "userName"),
+                monthlyIncome = root.optLong("monthlyIncome", 0L).coerceAtLeast(0L),
+                monthlyBudget = root.optLong("monthlyBudget", 0L).coerceAtLeast(0L),
+                fixedAllowance = root.optLong("fixedAllowance", 0L).coerceAtLeast(0L),
+                expectedBonus = root.optLong("expectedBonus", 0L).coerceAtLeast(0L),
+                bonusBase = root.optLong("bonusBase", 0L).coerceAtLeast(0L),
+                bonusPercent = root.optDouble("bonusPercent", 0.0).takeIf { it.isFinite() }?.toFloat()?.coerceAtLeast(0f) ?: 0f,
+                bonusDeductNdfl = root.optBoolean("bonusDeductNdfl", true),
+                savingsPercent = root.optInt("savingsPercent", 10).coerceIn(1, 50),
+                cushionCents = root.optLong("cushionCents", 0L).coerceAtLeast(0L),
+                activeStrategy = optStr(root, "activeStrategy"),
+                excludeInterestFromIncome = root.optBoolean("excludeInterestFromIncome", true),
+                salary1Days = optStr(root, "salary1Days"),
+                salary2Days = optStr(root, "salary2Days"),
+                benefitsDay = optStr(root, "benefitsDay"),
+                bonusDay = optStr(root, "bonusDay"),
+                goals = restoredGoals ?: emptyList(),
+                installments = restoredInstallments ?: emptyList(),
+                mandatoryEndMonths = restoredEndMonths ?: emptyMap(),
+                categoryIcons = restoredIcons ?: emptyMap(),
+                noSpendDays = restoredNoSpend ?: emptySet(),
+                lastPullServerMs = 0L,
                 onboarded = true
             )
         }
@@ -381,10 +419,13 @@ object BackupManager {
     ): String {
         val today = LocalDate.now()
         val allOps = dao.operationsOnce()
+        val liveDeposits = depositsList.ifEmpty { dao.depositsOnce() }
+        val liveInterest = interestList.ifEmpty { dao.interestOnce() }
+        val activeMandatory = dao.mandatoryOnce().filter { st.isMandatoryActive(it.name, ym) }
         val md = Plans.monthData(
-            allOps, dao.accountsOnce(), dao.mandatoryOnce(), dao.plansOnce(), dao.categoriesOnce(), st, ym, today, interestList
+            allOps, dao.accountsOnce(), activeMandatory, dao.plansOnce(), dao.categoriesOnce(), st, ym, today, liveInterest
         )
-        fun rub(c: Long): Double = c / 100.0
+        fun rub(c: Long): Double = BigDecimal.valueOf(c, 2).toDouble()
         val root = JSONObject()
         root.put("token", st.token)
         root.put("action", "exportReport")
@@ -433,8 +474,8 @@ object BackupManager {
         root.put("year", JSONObject().put("year", ym.year).put("months", months).put("top", top))
 
         val depRows = JSONArray()
-        depositsList.forEach { d ->
-            val info = Deposits.info(d, interestList)
+        liveDeposits.forEach { d ->
+            val info = Deposits.info(d, liveInterest)
             depRows.put(
                 JSONObject().put("label", "🐷 " + d.name).put("kind", d.kind).put("balance", rub(info.balance))
                     .put("rate", Deposits.rateText(d)).put("monthly", rub(info.expectedMonthly))
@@ -461,7 +502,7 @@ object BackupManager {
         val keys = obj.keys()
         while (keys.hasNext()) {
             val k = keys.next()
-            map[k] = obj.optString(k)
+            if (!obj.isNull(k)) map[k] = obj.optString(k)
         }
         return map
     }

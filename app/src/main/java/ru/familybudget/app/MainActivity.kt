@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
@@ -158,8 +159,8 @@ private fun BudgetApp() {
             isAppearanceLightStatusBars = !isDarkTheme
             isAppearanceLightNavigationBars = !isDarkTheme
         }
-        window.setFormat(PixelFormat.TRANSLUCENT)
         if (settings.wallpaperBackground) {
+            window.setFormat(PixelFormat.TRANSLUCENT)
             window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -169,12 +170,14 @@ private fun BudgetApp() {
                 window.attributes = attrs
             }
         } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 window.clearFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 val attrs = window.attributes
                 attrs.blurBehindRadius = 0
                 window.attributes = attrs
             }
+            window.setFormat(PixelFormat.OPAQUE)
             window.setBackgroundDrawable(
                 ColorDrawable(if (isDarkTheme) 0xFF0D0D0C.toInt() else 0xFFE7E4DC.toInt())
             )
@@ -191,82 +194,82 @@ private fun BudgetApp() {
     }
 
     BudgetTheme(darkTheme = isDarkTheme, accentTheme = settings.accentTheme) {
-        val planMonth = vm.planEditing
-        val opsNow by vm.operations.collectAsState()
-        val categoriesNow by vm.categories.collectAsState()
-        val plansNow by vm.plans.collectAsState()
-        val todayDate by vm.today.collectAsState()
-        val nowMonth = remember(todayDate) { YearMonth.from(todayDate) }
-        val gameNow by vm.gameState.collectAsState()
+        CompositionLocalProvider(
+            LocalGlassAlpha provides settings.glassOpacity,
+            LocalAccentTheme provides settings.accentTheme,
+            LocalUiStyle provides settings.uiStyle,
+            ru.familybudget.app.ui.LocalWallpaperMode provides settings.wallpaperBackground,
+            LocalContentColor provides MaterialTheme.colorScheme.onBackground
+        ) {
+            val planMonth = vm.planEditing
+            val opsNow by vm.operations.collectAsState()
+            val categoriesNow by vm.categories.collectAsState()
+            val plansNow by vm.plans.collectAsState()
+            val todayDate by vm.today.collectAsState()
+            val nowMonth = remember(todayDate) { YearMonth.from(todayDate) }
+            val gameNow by vm.gameState.collectAsState()
 
-        // Всплывающее уведомление «Трофей получен!» — только при фактическом новом получении
-        val unlockedNow = remember(gameNow) { gameNow.badges.filter { it.unlocked } }
-        var badgesInitialized by remember { mutableStateOf(false) }
-        var trophyToast by remember { mutableStateOf<Badge?>(null) }
-        LaunchedEffect(unlockedNow) {
-            val currentTitles = unlockedNow.map { it.title }.toSet()
-            if (currentTitles.isEmpty()) return@LaunchedEffect
-            val persisted = settings.seenBadges
-            if (!badgesInitialized && persisted.isEmpty()) {
-                // Первый запуск после обновления: тихо запоминаем уже полученные трофеи без спама
+            // Всплывающее уведомление «Трофей получен!» — только при фактическом новом получении
+            val unlockedNow = remember(gameNow) { gameNow.badges.filter { it.unlocked } }
+            var badgesInitialized by remember { mutableStateOf(false) }
+            var trophyToast by remember { mutableStateOf<Badge?>(null) }
+            LaunchedEffect(unlockedNow) {
+                val currentTitles = unlockedNow.map { it.title }.toSet()
+                if (currentTitles.isEmpty()) return@LaunchedEffect
+                val persisted = settings.seenBadges
+                if (!badgesInitialized && persisted.isEmpty()) {
+                    // Первый запуск после обновления: тихо запоминаем уже полученные трофеи без спама
+                    badgesInitialized = true
+                    vm.markBadgesSeen(currentTitles)
+                    return@LaunchedEffect
+                }
                 badgesInitialized = true
-                vm.markBadgesSeen(currentTitles)
-                return@LaunchedEffect
+                val newlyUnlocked = unlockedNow.firstOrNull { it.title !in persisted }
+                if (newlyUnlocked != null) {
+                    vm.markBadgesSeen(currentTitles)
+                    trophyToast = newlyUnlocked
+                }
             }
-            badgesInitialized = true
-            val newlyUnlocked = unlockedNow.firstOrNull { it.title !in persisted }
-            if (newlyUnlocked != null) {
-                vm.markBadgesSeen(currentTitles)
-                trophyToast = newlyUnlocked
+            LaunchedEffect(trophyToast) {
+                if (trophyToast != null) {
+                    delay(3500)
+                    trophyToast = null
+                }
             }
-        }
-        LaunchedEffect(trophyToast) {
-            if (trophyToast != null) {
-                delay(3500)
-                trophyToast = null
+
+            val askMonthlyGoals = settings.onboarded && settings.fixedPromptYm != nowMonth.toString() &&
+                !Plans.hasPlan(plansNow, nowMonth)
+            val askFixed = settings.onboarded && !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
+                categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
+            val askMonthlyBonus = settings.onboarded && !askMonthlyGoals && !askFixed &&
+                settings.bonusPromptYm != nowMonth.toString()
+
+            if (askMonthlyBonus) {
+                MonthlyBonusDialog(vm, nowMonth, settings, opsNow, plansNow)
             }
-        }
+            ExportDialog(vm)
 
-        val askMonthlyGoals = settings.onboarded && settings.fixedPromptYm != nowMonth.toString() &&
-            !Plans.hasPlan(plansNow, nowMonth)
-        val askFixed = settings.onboarded && !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
-            categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
-        val askMonthlyBonus = settings.onboarded && !askMonthlyGoals && !askFixed &&
-            settings.bonusPromptYm != nowMonth.toString() &&
-            (settings.bonusPromptYm.isBlank() || todayDate.dayOfMonth == 1)
+            val screenKey = when {
+                !settings.onboarded -> 0
+                planMonth != null -> 1
+                editing != null -> 2
+                else -> 3
+            }
 
-        if (askMonthlyBonus) {
-            MonthlyBonusDialog(vm, nowMonth, settings, opsNow, plansNow)
-        }
-        ExportDialog(vm)
-
-        val screenKey = when {
-            !settings.onboarded -> 0
-            planMonth != null -> 1
-            editing != null -> 2
-            else -> 3
-        }
-
-        AnimatedContent(
-            targetState = screenKey,
-            transitionSpec = {
-                (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith
-                    (fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 32 })
-            },
-            label = "rootScreen"
-        ) { screen ->
-            when (screen) {
-                0 -> OnboardingScreen(vm)
-                1 -> planMonth?.let { PlanEditor(vm, it) }
-                2 -> editing?.let { OperationEditor(vm, it) }
-                else -> {
-                    CompositionLocalProvider(
-                        LocalGlassAlpha provides settings.glassOpacity,
-                        LocalAccentTheme provides settings.accentTheme,
-                        LocalUiStyle provides settings.uiStyle,
-                        ru.familybudget.app.ui.LocalWallpaperMode provides settings.wallpaperBackground,
-                        LocalContentColor provides MaterialTheme.colorScheme.onBackground
-                    ) {
+            AnimatedContent(
+                targetState = screenKey,
+                transitionSpec = {
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith
+                        (fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 32 })
+                },
+                label = "rootScreen"
+            ) { screen ->
+                when (screen) {
+                    0 -> OnboardingScreen(vm)
+                    1 -> planMonth?.let { PlanEditor(vm, it) }
+                    2 -> editing?.let { OperationEditor(vm, it) }
+                    else -> {
+                        BackHandler(enabled = tab != 0) { vm.selectTab(0) }
                         val shellContent: @Composable BoxScope.() -> Unit = {
                             Scaffold(
                                 containerColor = Color.Transparent,

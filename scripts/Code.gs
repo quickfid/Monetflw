@@ -25,6 +25,19 @@ const VK_TOKEN = 'ВСТАВЬТЕ_СЮДА_ТОКЕН_VK_СООБЩЕСТВА';
 const VK_CONFIRMATION = '';  // строка подтверждения Callback API
 const VK_SECRET = '';        // секретный ключ Callback API (необязательно)
 
+function secretProp_(key, fallback) {
+  try {
+    const v = PropertiesService.getScriptProperties().getProperty(key);
+    if (v && String(v).trim()) return String(v).trim();
+  } catch (_) {}
+  return fallback;
+}
+function apiToken_() { return secretProp_('API_TOKEN', API_TOKEN); }
+function tgToken_() { return secretProp_('TELEGRAM_BOT_TOKEN', TELEGRAM_BOT_TOKEN); }
+function vkToken_() { return secretProp_('VK_TOKEN', VK_TOKEN); }
+function vkConfirmation_() { return secretProp_('VK_CONFIRMATION', VK_CONFIRMATION); }
+function vkSecret_() { return secretProp_('VK_SECRET', VK_SECRET); }
+
 const DEFAULT_ACCOUNT = 'Карта';
 const CASH_ACCOUNT = 'Наличные';
 const CURRENCY = '₽';
@@ -47,18 +60,31 @@ const PEOPLE = {
 function doPost(e) {
   try {
     const data = JSON.parse((e && e.postData && e.postData.contents) || '{}');
-    if (data.type === 'confirmation') return ContentService.createTextOutput(VK_CONFIRMATION);
+    if (data.type === 'confirmation') return ContentService.createTextOutput(vkConfirmation_());
     if (data.type === 'message_new') {
-      AI_HINT_CATEGORY_ = String(data.aiCategory || '').trim();
-      return handleVkUpdate_(data);
+      try {
+        AI_HINT_CATEGORY_ = String(data.aiCategory || '').trim();
+        return handleVkUpdate_(data);
+      } finally {
+        AI_HINT_CATEGORY_ = '';
+      }
     }
     if (data.callback_query || data.message) return handleTelegramUpdate_(data);
 
-    if (!constantTimeEqual_(String(data.token || ''), API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
-    // Автосинхронизация актуального свободного лимита месяца из Android-приложения для дайджестов ВК
-    const mbRub = Number(data.monthlyBudgetRub);
-    if (isFinite(mbRub) && mbRub > 0) {
-      PropertiesService.getScriptProperties().setProperty('MONTHLY_BUDGET_RUB', String(Math.round(mbRub)));
+    if (!constantTimeEqual_(String(data.token || ''), apiToken_())) return json_({ ok: false, error: 'unauthorized' });
+    // Автосинхронизация параметров бюджета из Android-приложения (доход, обязательные, свободный лимит)
+    const props = PropertiesService.getScriptProperties();
+    if (data.monthlyIncomeRub !== undefined) {
+      const miRub = Number(data.monthlyIncomeRub);
+      if (isFinite(miRub) && miRub > 0) props.setProperty('MONTHLY_INCOME_RUB', String(Math.round(miRub)));
+    }
+    if (data.mandatoryTotalRub !== undefined && data.mandatoryTotalRub !== null && String(data.mandatoryTotalRub).trim() !== '') {
+      const mtRub = Number(data.mandatoryTotalRub);
+      if (isFinite(mtRub) && mtRub >= 0) props.setProperty('MANDATORY_TOTAL_RUB', String(Math.round(mtRub)));
+    }
+    if (data.monthlyBudgetRub !== undefined) {
+      const mbRub = Number(data.monthlyBudgetRub);
+      if (isFinite(mbRub) && mbRub > 0) props.setProperty('MONTHLY_BUDGET_RUB', String(Math.round(mbRub)));
     }
     switch (data.action) {
       case 'exportReport': return exportReport_(data);
@@ -67,9 +93,9 @@ function doPost(e) {
       case 'deleteOperationsBatch': return deleteOperationsBatch_(data);
       case 'getSummary': return getSummary_();
       case 'clearAll': return clearAll_();
-      case 'getShopState': return json_({ ok: true, state: PropertiesService.getScriptProperties().getProperty('VK_SHOP_STATE') || '' });
+      case 'getShopState': return json_({ ok: true, state: props.getProperty('VK_SHOP_STATE') || '' });
       case 'setShopState':
-        PropertiesService.getScriptProperties().setProperty('VK_SHOP_STATE', String(data.state || ''));
+        props.setProperty('VK_SHOP_STATE', String(data.state || ''));
         return json_({ ok: true });
       case 'addOperations': return addOperations_(data);
       case 'addOperation': return addOperation_(data);
@@ -82,7 +108,7 @@ function doPost(e) {
 
 function doGet(e) {
   const token = String((e && e.parameter && e.parameter.token) || '');
-  if (!constantTimeEqual_(token, API_TOKEN)) return json_({ ok: false, error: 'unauthorized' });
+  if (!constantTimeEqual_(token, apiToken_())) return json_({ ok: false, error: 'unauthorized' });
   try {
     const action = String((e && e.parameter && e.parameter.action) || '');
     if (action === 'getSummary') return getSummary_();
@@ -128,8 +154,8 @@ function clearAll_() {
       opSheet.deleteRows(2, clearedOps);
     }
 
-    // 2. Очищаем служебный лист _requests (история синхронизации)
-    const reqSheet = ss.getSheetByName('_requests');
+    // 2. Очищаем служебный лист запросов (история синхронизации)
+    const reqSheet = ss.getSheetByName(REQUESTS_SHEET);
     if (reqSheet && reqSheet.getLastRow() > 1) {
       reqSheet.deleteRows(2, reqSheet.getLastRow() - 1);
     }
@@ -147,7 +173,7 @@ function clearAll_() {
       const props = PropertiesService.getScriptProperties();
       const all = props.getProperties();
       Object.keys(all).forEach(function (k) {
-        if (/^(limit|budget|spent|daily|month|report|plan|balance|bot_|state_|shop_|last_)/i.test(k)) {
+        if (/^(limit|budget|spent|daily|month|mandatory|report|plan|balance|bot_|state_|shop_|last_)/i.test(k)) {
           props.deleteProperty(k);
         }
       });
@@ -157,6 +183,56 @@ function clearAll_() {
   });
 }
 
+/**
+ * Единая формула свободного бюджета месяца (синхронизирована с Android BudgetControl):
+ * Доход − Обязательные − Свободные траты, без двойного вычитания уже оплаченных обязательных.
+ */
+function computeMonthBudgetInfo_(st, props) {
+  const fixedCats = {};
+  for (let i = 0; i < CATEGORY_RULES.length; i++) {
+    if (FIXED_GROUPS.indexOf(CATEGORY_RULES[i].group) >= 0) {
+      fixedCats[CATEGORY_RULES[i].name.toLowerCase()] = true;
+    }
+  }
+  let mandatorySpent = 0;
+  for (const cat in st.cats) {
+    if (fixedCats[String(cat || '').trim().toLowerCase()]) {
+      mandatorySpent += st.cats[cat];
+    }
+  }
+  const freeSpent = Math.max(0, st.monthFam - mandatorySpent);
+  const storedIncome = Number(props.getProperty('MONTHLY_INCOME_RUB')) || 0;
+  const storedMandatoryRaw = props.getProperty('MANDATORY_TOTAL_RUB');
+  const hasStoredMandatory = storedMandatoryRaw !== null && storedMandatoryRaw !== '' && isFinite(Number(storedMandatoryRaw));
+  const storedMandatory = hasStoredMandatory ? Math.max(0, Number(storedMandatoryRaw)) : 0;
+  const storedFreeBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 0;
+
+  const effectiveIncome = Math.max(st.monthIncome, storedIncome);
+  let freeBudget;
+  let remaining;
+  if (effectiveIncome > 0 && hasStoredMandatory) {
+    freeBudget = Math.max(0, effectiveIncome - storedMandatory);
+    const mandatoryUnpaid = Math.max(0, storedMandatory - mandatorySpent);
+    remaining = effectiveIncome - st.monthFam - mandatoryUnpaid;
+  } else if (storedFreeBudget > 0) {
+    // Android передаёт в MONTHLY_BUDGET_RUB свободный лимит (Доход − Обязательные): вычитаем только свободные траты.
+    freeBudget = storedFreeBudget;
+    remaining = storedFreeBudget - freeSpent;
+  } else {
+    const fallbackTotal = st.monthIncome > 0 ? st.monthIncome : 94000;
+    const legacyMandatoryLeft = Number(props.getProperty('MANDATORY_REMAINING_RUB')) || 0;
+    freeBudget = Math.max(0, fallbackTotal - legacyMandatoryLeft);
+    remaining = fallbackTotal - st.monthFam - legacyMandatoryLeft;
+  }
+  return {
+    effectiveIncome: Math.round(effectiveIncome),
+    mandatorySpent: Math.round(mandatorySpent),
+    freeSpent: Math.round(freeSpent),
+    freeBudget: Math.round(freeBudget),
+    remaining: Math.round(remaining)
+  };
+}
+
 function getSummary_() {
   const ss = openSpreadsheet_();
   const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
@@ -164,11 +240,7 @@ function getSummary_() {
   const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
   const st = computeStats_(ops, PEOPLE.anton, todayStr);
   const props = PropertiesService.getScriptProperties();
-  const customBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 0;
-  const mandatoryLeft = Number(props.getProperty('MANDATORY_REMAINING_RUB')) || 0;
-  // Единая формула: если есть реальный доход за месяц — считаем от него (минус траты и оставшиеся обязательные)
-  const baseTotal = st.monthIncome > 0 ? st.monthIncome : (customBudget > 0 ? customBudget : 94000);
-  const remaining = Math.max(0, Math.round(baseTotal - st.monthFam - mandatoryLeft));
+  const budget = computeMonthBudgetInfo_(st, props);
   const topCats = Object.keys(st.cats)
     .sort(function (a, b) { return st.cats[b] - st.cats[a]; })
     .slice(0, 6)
@@ -178,9 +250,11 @@ function getSummary_() {
     today: todayStr,
     daySpent: Math.round(st.dayFam),
     monthSpent: Math.round(st.monthFam),
+    freeSpent: budget.freeSpent,
+    mandatorySpent: budget.mandatorySpent,
     monthIncome: Math.round(st.monthIncome),
-    monthBudget: Math.round(baseTotal),
-    remaining: remaining,
+    monthBudget: budget.freeBudget,
+    remaining: budget.remaining,
     topCats: topCats
   });
 }
@@ -486,28 +560,17 @@ function personByName_(firstName) {
   if (/антон|anton/.test(n)) return PEOPLE.anton;
   return null;
 }
-function personByTg_(id, firstName) {
-  for (const k in PEOPLE) if (PEOPLE[k].tg && PEOPLE[k].tg === String(id)) return PEOPLE[k];
-  return personByName_(firstName); // неизвестный → null (бот пришлёт его ID)
+function personByTg_(id) {
+  const sid = String(id || '').trim();
+  if (!sid) return null;
+  for (const k in PEOPLE) if (PEOPLE[k].tg && PEOPLE[k].tg === sid) return PEOPLE[k];
+  return null; // строгая авторизация только по ID (незнакомому бот пришлёт его ID)
 }
 function personByVk_(id) {
-  for (const k in PEOPLE) if (PEOPLE[k].vk && PEOPLE[k].vk === String(id)) return PEOPLE[k];
-  const cache = CacheService.getScriptCache();
-  const key = 'vk_name_' + id;
-  let firstName = cache.get(key);
-  if (!firstName && VK_TOKEN && VK_TOKEN.indexOf('ВСТАВЬТЕ') !== 0) {
-    try {
-      const resp = UrlFetchApp.fetch(
-        'https://api.vk.com/method/users.get?user_ids=' + encodeURIComponent(String(id)) +
-        '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
-        { muteHttpExceptions: true }
-      );
-      const j = JSON.parse(resp.getContentText() || '{}');
-      firstName = (j.response && j.response[0] && j.response[0].first_name) || '';
-      if (firstName) cache.put(key, firstName, 21600);
-    } catch (e) {}
-  }
-  return personByName_(firstName); // неизвестный → null (бот пришлёт его ID)
+  const sid = String(id || '').trim();
+  if (!sid) return null;
+  for (const k in PEOPLE) if (PEOPLE[k].vk && PEOPLE[k].vk === sid) return PEOPLE[k];
+  return null; // строгая авторизация только по ID (незнакомому бот пришлёт его ID)
 }
 function partnerOf_(p) { return p.key === 'anton' ? PEOPLE.dasha : PEOPLE.anton; }
 function isPerson_(p, name) {
@@ -522,7 +585,7 @@ function handleTelegramUpdate_(update) {
     const msg = update.message;
     if (!msg || !msg.chat || msg.chat.type !== 'private') return json_({ ok: true });
     const chatId = String(msg.chat.id);
-    const who = personByTg_(chatId, (msg.from && msg.from.first_name) || (msg.chat && msg.chat.first_name));
+    const who = personByTg_(chatId);
     if (!who) {
       handleStranger_('Telegram', chatId, msg.text, function (t) { sendTg_(chatId, t); });
       return json_({ ok: true });
@@ -543,7 +606,7 @@ function handleTelegramUpdate_(update) {
 }
 
 function handleTgCallback_(cb) {
-  const who = personByTg_(cb.from && cb.from.id, cb.from && cb.from.first_name);
+  const who = personByTg_(cb.from && cb.from.id);
   const dataStr = String(cb.data || '');
   if (!who) {
     tgApi_('answerCallbackQuery', { callback_query_id: cb.id });
@@ -577,7 +640,8 @@ function handleTgCallback_(cb) {
 
 function handleVkUpdate_(data) {
   try {
-    if (VK_SECRET && data.secret !== VK_SECRET) return ContentService.createTextOutput('ok');
+    const secret = vkSecret_();
+    if (secret && !constantTimeEqual_(String(data.secret || ''), secret)) return ContentService.createTextOutput('ok');
     const msg = data.object && (data.object.message || data.object);
     if (!msg || !msg.peer_id) return ContentService.createTextOutput('ok');
     const fromId = String(msg.from_id || msg.peer_id);
@@ -644,9 +708,9 @@ function handleStranger_(channel, id, text, reply) {
 
 function notifyPerson_(p, text) {
   try {
-    if (p.tg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
+    if (p.tg && isConfigured_(tgToken_())) {
       sendTg_(p.tg, text);
-    } else if (isConfigured_(VK_TOKEN)) {
+    } else if (isConfigured_(vkToken_())) {
       const vkPeer = p.vk || PropertiesService.getScriptProperties().getProperty('LAST_VK_PEER_' + p.key);
       if (vkPeer) sendVk_(vkPeer, text);
     }
@@ -654,7 +718,7 @@ function notifyPerson_(p, text) {
 }
 
 function clearTgChat_(chatId, lastMsgId) {
-  if (!isConfigured_(TELEGRAM_BOT_TOKEN) || !lastMsgId) return;
+  if (!isConfigured_(tgToken_()) || !lastMsgId) return;
   const from = Math.max(1, Number(lastMsgId) - 99);
   const ids = [];
   for (let id = Number(lastMsgId); id >= from; id--) ids.push(id);
@@ -663,13 +727,14 @@ function clearTgChat_(chatId, lastMsgId) {
 }
 
 function clearVkChat_(peerId) {
-  if (!isConfigured_(VK_TOKEN)) return;
+  const token = vkToken_();
+  if (!isConfigured_(token)) return;
   try {
     const cache = CacheService.getScriptCache();
     // Получаем последние 200 сообщений диалога и удаляем все сообщения бота (delete_for_all: 1)
     const histResp = UrlFetchApp.fetch('https://api.vk.com/method/messages.getHistory', {
       method: 'post',
-      payload: { peer_id: String(peerId), count: '200', access_token: VK_TOKEN, v: '5.199' },
+      payload: { peer_id: String(peerId), count: '200', access_token: token, v: '5.199' },
       muteHttpExceptions: true
     });
     const hj = JSON.parse(histResp.getContentText() || '{}');
@@ -687,7 +752,7 @@ function clearVkChat_(peerId) {
           peer_id: String(peerId),
           cmids: botCmids.slice(0, 100).join(','),
           delete_for_all: '1',
-          access_token: VK_TOKEN,
+          access_token: token,
           v: '5.199'
         },
         muteHttpExceptions: true
@@ -697,7 +762,7 @@ function clearVkChat_(peerId) {
     cache.remove('vk_shop_cmid_' + peerId);
     UrlFetchApp.fetch('https://api.vk.com/method/messages.deleteConversation', {
       method: 'post',
-      payload: { peer_id: String(peerId), access_token: VK_TOKEN, v: '5.199' },
+      payload: { peer_id: String(peerId), access_token: token, v: '5.199' },
       muteHttpExceptions: true
     });
   } catch (e) { console.error(e); }
@@ -717,7 +782,8 @@ function trackVkBotCmid_(peerId, cmid) {
 }
 
 function editVkShopMsg_(peerId, text, vkInline) {
-  if (!isConfigured_(VK_TOKEN)) return false;
+  const token = vkToken_();
+  if (!isConfigured_(token)) return false;
   try {
     const cmid = CacheService.getScriptCache().get('vk_shop_cmid_' + peerId);
     if (!cmid) return false;
@@ -728,7 +794,7 @@ function editVkShopMsg_(peerId, text, vkInline) {
         conversation_message_id: String(cmid),
         message: clip_(text),
         keyboard: JSON.stringify({ inline: true, buttons: vkInline }),
-        access_token: VK_TOKEN,
+        access_token: token,
         v: '5.199'
       },
       muteHttpExceptions: true
@@ -741,9 +807,10 @@ function editVkShopMsg_(peerId, text, vkInline) {
 function isConfigured_(t) { return !!t && String(t).indexOf('ВСТАВЬТЕ') !== 0; }
 
 function tgApi_(method, payload) {
-  if (!isConfigured_(TELEGRAM_BOT_TOKEN)) return;
+  const token = tgToken_();
+  if (!isConfigured_(token)) return;
   try {
-    UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/' + method, {
+    UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/' + method, {
       method: 'post', contentType: 'application/json', payload: JSON.stringify(payload), muteHttpExceptions: true
     });
   } catch (err) { console.error(err); }
@@ -769,7 +836,8 @@ function sendTg_(chatId, text, opts) {
 }
 
 function sendVk_(peerId, text, opts) {
-  if (!isConfigured_(VK_TOKEN)) return;
+  const token = vkToken_();
+  if (!isConfigured_(token)) return;
   const btn = function (label, color, pl) {
     return { action: { type: 'text', label: label.slice(0, 40), payload: JSON.stringify(pl || {}) }, color: color };
   };
@@ -791,7 +859,7 @@ function sendVk_(peerId, text, opts) {
       peer_ids: String(peerId),
       random_id: String(Math.floor(Math.random() * 1e9)),
       message: clip_(text),
-      access_token: VK_TOKEN,
+      access_token: token,
       v: '5.199'
     };
     const resp = UrlFetchApp.fetch('https://api.vk.com/method/messages.send', {
@@ -819,8 +887,10 @@ function sendVk_(peerId, text, opts) {
 
 /** Запустить один раз из редактора. */
 function setTelegramWebhook() {
+  const token = tgToken_();
+  if (!isConfigured_(token)) throw new Error('TELEGRAM_BOT_TOKEN не задан');
   const url = ScriptApp.getService().getUrl();
-  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/setWebhook?url=' + encodeURIComponent(url) +
+  const res = UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/setWebhook?url=' + encodeURIComponent(url) +
     '&allowed_updates=' + encodeURIComponent('["message","callback_query"]'));
   Logger.log(res.getContentText());
 }
@@ -1122,12 +1192,12 @@ function shoppingSend_(ctx) {
   props.setProperty('SHOPPING_SENDER_KEY', ctx.who.key);
   const out = buildAntonChecklistOut_(list, [], ctx.who.nick, 0);
   const antonVk = (PEOPLE.anton && PEOPLE.anton.vk) || props.getProperty('LAST_VK_PEER_anton');
-  if (antonVk && isConfigured_(VK_TOKEN)) {
+  if (antonVk && isConfigured_(vkToken_())) {
     sendVk_(antonVk, out.text, { vkInline: out.vkInline });
     return '📨 Готово! Интерактивный чек-лист по отделам (' + list.length + ' поз.) отправлен Антону в VK.';
   }
   const antonTg = PEOPLE.anton && PEOPLE.anton.tg;
-  if (antonTg && isConfigured_(TELEGRAM_BOT_TOKEN)) {
+  if (antonTg && isConfigured_(tgToken_())) {
     sendTg_(antonTg, out.text, { tgInline: out.tgInline });
     return '📨 Список отправлен Антону в Telegram (чтобы приходило в VK — Антону достаточно 1 раз написать боту в VK).';
   }
@@ -1670,7 +1740,15 @@ const INCOME_RULES = [
 var AI_HINT_CATEGORY_ = '';
 
 function detectExpense_(text) {
-  if (AI_HINT_CATEGORY_) return { name: AI_HINT_CATEGORY_, group: 'other' };
+  if (AI_HINT_CATEGORY_) {
+    const hintLow = AI_HINT_CATEGORY_.toLowerCase();
+    for (let i = 0; i < CATEGORY_RULES.length; i++) {
+      if (CATEGORY_RULES[i].name.toLowerCase() === hintLow) {
+        return { name: CATEGORY_RULES[i].name, group: CATEGORY_RULES[i].group };
+      }
+    }
+    return { name: AI_HINT_CATEGORY_, group: 'other' };
+  }
   const t = norm_(text);
   for (let i = 0; i < CATEGORY_RULES.length; i++) {
     if (CATEGORY_RULES[i].re.test(t)) return { name: CATEGORY_RULES[i].name, group: CATEGORY_RULES[i].group };
@@ -1906,7 +1984,7 @@ const VOICE = {
     },
     group: {
       food: ['Холодильник пополнен 🛒', 'Продукты — дело святое.', 'Затарились, можно жить спокойно 🥦'],
-      coffee: ['Кофе — топливо дня ☕ Записал в прочие.', 'Бодрый заряд учтён ☕', 'Перекус на бегу — записал!'],
+      coffee: ['Кофе — топливо дня ☕ Записал!', 'Бодрый заряд учтён ☕', 'Перекус на бегу — записал!'],
       kids: ['На ребёнка — самое важное 🧸 Записал!', 'Детские покупки учтены 👶', 'Малышу всё лучшее 💛'],
       split: ['Сплит учтён 💳 Ещё на шаг ближе к закрытию!', 'Платёж по рассрочке записан 💳'],
       cafe: ['Приятного аппетита 🍽️', 'Вкусно поесть — святое дело 🍕', 'Обед по расписанию — записал!'],
@@ -1953,7 +2031,7 @@ const VOICE = {
     },
     group: {
       food: ['Холодильник скажет спасибо 🛒', 'Продукты — это всегда нужно 🥦', 'Вкусный запас домой готов 🥗'],
-      coffee: ['Кофе для настроения ☕ Записала в прочие!', 'Маленькая радость дня ☕', 'Вкусный перерыв — заслужила 🍰'],
+      coffee: ['Кофе для настроения ☕ Записала!', 'Маленькая радость дня ☕', 'Вкусный перерыв — заслужила 🍰'],
       kids: ['Для малыша — с любовью 🧸 Записала!', 'Детские покупки учтены 👶💛', 'Всё лучшее ребёнку ✨'],
       split: ['Сплит записан 💳 Стало меньше долга!', 'Платёж по рассрочке учтён 💳'],
       cafe: ['Вкусный перерыв — это важно 🍰', 'Приятного аппетита! 🍽️', 'Отличный выбор 🍕'],
@@ -2312,11 +2390,12 @@ function json_(obj) {
 
 // ═════════════════════════ 13. POLLING-ТРИГГЕРЫ (VK И TELEGRAM) ═════════════════════════
 function pollVkUpdates() {
-  if (!isConfigured_(VK_TOKEN)) return;
+  const token = vkToken_();
+  if (!isConfigured_(token)) return;
   const props = PropertiesService.getScriptProperties();
   let groupId = props.getProperty('VK_GROUP_ID');
   if (!groupId) {
-    const gResp = UrlFetchApp.fetch('https://api.vk.com/method/groups.getById?access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199', { muteHttpExceptions: true });
+    const gResp = UrlFetchApp.fetch('https://api.vk.com/method/groups.getById?access_token=' + encodeURIComponent(token) + '&v=5.199', { muteHttpExceptions: true });
     const gj = JSON.parse(gResp.getContentText() || '{}');
     const g = (gj.response && gj.response.groups && gj.response.groups[0]) || (gj.response && gj.response[0]);
     if (!g || !g.id) throw new Error('VK groups.getById failed: ' + gResp.getContentText());
@@ -2329,7 +2408,7 @@ function pollVkUpdates() {
   if (!lpInfo || !lpInfo.server) {
     const lpResp = UrlFetchApp.fetch(
       'https://api.vk.com/method/groups.getLongPollServer?group_id=' + encodeURIComponent(groupId) +
-      '&access_token=' + encodeURIComponent(VK_TOKEN) + '&v=5.199',
+      '&access_token=' + encodeURIComponent(token) + '&v=5.199',
       { muteHttpExceptions: true }
     );
     const lpj = JSON.parse(lpResp.getContentText() || '{}');
@@ -2368,20 +2447,21 @@ function pollVkUpdates() {
 }
 
 function pollTelegramUpdates() {
-  if (!isConfigured_(TELEGRAM_BOT_TOKEN)) return;
+  const token = tgToken_();
+  if (!isConfigured_(token)) return;
   const props = PropertiesService.getScriptProperties();
   let offset = Number(props.getProperty('TG_POLL_OFFSET')) || 0;
   const deadline = Date.now() + 48000;
   while (Date.now() < deadline) {
     const timeout = Math.min(25, Math.max(1, Math.floor((deadline - Date.now()) / 1000)));
-    const url = 'https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/getUpdates?timeout=' + timeout +
+    const url = 'https://api.telegram.org/bot' + token + '/getUpdates?timeout=' + timeout +
       '&allowed_updates=' + encodeURIComponent('["message","callback_query"]') +
       (offset ? '&offset=' + offset : '');
     const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
     const data = JSON.parse(resp.getContentText() || '{}');
     if (!data.ok) {
       // Если был установлен webhook, getUpdates вернёт 409 — снимаем webhook и выходим
-      if (data.error_code === 409) UrlFetchApp.fetch('https://api.telegram.org/bot' + TELEGRAM_BOT_TOKEN + '/deleteWebhook', { muteHttpExceptions: true });
+      if (data.error_code === 409) UrlFetchApp.fetch('https://api.telegram.org/bot' + token + '/deleteWebhook', { muteHttpExceptions: true });
       break;
     }
     const updates = Array.isArray(data.result) ? data.result : [];
@@ -2441,6 +2521,9 @@ function setupBeautifulTemplate() {
   dash.clear();
   dash.setHiddenGridlines(true);
 
+  const locale = String(ss.getSpreadsheetLocale() || 'ru_RU').toLowerCase();
+  const sep = (locale.indexOf('en_') === 0 || locale === 'en') ? ',' : ';';
+
   dash.getRange('A1:D1').merge().setValue('💰 Семейный бюджет — Сводка по категориям')
     .setBackground('#0F172A').setFontColor('#FFFFFF').setFontSize(14).setFontWeight('bold')
     .setVerticalAlignment('middle');
@@ -2450,8 +2533,8 @@ function setupBeautifulTemplate() {
   dash.getRange('A3:C3').setValues([['📈 Всего доходов', '📉 Всего расходов', '💎 Баланс']])
     .setBackground('#F1F5F9').setFontColor('#475569').setFontWeight('bold').setHorizontalAlignment('center');
   dash.getRange('A4:C4').setFormulas([[
-    '=SUMIF(Операции!C:C,"Доход",Операции!B:B)',
-    '=SUMIF(Операции!C:C,"Расход",Операции!B:B)',
+    '=SUMIF(Операции!C:C' + sep + '"Доход"' + sep + 'Операции!B:B)',
+    '=SUMIF(Операции!C:C' + sep + '"Расход"' + sep + 'Операции!B:B)',
     '=A4-B4'
   ]]).setNumberFormat('#,##0" ₽"').setFontSize(13).setFontWeight('bold').setHorizontalAlignment('center');
   dash.getRange('A4').setBackground('#DCFCE7').setFontColor('#166534');
@@ -2464,11 +2547,12 @@ function setupBeautifulTemplate() {
     .setBackground('#1E293B').setFontColor('#FFFFFF').setFontWeight('bold').setHorizontalAlignment('center');
   dash.setRowHeight(6, 30);
 
-  // Собираем все категории из листа Операции + базовый список
+  // Собираем все категории из листа Операции + актуальный базовый список приложения
   const baseCats = [
-    'Продукты', 'Аренда', 'Кредиты', 'Транспорт', 'Кафе и еда',
-    'Связь и интернет', 'Коммунальные', 'Здоровье', 'Одежда',
-    'Развлечения', 'Дом и быт', 'Подарки', 'Прочее'
+    'Продукты', 'Аренда квартиры', 'Кредит', 'Сплит и рассрочки', 'Транспорт',
+    'Кафе и рестораны', 'Кофейни и пекарни', 'Связь и интернет', 'Коммунальные платежи',
+    'Здоровье', 'Одежда и обувь', 'Маркетплейсы', 'Траты на ребёнка',
+    'Развлечения', 'Дом и быт', 'Подарки', 'Прочие расходы'
   ];
   const seen = {};
   const cats = [];
@@ -2486,9 +2570,9 @@ function setupBeautifulTemplate() {
     const r = 7 + i;
     rows.push([
       cats[i],
-      '=SUMIFS(Операции!$B:$B,Операции!$C:$C,"Расход",Операции!$D:$D,A' + r + ')',
-      '=IF($B$4>0,B' + r + '/$B$4,0)',
-      '=COUNTIFS(Операции!$C:$C,"Расход",Операции!$D:$D,A' + r + ')'
+      '=SUMIFS(Операции!$B:$B' + sep + 'Операции!$C:$C' + sep + '"Расход"' + sep + 'Операции!$D:$D' + sep + 'A' + r + ')',
+      '=IF($B$4>0' + sep + 'B' + r + '/$B$4' + sep + '0)',
+      '=COUNTIFS(Операции!$C:$C' + sep + '"Расход"' + sep + 'Операции!$D:$D' + sep + 'A' + r + ')'
     ]);
   }
   if (rows.length > 0) {
@@ -2536,6 +2620,8 @@ function setupMorningDigestTrigger() {
 }
 
 function deleteDigestMessages_(propKey) {
+  const token = vkToken_();
+  if (!isConfigured_(token)) return;
   const props = PropertiesService.getScriptProperties();
   const raw = props.getProperty(propKey);
   if (!raw) return;
@@ -2551,7 +2637,7 @@ function deleteDigestMessages_(propKey) {
         peer_id: String(it.peerId),
         cmids: String(it.cmid),
         delete_for_all: '1',
-        access_token: VK_TOKEN,
+        access_token: token,
         v: '5.199'
       },
       muteHttpExceptions: true
@@ -2588,10 +2674,10 @@ function sendMorningDigest() {
   const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
   const st = computeStats_(ops, PEOPLE.anton, todayStr);
 
-  // Читаем план на месяц и обязательные платежи из PropertiesService (если заданы) или дефолты
+  // Единая формула свободного бюджета без двойного вычитания обязательных платежей
   const props = PropertiesService.getScriptProperties();
-  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 108500;
-  const remaining = monthBudget - st.monthFam;
+  const budget = computeMonthBudgetInfo_(st, props);
+  const remaining = budget.remaining;
   const perDay = remaining > 0 ? Math.floor(remaining / daysLeft) : 0;
 
   // Ближайшие обязательные платежи (в следующие 3 дня или в активном окне оплаты, если ещё не оплачены)
@@ -2618,7 +2704,11 @@ function sendMorningDigest() {
     const lines = [];
     lines.push('☀️ Доброе утро, ' + who.nick + '!');
     lines.push('');
-    lines.push('💰 Потрачено в этом месяце: ' + fmt_(st.monthFam));
+    lines.push(
+      budget.mandatorySpent > 0
+        ? ('💰 Потрачено в этом месяце: ' + fmt_(st.monthFam) + ' (свободные: ' + fmt_(budget.freeSpent) + ')')
+        : ('💰 Потрачено в этом месяце: ' + fmt_(st.monthFam))
+    );
     if (remaining >= 0) {
       lines.push('✅ Осталось по плану: ' + fmt_(remaining) + ' (≈ ' + fmt_(perDay) + '/день на ' + daysLeft + ' дн.)');
     } else {
@@ -2665,7 +2755,6 @@ function sendEveningDigest() {
 
   const ops = readOps_(ss, tz, prevMonthStart_(todayStr));
   const props = PropertiesService.getScriptProperties();
-  const monthBudget = Number(props.getProperty('MONTHLY_BUDGET_RUB')) || 108500;
 
   const wishesAnton = [
     'Спокойного вечера и хорошего отдыха! 🌙',
@@ -2686,7 +2775,8 @@ function sendEveningDigest() {
     const who = recipients[i];
     if (!who || !who.vk) continue;
     const st = computeStats_(ops, who, todayStr);
-    const remaining = monthBudget - st.monthFam;
+    const budget = computeMonthBudgetInfo_(st, props);
+    const remaining = budget.remaining;
     const wishes = who.key === 'dasha' ? wishesDasha : wishesAnton;
     const wish = wishes[dayOfMonth % wishes.length];
 
@@ -2719,28 +2809,54 @@ function sendEveningDigest() {
 
 /**
  * Разовая очистка 100% дублей в листе «Операции» (одинаковые дата, сумма, тип, категория, комментарий, кто).
- * Очищает содержимое лишних строк, не сдвигая номера строк.
+ * Очищает содержимое лишних строк под блокировкой и записывает tombstone в _API_Requests для синхронизации с Android.
  */
 function removeDuplicates() {
-  const ss = openSpreadsheet_();
-  const sh = ss.getSheetByName(OPERATIONS_SHEET);
-  if (!sh || sh.getLastRow() < 3) return;
-  const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
-  const lastRow = sh.getLastRow();
-  const vals = sh.getRange(2, 1, lastRow - 1, 9).getValues();
-  const seen = {};
-  let removed = 0;
-  for (let i = 0; i < vals.length; i++) {
-    const r = vals[i];
-    if (!r[0] || !r[1]) continue;
-    const ds = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
-    const key = [ds, Number(r[1]).toFixed(2), String(r[2] || '').trim(), String(r[3] || '').trim(), String(r[4] || '').trim(), String(r[6] || '').trim()].join('|');
-    if (seen[key]) {
-      sh.getRange(i + 2, 1, 1, 9).clearContent();
-      removed++;
-    } else {
-      seen[key] = true;
+  withLock_(25, function () {
+    const ss = openSpreadsheet_();
+    const sh = ss.getSheetByName(OPERATIONS_SHEET);
+    if (!sh || sh.getLastRow() < 3) return;
+    const reqs = getRequestsSheet_(ss);
+    const rowToReq = {};
+    if (reqs.getLastRow() > 1) {
+      const rv = reqs.getRange(2, 1, reqs.getLastRow() - 1, 4).getValues();
+      for (let i = 0; i < rv.length; i++) {
+        const sheetRow = Number(rv[i][1]) || 0;
+        const isDel = rv[i][3] === true || String(rv[i][3]).toLowerCase() === 'true';
+        if (sheetRow > 1 && !isDel) {
+          rowToReq[sheetRow] = { reqRow: i + 2, id: String(rv[i][0] || '').trim() };
+        }
+      }
     }
-  }
-  Logger.log('Удалено дублей: ' + removed);
+    const tz = ss.getSpreadsheetTimeZone() || 'Europe/Moscow';
+    const lastRow = sh.getLastRow();
+    const vals = sh.getRange(2, 1, lastRow - 1, 9).getValues();
+    const seen = {};
+    const nowMs = Date.now();
+    const newTombstones = [];
+    let removed = 0;
+    for (let i = 0; i < vals.length; i++) {
+      const r = vals[i];
+      if (!r[0] || !r[1]) continue;
+      const ds = r[0] instanceof Date ? Utilities.formatDate(r[0], tz, 'yyyy-MM-dd') : String(r[0]).slice(0, 10);
+      const key = [ds, Number(r[1]).toFixed(2), String(r[2] || '').trim(), String(r[3] || '').trim(), String(r[4] || '').trim(), String(r[6] || '').trim()].join('|');
+      if (seen[key]) {
+        const rowNum = i + 2;
+        sh.getRange(rowNum, 1, 1, 9).clearContent();
+        const existingReq = rowToReq[rowNum];
+        if (existingReq) {
+          reqs.getRange(existingReq.reqRow, 3, 1, 3).setValues([[new Date(nowMs), true, nowMs]]);
+        } else {
+          newTombstones.push(['row-' + rowNum, rowNum, new Date(nowMs), true, nowMs]);
+        }
+        removed++;
+      } else {
+        seen[key] = true;
+      }
+    }
+    if (newTombstones.length > 0) {
+      reqs.getRange(reqs.getLastRow() + 1, 1, newTombstones.length, 5).setValues(newTombstones);
+    }
+    Logger.log('Удалено дублей: ' + removed);
+  });
 }

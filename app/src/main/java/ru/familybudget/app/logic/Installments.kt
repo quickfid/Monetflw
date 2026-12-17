@@ -6,7 +6,6 @@ import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
 import java.time.LocalDate
 import java.time.YearMonth
-import kotlin.math.ceil
 
 enum class InstallmentMonthStatus { PAID, CURRENT, OVERDUE, UPCOMING }
 
@@ -45,7 +44,8 @@ object Installments {
 
         // Определяем общее количество месяцев-сегментов (ограничиваем разумным максимумом 36 для шкалы)
         val countFromDebt = if (item.totalDebtCents > 0L && item.monthlyPaymentCents > 0L) {
-            ceil(item.totalDebtCents.toDouble() / item.monthlyPaymentCents.toDouble()).toInt().coerceAtLeast(1)
+            ((item.totalDebtCents + item.monthlyPaymentCents - 1L) / item.monthlyPaymentCents)
+                .coerceIn(1L, 36L).toInt()
         } else 0
         val countFromBounds = if (parsedStart != null && parsedEnd != null && !parsedEnd.isBefore(parsedStart)) {
             ((parsedEnd.year - parsedStart.year) * 12 + (parsedEnd.monthValue - parsedStart.monthValue) + 1).coerceAtLeast(1)
@@ -66,34 +66,36 @@ object Installments {
             runCatching { YearMonth.parse(raw.trim()) }.getOrNull()?.let { paidYms.add(it) }
         }
         val titleNorm = item.title.trim().lowercase()
-        val linkedMandIds = mandatory
-            .filter { it.name.trim().lowercase() == titleNorm }
-            .map { it.id }
-            .toSet()
+        if (titleNorm.isNotEmpty()) {
+            val linkedMandIds = mandatory
+                .filter { it.name.trim().lowercase() == titleNorm }
+                .map { it.id }
+                .toSet()
 
-        allOps.forEach { op ->
-            if (op.type != OpType.EXPENSE) return@forEach
-            val byMandatory = op.mandatoryId != null && op.mandatoryId in linkedMandIds
-            val byComment = op.category.equals("Сплит и рассрочки", ignoreCase = true) &&
-                op.comment.trim().lowercase() == titleNorm
-            if (byMandatory || byComment) {
-                paidYms.add(YearMonth.from(LocalDate.ofEpochDay(op.date)))
+            allOps.forEach { op ->
+                if (op.type != OpType.EXPENSE) return@forEach
+                val byMandatory = op.mandatoryId != null && op.mandatoryId in linkedMandIds
+                val byComment = op.category.equals("Сплит и рассрочки", ignoreCase = true) &&
+                    op.comment.trim().lowercase() == titleNorm
+                if (byMandatory || byComment) {
+                    paidYms.add(YearMonth.from(LocalDate.ofEpochDay(op.date)))
+                }
             }
         }
 
         // Сколько платежей уже внесено по сумме (на случай, если рассрочка заведена до появления paidMonths)
         val paidByAmount = if (item.monthlyPaymentCents > 0L && item.paidCents > 0L) {
-            (item.paidCents / item.monthlyPaymentCents).toInt().coerceAtMost(totalMonths)
+            (item.paidCents / item.monthlyPaymentCents).coerceAtMost(totalMonths.toLong()).toInt()
         } else if (item.totalDebtCents > 0L && item.paidCents >= item.totalDebtCents) {
             totalMonths
         } else 0
 
-        // Определяем стартовый месяц шкалы
+        // Определяем стартовый месяц шкалы стабильно (без «плавания» при листании месяцев)
         val startYm = when {
             parsedEnd != null -> parsedEnd.minusMonths((totalMonths - 1).toLong())
             parsedStart != null -> parsedStart
-            paidYms.isNotEmpty() -> minOf(paidYms.min(), selectedYm)
-            else -> selectedYm.minusMonths(paidByAmount.toLong().coerceAtMost((totalMonths - 1).toLong()))
+            paidYms.isNotEmpty() -> minOf(paidYms.min(), currentYm)
+            else -> currentYm.minusMonths(paidByAmount.toLong().coerceAtMost((totalMonths - 1).toLong()))
         }
 
         val months = (0 until totalMonths).map { startYm.plusMonths(it.toLong()) }
@@ -109,8 +111,8 @@ object Installments {
             })
             val status = when {
                 paid -> InstallmentMonthStatus.PAID
-                ym == selectedYm -> InstallmentMonthStatus.CURRENT
                 ym.isBefore(currentYm) -> InstallmentMonthStatus.OVERDUE
+                ym == currentYm -> InstallmentMonthStatus.CURRENT
                 else -> InstallmentMonthStatus.UPCOMING
             }
             InstallmentMonthSlot(

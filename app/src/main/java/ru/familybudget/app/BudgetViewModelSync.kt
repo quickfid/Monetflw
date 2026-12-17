@@ -10,10 +10,12 @@ import kotlinx.coroutines.withContext
 import ru.familybudget.app.data.Account
 import ru.familybudget.app.data.AppUpdater
 import ru.familybudget.app.data.BackupManager
-import ru.familybudget.app.data.Category
 import ru.familybudget.app.data.SheetsSync
+import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.time.YearMonth
+
+private const val MAX_BACKUP_BYTES = 20 * 1024 * 1024
 
 /**
  * Расширения BudgetViewModel для облачной синхронизации (Google Таблица),
@@ -43,12 +45,18 @@ internal fun BudgetViewModel.doStartAppUpdate() {
     viewModelScope.launch {
         updateProgress = 0
         try {
-            withContext(Dispatchers.IO) {
+            val startedInstall = withContext(Dispatchers.IO) {
                 AppUpdater.downloadAndInstall(getApplication<Application>(), info.apkUrl) { pct ->
-                    viewModelScope.launch(Dispatchers.Main) { updateProgress = pct }
+                    viewModelScope.launch(Dispatchers.Main) {
+                        if (updateProgress != null) updateProgress = pct
+                    }
                 }
             }
-            updateInfo = null
+            if (startedInstall) {
+                updateInfo = null
+            } else {
+                message = "Разрешите установку из этого источника и нажмите «Обновить» снова"
+            }
         } catch (e: Exception) {
             message = "Ошибка обновления: ${e.message ?: "не удалось скачать"}"
         } finally {
@@ -63,48 +71,56 @@ internal fun BudgetViewModel.doDismissUpdate() {
 
 /** Полный сброс локальных данных и возврат к экрану первоначальной настройки. */
 internal fun BudgetViewModel.doResetAllData(alsoClearCloud: Boolean = false) {
+    if (syncing) return
     viewModelScope.launch {
-        var cloudNote = ""
-        if (alsoClearCloud) {
-            cloudNote = " " + SheetsSync.clearRemote(settings.value)
+        syncing = true
+        try {
+            var cloudNote = ""
+            if (alsoClearCloud) {
+                cloudNote = " " + SheetsSync.clearRemote(settings.value)
+            }
+            db.withTransaction {
+                dao.clearOperations()
+                dao.clearMandatory()
+                dao.clearCategories()
+                dao.clearAccounts()
+                dao.clearAllPlans()
+                dao.clearDeposits()
+                dao.clearAllInterest()
+                dao.insertAccount(Account(name = "Карта"))
+                dao.insertAccount(Account(name = "Наличные"))
+                dao.insertCategories(defaultBudgetCategories())
+            }
+            lastPullServerMs = 0L
+            store.update { st ->
+                st.copy(
+                    onboarded = false,
+                    monthlyIncome = 0L,
+                    monthlyBudget = 0L,
+                    fixedAllowance = 0L,
+                    expectedBonus = 0L,
+                    bonusBase = 0L,
+                    bonusPercent = 0f,
+                    cushionCents = 0L,
+                    fixedPromptYm = "",
+                    bonusPromptYm = "",
+                    goals = emptyList(),
+                    installments = emptyList(),
+                    mandatoryEndMonths = emptyMap(),
+                    noSpendDays = emptySet(),
+                    seenBadges = emptySet(),
+                    activeStrategy = "",
+                    lastPullServerMs = 0L
+                )
+            }
+            editing = null
+            planEditing = null
+            operationsCategoryFilter = null
+            exportState = 0
+            message = "Данные сброшены" + cloudNote
+        } finally {
+            syncing = false
         }
-        db.withTransaction {
-            dao.clearOperations()
-            dao.clearMandatory()
-            dao.clearCategories()
-            dao.clearAccounts()
-            dao.clearAllPlans()
-            dao.clearDeposits()
-            dao.clearAllInterest()
-            dao.insertAccount(Account(name = "Карта"))
-            dao.insertAccount(Account(name = "Наличные"))
-            listOf("Продукты", "Аренда квартиры", "Коммунальные платежи", "Транспорт", "Связь и интернет", "Кредит", "Развлечения")
-                .forEach { dao.insertCategory(Category(name = it, isIncome = false)) }
-            dao.insertCategory(Category(name = "Зарплата", isIncome = true))
-        }
-        store.update { st ->
-            st.copy(
-                onboarded = false,
-                monthlyIncome = 0L,
-                monthlyBudget = 0L,
-                fixedAllowance = 0L,
-                expectedBonus = 0L,
-                bonusBase = 0L,
-                bonusPercent = 0f,
-                cushionCents = 0L,
-                fixedPromptYm = "",
-                bonusPromptYm = "",
-                goals = emptyList(),
-                installments = emptyList(),
-                mandatoryEndMonths = emptyMap(),
-                noSpendDays = emptySet(),
-                seenBadges = emptySet(),
-                activeStrategy = ""
-            )
-        }
-        editing = null
-        planEditing = null
-        message = "Данные сброшены" + cloudNote
     }
 }
 
@@ -113,8 +129,11 @@ internal fun BudgetViewModel.doSync() {
     if (syncing) return
     viewModelScope.launch {
         syncing = true
-        message = SheetsSync.push(db, dao, settings.value)
-        syncing = false
+        try {
+            message = SheetsSync.push(db, dao, settings.value)
+        } finally {
+            syncing = false
+        }
     }
 }
 
@@ -122,8 +141,18 @@ internal fun BudgetViewModel.doPullFromSheets() {
     if (syncing) return
     viewModelScope.launch {
         syncing = true
-        message = SheetsSync.pull(db, dao, settings.value, lastPullServerMs) { lastPullServerMs = it }
-        syncing = false
+        try {
+            message = SheetsSync.pull(
+                db = db,
+                dao = dao,
+                settings = settings.value,
+                sinceMs = lastPullServerMs,
+                onServerTime = { recordPullServerMs(it) },
+                onRemoteDeleted = { syncLinkedStateForOperation(it, removed = true) }
+            )
+        } finally {
+            syncing = false
+        }
     }
 }
 
@@ -134,7 +163,14 @@ internal fun BudgetViewModel.doSyncAll() {
         manualRefreshing = true
         try {
             // При ручном обновлении делаем полный pull (sinceMs = 0), чтобы 100% подтянуть всё из таблицы
-            message = SheetsSync.syncBoth(db, dao, settings.value, 0L) { lastPullServerMs = it }
+            message = SheetsSync.syncBoth(
+                db = db,
+                dao = dao,
+                settings = settings.value,
+                sinceMs = 0L,
+                onServerTime = { recordPullServerMs(it) },
+                onRemoteDeleted = { syncLinkedStateForOperation(it, removed = true) }
+            )
         } finally {
             syncing = false
             manualRefreshing = false
@@ -149,7 +185,14 @@ internal fun BudgetViewModel.doForcePushAllToSheets() {
         syncing = true
         try {
             dao.markAllUnsynced()
-            message = SheetsSync.syncBoth(db, dao, settings.value, 0L) { lastPullServerMs = it }
+            message = SheetsSync.syncBoth(
+                db = db,
+                dao = dao,
+                settings = settings.value,
+                sinceMs = 0L,
+                onServerTime = { recordPullServerMs(it) },
+                onRemoteDeleted = { syncLinkedStateForOperation(it, removed = true) }
+            )
         } finally {
             syncing = false
         }
@@ -161,11 +204,18 @@ internal fun BudgetViewModel.doForcePushAllToSheets() {
 internal fun BudgetViewModel.doSyncOnForeground() {
     val currentDate = LocalDate.now()
     if (_today.value != currentDate) {
-        val prevYm = YearMonth.from(_today.value)
+        val prevDate = _today.value
+        val prevYm = YearMonth.from(prevDate)
         val newYm = YearMonth.from(currentDate)
         _today.value = currentDate
+        if (currentDate.year != prevDate.year && year == prevDate.year) {
+            year = currentDate.year
+        }
         if (newYm != prevYm) {
-            if (month == prevYm) month = newYm
+            if (month == prevYm) {
+                month = newYm
+                _month.value = newYm
+            }
             viewModelScope.launch(Dispatchers.IO) { ensureInterest() }
         }
     }
@@ -178,7 +228,14 @@ internal fun BudgetViewModel.doSyncOnForeground() {
     viewModelScope.launch {
         syncing = true
         try {
-            SheetsSync.syncBoth(db, dao, st, lastPullServerMs) { lastPullServerMs = it }
+            SheetsSync.syncBoth(
+                db = db,
+                dao = dao,
+                settings = st,
+                sinceMs = lastPullServerMs,
+                onServerTime = { recordPullServerMs(it) },
+                onRemoteDeleted = { syncLinkedStateForOperation(it, removed = true) }
+            )
         } finally {
             syncing = false
         }
@@ -189,11 +246,19 @@ internal fun BudgetViewModel.doSyncOnForeground() {
 internal fun BudgetViewModel.doSyncOnBackground() {
     val st = settings.value
     if (syncing || st.apiUrl.isBlank() || st.token.isBlank()) return
-    if (unsyncedCount.value == 0) return
     viewModelScope.launch {
+        if (dao.unsynced().isEmpty()) return@launch
+        if (syncing) return@launch
         syncing = true
         try {
-            SheetsSync.syncBoth(db, dao, st, lastPullServerMs) { lastPullServerMs = it }
+            SheetsSync.syncBoth(
+                db = db,
+                dao = dao,
+                settings = st,
+                sinceMs = lastPullServerMs,
+                onServerTime = { recordPullServerMs(it) },
+                onRemoteDeleted = { syncLinkedStateForOperation(it, removed = true) }
+            )
         } finally {
             syncing = false
         }
@@ -204,10 +269,17 @@ internal fun BudgetViewModel.doTestConnection() {
     if (syncing) return
     viewModelScope.launch {
         syncing = true
-        message = SheetsSync.test(settings.value)
-        syncing = false
+        try {
+            message = SheetsSync.test(settings.value)
+        } finally {
+            syncing = false
+        }
     }
 }
+
+private fun BudgetViewModel.openTruncatingOutputStream(uri: Uri) =
+    runCatching { getApplication<Application>().contentResolver.openOutputStream(uri, "wt") }.getOrNull()
+        ?: getApplication<Application>().contentResolver.openOutputStream(uri)
 
 // ---------- экспорт CSV
 internal fun BudgetViewModel.doExportCsv(uri: Uri) {
@@ -216,7 +288,7 @@ internal fun BudgetViewModel.doExportCsv(uri: Uri) {
             try {
                 val ops = dao.operationsOnce()
                 val text = BackupManager.buildCsv(ops)
-                val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                val stream = openTruncatingOutputStream(uri)
                     ?: return@withContext "Не удалось открыть файл для записи."
                 stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                 "Файл сохранён (${ops.size} операций)."
@@ -233,7 +305,7 @@ internal fun BudgetViewModel.doExportBackup(uri: Uri) {
         message = withContext(Dispatchers.IO) {
             try {
                 val text = BackupManager.buildBackup(db, dao, settings.value)
-                val stream = getApplication<Application>().contentResolver.openOutputStream(uri)
+                val stream = openTruncatingOutputStream(uri)
                     ?: return@withContext "Не удалось открыть файл для записи."
                 stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
                 "Резервная копия сохранена."
@@ -246,16 +318,37 @@ internal fun BudgetViewModel.doExportBackup(uri: Uri) {
 
 internal fun BudgetViewModel.doImportBackup(uri: Uri) {
     viewModelScope.launch {
-        message = withContext(Dispatchers.IO) {
+        val resultMsg = withContext(Dispatchers.IO) {
             try {
-                val text = getApplication<Application>().contentResolver.openInputStream(uri)
-                    ?.use { it.readBytes().toString(Charsets.UTF_8) }
+                val input = getApplication<Application>().contentResolver.openInputStream(uri)
                     ?: return@withContext "Не удалось открыть файл."
-                BackupManager.restoreBackup(text, db, dao, store)
+                val text = input.use { stream ->
+                    val out = ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val n = stream.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MAX_BACKUP_BYTES) {
+                            return@withContext "Файл слишком большой (более 20 МБ)."
+                        }
+                        out.write(buf, 0, n)
+                    }
+                    out.toString(Charsets.UTF_8.name())
+                }
+                val restoredMsg = BackupManager.restoreBackup(text, db, dao, store)
+                ensureInterest()
+                restoredMsg
             } catch (e: Exception) {
                 "Не удалось прочитать копию: ${e.localizedMessage ?: "неверный файл"}"
             }
         }
+        lastPullServerMs = 0L
+        editing = null
+        planEditing = null
+        operationsCategoryFilter = null
+        message = resultMsg
     }
 }
 
@@ -272,7 +365,7 @@ internal fun BudgetViewModel.doExportReport(ym: YearMonth) {
     exportUrl = ""
     viewModelScope.launch {
         val payload = withContext(Dispatchers.IO) {
-            BackupManager.buildReportJson(ym, st, dao, deposits.value, interest.value)
+            BackupManager.buildReportJson(ym, st, dao, dao.depositsOnce(), dao.interestOnce())
         }
         val result = SheetsSync.exportReport(st, payload)
         exportUrl = result.url

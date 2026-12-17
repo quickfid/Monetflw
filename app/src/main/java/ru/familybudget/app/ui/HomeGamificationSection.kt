@@ -148,7 +148,7 @@ internal fun HomeGamificationSection(
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuestRow(hasPlan, "План на месяц", "+100 XP", if (!hasPlan && canPlan) "Создать" else null, onOpenPlan)
                     QuestRow(hasOpToday, "Записать траты или день без трат", "+10 XP", "Добавить", onAddOperation)
-                    QuestRow(withinDailyLimit, "Уложиться в дневной лимит", "+25 XP", null) {}
+                    QuestRow(withinDailyLimit, "Уложиться в дневной лимит", "Цель дня", null) {}
                     if (mandatoryTotalCount > 0) {
                         QuestRow(
                             mandatoryPaidCount == mandatoryTotalCount,
@@ -352,7 +352,7 @@ private fun TrophyCard(
         border = BorderStroke(
             if (badge.tier == TrophyTier.PLATINUM) 1.6.dp else 1.dp,
             if (badge.tier == TrophyTier.PLATINUM) {
-                SolidColor(Color(0xFF81D4FA).copy(alpha = platGlowAlpha))
+                SolidColor(Color(0xFF81D4FA).copy(alpha = if (badge.unlocked) 0.55f else 0.28f))
             } else {
                 Sheet.glassBorderBrush()
             }

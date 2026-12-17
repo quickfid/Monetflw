@@ -5,32 +5,32 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import ru.familybudget.app.data.BudgetDb
+import ru.familybudget.app.data.Category
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
-import ru.familybudget.app.data.SettingsStore
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Фоновый слушатель Push-уведомлений банков.
  * Максимально оптимизирован под постоянную работу в фоне (минимальный расход CPU, RAM и батареи):
- * - хранит флаг включения в volatile-переменной с подпиской на SharedPreferences:
- *   когда авто-учёт выключен, onNotificationPosted завершается за 1 чтение boolean (0 аллокаций);
+ * - хранит флаг включения в volatile-переменной с подпиской на SharedPreferences;
  * - отсеивает чужие приложения за O(1) по HashSet до чтения Notification.extras;
- * - отсеивает постоянные сервисные и групповые summary-уведомления;
- * - атомарная дедупликация с ограниченным размером кеша предотвращает дубли при повторной отправке;
- * - переиспользует SettingsStore и корректно освобождает ресурсы и CoroutineScope в onDestroy().
+ * - дедуплицирует по (sbn.key, postTime) и кросс-приложенчески по (сумма, мерчант) с откатом при сбое записи.
  */
 class BankNotificationListener : NotificationListenerService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var prefs: SharedPreferences? = null
-    private var settingsStore: SettingsStore? = null
 
     @Volatile
     private var autoTrackEnabled: Boolean = false
@@ -46,9 +46,12 @@ class BankNotificationListener : NotificationListenerService() {
         var isConnected: Boolean = false
             private set
 
-        private val recentAmounts = ConcurrentHashMap<Long, Long>()
-        private const val DEDUP_WINDOW_MS = 60_000L
-        private const val MAX_CACHE_SIZE = 32
+        private val recentKeys = ConcurrentHashMap<String, Long>()
+        private val recentPayments = ConcurrentHashMap<String, Long>()
+        private val notifIdCounter = AtomicInteger(2100)
+        private const val KEY_DEDUP_WINDOW_MS = 5 * 60_000L
+        private const val CROSS_APP_DEDUP_WINDOW_MS = 30_000L
+        private const val MAX_CACHE_SIZE = 64
         private const val PREFS_NAME = "settings"
         private const val KEY_AUTO_TRACK = "bankAutoTrackEnabled"
         private const val IGNORED_FLAGS = Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY
@@ -76,7 +79,6 @@ class BankNotificationListener : NotificationListenerService() {
         isConnected = false
         prefs?.unregisterOnSharedPreferenceChangeListener(prefListener)
         prefs = null
-        settingsStore = null
         scope.cancel()
         super.onDestroy()
     }
@@ -101,33 +103,42 @@ class BankNotificationListener : NotificationListenerService() {
         // 4. Предкомпилированный парсер (без запуска IO-корутины, если это не оплата)
         val parsed = BankPushParser.parsePayment(title, text) ?: return
 
-        // 5. Кросс-приложенческая атомарная защита от дублей по сумме (например, Mir Pay + банк за одну покупку)
         val now = System.currentTimeMillis()
-        if (recentAmounts.size > MAX_CACHE_SIZE) {
-            recentAmounts.entries.removeIf { now - it.value >= DEDUP_WINDOW_MS }
+        val eventKey = "${sbn.key}|${sbn.postTime}|${parsed.amountCents}"
+        val paymentKey = "${parsed.amountCents}|${parsed.merchant.trim().lowercase()}"
+
+        if (recentKeys.size > MAX_CACHE_SIZE) {
+            recentKeys.entries.removeIf { now - it.value >= KEY_DEDUP_WINDOW_MS }
         }
-        var isDuplicate = false
-        recentAmounts.compute(parsed.amountCents) { _, prev ->
-            if (prev != null && now - prev < DEDUP_WINDOW_MS) {
-                isDuplicate = true
-                prev
-            } else {
-                now
-            }
+        if (recentPayments.size > MAX_CACHE_SIZE) {
+            recentPayments.entries.removeIf { now - it.value >= CROSS_APP_DEDUP_WINDOW_MS }
         }
-        if (isDuplicate) return
+
+        if (!claimDedupSlot(recentKeys, eventKey, now, KEY_DEDUP_WINDOW_MS)) return
+        if (!claimDedupSlot(recentPayments, paymentKey, now, CROSS_APP_DEDUP_WINDOW_MS)) {
+            recentKeys.remove(eventKey, now)
+            return
+        }
+
+        val postMs = sbn.postTime.takeIf { it > 0L } ?: now
+        val opEpochDay = runCatching {
+            Instant.ofEpochMilli(postMs).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+        }.getOrElse { LocalDate.now().toEpochDay() }
 
         val appCtx = applicationContext
         scope.launch {
             try {
-                val store = settingsStore ?: ru.familybudget.app.FamilyBudgetApp.settingsStore(appCtx).also { settingsStore = it }
-                val settings = store.flow.value
+                val settings = ru.familybudget.app.FamilyBudgetApp.settingsStore(appCtx).flow.value
                 val dao = BudgetDb.get(appCtx).dao()
                 val primaryAccount = dao.accountsOnce().firstOrNull()?.name.orEmpty()
                 val primaryPerson = settings.persons.firstOrNull().orEmpty()
+                if (parsed.category.isNotBlank()) {
+                    val hasCat = dao.categoriesOnce().any { !it.isIncome && it.name.equals(parsed.category, ignoreCase = true) }
+                    if (!hasCat) dao.insertCategory(Category(name = parsed.category, isIncome = false))
+                }
                 dao.insertOperation(
                     Operation(
-                        date = LocalDate.now().toEpochDay(),
+                        date = opEpochDay,
                         amountCents = parsed.amountCents,
                         type = OpType.EXPENSE,
                         category = parsed.category,
@@ -136,16 +147,37 @@ class BankNotificationListener : NotificationListenerService() {
                         account = primaryAccount
                     )
                 )
+                val notifId = 2100 + (notifIdCounter.getAndIncrement() and 0x1FF)
                 ReminderScheduler.show(
                     appCtx,
-                    2100 + (now % 500).toInt(),
+                    notifId,
                     "💳 Оплата записана автоматически",
-                    "−${Fmt.money(parsed.amountCents, settings.currency, false)} · ${parsed.category} (${parsed.merchant})"
+                    "−${Fmt.money(parsed.amountCents, settings.currency, false)} · ${parsed.category} (${parsed.merchant})",
+                    channelId = ReminderScheduler.BANK_AUTO_CHANNEL_ID
                 )
+            } catch (e: CancellationException) {
+                recentKeys.remove(eventKey, now)
+                recentPayments.remove(paymentKey, now)
+                throw e
             } catch (_: Exception) {
-                // Игнорируем единичные ошибки фоновой записи, чтобы не уронить системный сервис
+                recentKeys.remove(eventKey, now)
+                recentPayments.remove(paymentKey, now)
             }
         }
+    }
+
+    private fun claimDedupSlot(map: ConcurrentHashMap<String, Long>, key: String, now: Long, windowMs: Long): Boolean {
+        var claimed = false
+        map.compute(key) { _, prev ->
+            if (prev != null && now - prev < windowMs) {
+                claimed = false
+                prev
+            } else {
+                claimed = true
+                now
+            }
+        }
+        return claimed
     }
 
     private fun extractNotificationText(extras: android.os.Bundle): String {
@@ -154,7 +186,9 @@ class BankNotificationListener : NotificationListenerService() {
         val regular = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
         if (!regular.isNullOrBlank()) return regular
         val lines = extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-        if (!lines.isNullOrEmpty()) return lines.last().toString()
+        if (!lines.isNullOrEmpty()) {
+            return lines.lastOrNull { !it.isNullOrBlank() }?.toString().orEmpty()
+        }
         return ""
     }
 }

@@ -117,7 +117,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         todayOps.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents }
     }
     val markedNoSpend = todayIso in settings.noSpendDays
-    val isEvening = remember { java.time.LocalTime.now().hour >= 18 }
+    val isEvening = java.time.LocalTime.now().hour >= 18
     val paidCount = mandatory.count { it.id in md.paid }
     val canPlan = !f.isPast
     val budgetSnap = monthState.snap
@@ -501,6 +501,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     iconOverrides = settings.categoryIcons,
                     money = { c, dec -> money(c, dec) },
                     paceComparison = monthState.paceComparison,
+                    allOps = ops,
                     onCategoryClick = { vm.openCategoryOperations(it) }
                 )
             }
@@ -522,7 +523,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
             // 10. Сводка за месяц (Доходы / Расходы / Итог месяца)
             item(key = "month_summary") {
-                val monthNet = md.summary.income - md.summary.expense
+                val summaryIncome = if (budgetSnap.effectiveIncome > 0L) budgetSnap.effectiveIncome else md.summary.income
+                val monthNet = summaryIncome - md.summary.expense
                 val netText = if (hidden) money(monthNet, false)
                 else (if (monthNet > 0L) "+" else "") + Fmt.money(monthNet, cur, false)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -534,7 +536,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("↓ Доходы", money(md.summary.income, false), Modifier.weight(1f), Tone.INCOME)
+                        StatCard("↓ Доходы", money(summaryIncome, false), Modifier.weight(1f), Tone.INCOME)
                         StatCard("↑ Расходы", money(md.summary.expense, false), Modifier.weight(1f), Tone.EXPENSE)
                         StatCard(
                             label = "Итог",

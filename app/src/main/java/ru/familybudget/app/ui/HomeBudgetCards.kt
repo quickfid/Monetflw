@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.Mandatory
+import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.BudgetControl
 import ru.familybudget.app.logic.BudgetPeriod
 import ru.familybudget.app.logic.BudgetSnapshot
@@ -56,12 +58,19 @@ internal fun SpendingStructureCard(
     iconOverrides: Map<String, String>,
     money: (Long, Boolean) -> String,
     paceComparison: PaceComparison? = null,
+    allOps: List<Operation> = md.ops,
     onCategoryClick: (String) -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
     var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTH) }
-    val (periodTotal, shares) = remember(md.ops, selectedPeriod, today) {
-        BudgetControl.categoryBreakdown(md.ops, selectedPeriod, today)
+    LaunchedEffect(snap.isCurrentMonth) {
+        if (!snap.isCurrentMonth && selectedPeriod != BudgetPeriod.MONTH) {
+            selectedPeriod = BudgetPeriod.MONTH
+        }
+    }
+    val effectivePeriod = if (snap.isCurrentMonth) selectedPeriod else BudgetPeriod.MONTH
+    val (periodTotal, shares) = remember(md.ops, allOps, effectivePeriod, today) {
+        BudgetControl.categoryBreakdown(md.ops, effectivePeriod, today, allOps)
     }
 
     Surface(
@@ -108,39 +117,41 @@ internal fun SpendingStructureCard(
                     Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(BudgetPeriod.MONTH, BudgetPeriod.WEEK, BudgetPeriod.TODAY).forEach { p ->
-                            val sel = selectedPeriod == p
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(50))
-                                    .clickable { selectedPeriod = p }
-                            ) {
-                                Text(
-                                    p.label,
-                                    modifier = Modifier.padding(vertical = 6.dp),
-                                    textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
-                                )
+                    if (snap.isCurrentMonth) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf(BudgetPeriod.MONTH, BudgetPeriod.WEEK, BudgetPeriod.TODAY).forEach { p ->
+                                val sel = effectivePeriod == p
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (sel) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { selectedPeriod = p }
+                                ) {
+                                    Text(
+                                        p.label,
+                                        modifier = Modifier.padding(vertical = 6.dp),
+                                        textAlign = TextAlign.Center,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (sel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
 
                     if (shares.isEmpty()) {
                         Text(
-                            "За период «${selectedPeriod.label}» трат пока нет.",
+                            "За период «${effectivePeriod.label}» трат пока нет.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

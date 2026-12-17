@@ -57,6 +57,8 @@ internal fun CushionEditDialog(
 ) {
     var cushionInput by remember(isAdd, initialInput) { mutableStateOf(initialInput) }
     var deductFromCard by remember(isAdd) { mutableStateOf(true) }
+    val parsedCushion = Fmt.parseCents(cushionInput)
+    val canConfirmCushion = parsedCushion != null && (if (isAdd) parsedCushion > 0L else parsedCushion >= 0L)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -91,11 +93,14 @@ internal fun CushionEditDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val cents = Fmt.parseCents(cushionInput) ?: 0L
-                if (isAdd) vm.addToCushion(cents, deductFromCard) else vm.setCushionCents(cents)
-                onDismiss()
-            }) { Text(if (isAdd) "Внести" else "Сохранить") }
+            TextButton(
+                enabled = canConfirmCushion,
+                onClick = {
+                    val cents = parsedCushion ?: return@TextButton
+                    if (isAdd) vm.addToCushion(cents, deductFromCard) else vm.setCushionCents(cents)
+                    onDismiss()
+                }
+            ) { Text(if (isAdd) "Внести" else "Сохранить") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Отмена") }
@@ -172,6 +177,7 @@ internal fun DepositTransferDialog(
     var selectedAccount by remember(deposit.id, accountNames) { mutableStateOf(accountNames.firstOrNull().orEmpty()) }
     var linkAccount by remember(deposit.id, accountNames) { mutableStateOf(accountNames.isNotEmpty()) }
     val parsed = Fmt.parseCents(amountText)
+    val exceedsBalance = !isTopUp && parsed != null && parsed > info.balance
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -224,6 +230,13 @@ internal fun DepositTransferDialog(
                     { amountText = it },
                     if (isTopUp) "Сумма пополнения, $cur" else "Сумма снятия, $cur"
                 )
+                if (exceedsBalance) {
+                    Text(
+                        "Сумма превышает остаток на вкладе",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppColors.expense()
+                    )
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf(5_000L, 10_000L, 25_000L).forEach { v ->
                         TextButton(onClick = {
@@ -257,7 +270,7 @@ internal fun DepositTransferDialog(
         },
         confirmButton = {
             TextButton(
-                enabled = parsed != null && parsed > 0L && (isTopUp || info.balance > 0L),
+                enabled = parsed != null && parsed > 0L && (isTopUp || (info.balance > 0L && parsed <= info.balance)),
                 onClick = {
                     if (parsed != null && parsed > 0L) {
                         vm.transferDeposit(
@@ -291,7 +304,9 @@ internal fun DepositEditDialog(
     val isNew = deposit.id == 0L
     val info = Deposits.info(deposit, interest)
     var name by remember(deposit) { mutableStateOf(deposit.name) }
-    var kind by remember(deposit) { mutableStateOf(deposit.kind) }
+    var kind by remember(deposit) {
+        mutableStateOf(if (deposit.kind.startsWith("Накопительный")) "Накопительный счёт" else "Вклад")
+    }
     var balance by remember(deposit) { mutableStateOf(if (isNew) "" else Fmt.plain(info.balance)) }
     var rate by remember(deposit) { mutableStateOf(if (deposit.ratePercent > 0) deposit.ratePercent.toString().replace('.', ',') else "") }
     var period by remember(deposit) { mutableStateOf(if (deposit.ratePeriod == 1) "в месяц" else "в год") }
@@ -359,17 +374,22 @@ internal fun DepositHistoryDialog(
     interest: List<InterestEntry>,
     cur: String,
     incomeColor: Color,
+    hidden: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val info = Deposits.info(deposit, interest)
     var fixing by remember(deposit) { mutableStateOf<InterestEntry?>(null) }
+    fun fmtAmount(cents: Long): String = if (hidden) "•••• $cur" else "+" + Fmt.money(cents, cur)
+    fun safeYmTitle(ymStr: String): String =
+        runCatching { Fmt.monthTitle(YearMonth.parse(ymStr)) }.getOrDefault(ymStr)
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Проценты · " + deposit.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
-                    "Ожидается в этом месяце: +" + Fmt.money(info.expectedMonthly, cur),
+                    "Ожидается в этом месяце: ${fmtAmount(info.expectedMonthly)}",
                     color = incomeColor,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -383,7 +403,7 @@ internal fun DepositHistoryDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(Fmt.monthTitle(YearMonth.parse(e.ym)))
+                            Text(safeYmTitle(e.ym))
                             if (e.manual) {
                                 Icon(
                                     imageVector = AppIcons.Edit,
@@ -393,7 +413,7 @@ internal fun DepositHistoryDialog(
                                 )
                             }
                         }
-                        Text("+" + Fmt.money(e.amountCents, cur), fontWeight = FontWeight.SemiBold)
+                        Text(fmtAmount(e.amountCents), fontWeight = FontWeight.SemiBold)
                     }
                 }
                 if (info.entries.isNotEmpty()) {
@@ -407,7 +427,7 @@ internal fun DepositHistoryDialog(
     fixing?.let { e ->
         var amount by remember(e) { mutableStateOf(Fmt.plain(e.amountCents)) }
         FormDialog(
-            title = Fmt.monthTitle(YearMonth.parse(e.ym)),
+            title = safeYmTitle(e.ym),
             onDismiss = { fixing = null },
             confirmEnabled = Fmt.parseCents(amount) != null,
             onConfirm = { vm.saveInterest(e, Fmt.parseCents(amount) ?: 0L); fixing = null }

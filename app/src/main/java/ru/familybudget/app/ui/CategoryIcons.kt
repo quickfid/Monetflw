@@ -412,34 +412,40 @@ object CategoryIcons {
         )
     }
 
-    fun byKey(key: String): CategoryIconSpec = all.firstOrNull { it.key == key } ?: all.last()
+    private val byKeyMap: Map<String, CategoryIconSpec> by lazy { all.associateBy { it.key } }
+
+    private val autoRules: List<Pair<String, List<String>>> = listOf(
+        "transfer" to listOf("перевод", "пополн"),
+        "cafe" to listOf("кафе", "ресторан", "кофе", "доставк"),
+        "food" to listOf("продукт", "еда", "супермарк"),
+        "utilities" to listOf("коммун", "жкх", "свет", "водо", "вода", "электрич"),
+        "home" to listOf("жил", "кварт", "аренд", "ипотек", "дом", "ремонт"),
+        "credit" to listOf("кредит", "займ", "долг"),
+        "installment" to listOf("сплит", "рассрочк", "долями", "подели"),
+        "car" to listOf("трансп", "авто", "бенз", "такси", "метро", "проезд", "парков"),
+        "fun" to listOf("развлеч", "кино", "игр", "хобби", "отдых", "путеш", "отпуск", "досуг"),
+        "sport" to listOf("спорт", "фитнес", "тренир", "зал"),
+        "health" to listOf("здоров", "аптек", "врач", "медиц", "стомат"),
+        "beauty" to listOf("стрижк", "маникюр", "красот", "парикм", "космет", "уход"),
+        "cloth" to listOf("одежд", "обув"),
+        "subscriptions" to listOf("подпис"),
+        "net" to listOf("связ", "интерн", "телеф"),
+        "marketplace" to listOf("маркетплейс", "ozon", "озон", "wildberries", "wb", "вайлдберриз", "яндекс маркет"),
+        "kids" to listOf("дет", "ребён", "ребен", "сад", "школ"),
+        "pets" to listOf("питом", "кот", "собак", "живот", "вет"),
+        "edu" to listOf("образ", "курс", "учёб", "учеб", "книг"),
+        "gift" to listOf("подар", "праздн", "цвет"),
+        "salary" to listOf("зарпл", "доход", "прем", "аванс", "подработ", "кэшбэк", "процент")
+    )
+
+    fun byKey(key: String): CategoryIconSpec = byKeyMap[key] ?: all.last()
 
     fun autoKey(name: String): String {
         val n = name.lowercase()
-        return when {
-            listOf("кафе", "ресторан", "кофе", "доставк").any { it in n } -> "cafe"
-            listOf("продукт", "еда", "супермарк").any { it in n } -> "food"
-            listOf("коммун", "жкх", "свет", "вод", "электрич").any { it in n } -> "utilities"
-            listOf("жил", "кварт", "аренд", "ипотек", "дом", "ремонт").any { it in n } -> "home"
-            listOf("кредит", "займ", "долг").any { it in n } -> "credit"
-            listOf("сплит", "рассрочк", "долями", "подели").any { it in n } -> "installment"
-            listOf("трансп", "авто", "бенз", "такси", "метро", "проезд", "парков").any { it in n } -> "car"
-            listOf("развлеч", "кино", "игр", "хобби", "отдых", "путеш", "отпуск", "досуг").any { it in n } -> "fun"
-            listOf("спорт", "фитнес", "тренир", "зал").any { it in n } -> "sport"
-            listOf("здоров", "аптек", "врач", "медиц", "стомат").any { it in n } -> "health"
-            listOf("стрижк", "маникюр", "красот", "парикм", "космет", "уход").any { it in n } -> "beauty"
-            listOf("одежд", "обув").any { it in n } -> "cloth"
-            listOf("подпис").any { it in n } -> "subscriptions"
-            listOf("связ", "интерн", "телеф").any { it in n } -> "net"
-            listOf("маркетплейс", "ozon", "озон", "wildberries", "wb", "вайлдберриз", "яндекс маркет").any { it in n } -> "marketplace"
-            listOf("дет", "ребён", "ребен", "сад", "школ").any { it in n } -> "kids"
-            listOf("питом", "кот", "собак", "живот", "вет").any { it in n } -> "pets"
-            listOf("образ", "курс", "учёб", "учеб", "книг").any { it in n } -> "edu"
-            listOf("подар", "праздн", "цвет").any { it in n } -> "gift"
-            listOf("зарпл", "доход", "прем", "аванс", "подработ", "кэшбэк", "процент").any { it in n } -> "salary"
-            listOf("перевод", "пополн").any { it in n } -> "transfer"
-            else -> "other"
+        for ((key, keywords) in autoRules) {
+            if (keywords.any { it in n }) return key
         }
+        return "other"
     }
 
     fun resolve(categoryName: String, overrides: Map<String, String>): CategoryIconSpec {
@@ -455,7 +461,7 @@ fun CategoryBadge(
     size: Dp = 40.dp
 ) {
     val spec = CategoryIcons.resolve(categoryName, overrides)
-    val dark = isSystemInDarkTheme()
+    val dark = LocalAdaptiveDark.current
     val bg = if (dark) spec.darkBg else spec.lightBg
     val fg = if (dark) spec.darkFg else spec.lightFg
     Surface(

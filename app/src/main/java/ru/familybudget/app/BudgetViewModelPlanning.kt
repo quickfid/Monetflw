@@ -4,7 +4,9 @@ import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import ru.familybudget.app.data.Account
+import ru.familybudget.app.data.Category
 import ru.familybudget.app.data.Deposit
 import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.OpType
@@ -76,33 +78,134 @@ internal fun BudgetViewModel.doConfirmExpectedBonus(customCents: Long? = null) {
     val s = settings.value
     val amount = (customCents ?: s.expectedBonus).coerceAtLeast(0L)
     if (amount <= 0L) return
-    val accName = accounts.value.firstOrNull()?.name ?: "Основной"
-    val person = s.persons.firstOrNull() ?: "Я"
-    saveOperation(
-        Operation(
-            date = LocalDate.now().toEpochDay(),
-            type = OpType.INCOME,
-            amountCents = amount,
-            category = "Премия",
-            account = accName,
-            person = person,
-            comment = "Премия (зафиксирована)"
+    viewModelScope.launch {
+        val accName = dao.accountsOnce().firstOrNull()?.name ?: "Карта"
+        val person = s.persons.firstOrNull() ?: "Я"
+        saveOperation(
+            Operation(
+                date = _today.value.toEpochDay(),
+                type = OpType.INCOME,
+                amountCents = amount,
+                category = "Премия",
+                account = accName,
+                person = person,
+                comment = "Премия (зафиксирована)"
+            )
         )
-    )
-    store.update { it.copy(expectedBonus = 0L) }
-    message = "Премия зафиксирована в доход"
+        store.update { it.copy(expectedBonus = 0L) }
+        message = "Премия зафиксирована в доход"
+    }
 }
 
 internal fun BudgetViewModel.doCompleteOnboarding(d: OnboardingData) {
     viewModelScope.launch {
-        val nowYm = if (d.forNextMonth) YearMonth.now().plusMonths(1) else YearMonth.now()
+        val todayDate = LocalDate.now()
+        val nowYm = if (d.forNextMonth) YearMonth.from(todayDate).plusMonths(1) else YearMonth.from(todayDate)
+        val opDate = if (d.forNextMonth) nowYm.atDay(1) else todayDate
+        val name = d.name.trim()
+        val people = listOf(name, d.partner.trim()).filter { it.isNotEmpty() }.distinct()
+        val personName = name.ifEmpty { settings.value.persons.firstOrNull().orEmpty() }
+
+        db.withTransaction {
+            var accs = dao.accountsOnce()
+            if (accs.isEmpty()) {
+                dao.insertAccount(Account(name = "Карта"))
+                dao.insertAccount(Account(name = "Наличные"))
+                accs = dao.accountsOnce()
+            }
+            val primaryAccount = accs.firstOrNull()?.name.orEmpty()
+
+            // Гарантируем наличие пользовательских категорий из плана онбординга
+            val existingCats = dao.categoriesOnce()
+            val existingExpLower = existingCats.filter { !it.isIncome }.map { it.name.lowercase() }.toMutableSet()
+            d.plan.keys.forEach { cat ->
+                val cleanCat = cat.trim()
+                if (cleanCat.isNotEmpty() && cleanCat.lowercase() !in existingExpLower) {
+                    dao.insertCategory(Category(name = cleanCat, isIncome = false))
+                    existingExpLower.add(cleanCat.lowercase())
+                }
+            }
+
+            // Сохраняем план и обязательные платежи
+            val planRows = d.plan.entries
+                .mapNotNull { (k, v) -> k.trim().takeIf { it.isNotEmpty() && v > 0L }?.let { PlanItem(ym = nowYm.toString(), category = it, amountCents = v) } }
+            dao.clearPlan(nowYm.toString())
+            if (planRows.isNotEmpty()) dao.insertPlans(planRows)
+            doSyncBills(nowYm, planRows, d.planDays, force = true)
+
+            // Сохраняем сплиты и рассрочки, добавленные на стартовом экране.
+            for (sp in d.splits) {
+                if (sp.name.isNotBlank() && sp.amountCents > 0) {
+                    dao.insertMandatory(sp.copy(name = sp.name.trim(), day = sp.day.coerceIn(1, 31)))
+                }
+            }
+
+            // Сохраняем вклады и накопительные счета, добавленные на стартовом экране.
+            val baselineYm = nowYm.toString()
+            for (dep in d.initialDeposits) {
+                if (dep.name.isNotBlank() && dep.principalCents > 0) {
+                    dao.insertDeposit(
+                        Deposit(
+                            name = dep.name.trim(),
+                            kind = if (dep.isSavings) "Накопительный счёт" else "Вклад",
+                            principalCents = dep.principalCents,
+                            baselineYm = baselineYm,
+                            ratePercent = dep.ratePercent.coerceAtLeast(0.0),
+                            ratePeriod = 0,
+                            compound = dep.compound,
+                            payoutDay = dep.payoutDay.coerceIn(1, 31)
+                        )
+                    )
+                }
+            }
+
+            // Если обязательные платежи уже оплачены и остаток на карте указан уже после них,
+            // отмечаем их оплаченными и компенсируем стартовый баланс, чтобы остаток не уходил в минус.
+            var paidBillsCents = 0L
+            if (d.billsAlreadyPaid) {
+                val opEpoch = opDate.toEpochDay()
+                val bills = dao.mandatoryOnce().filter { it.amountCents > 0 }
+                for (m in bills) {
+                    dao.insertOperation(
+                        Operation(
+                            date = opEpoch,
+                            amountCents = m.amountCents,
+                            type = OpType.EXPENSE,
+                            category = m.category.ifBlank { m.name },
+                            comment = "Оплачено до начала учёта",
+                            person = personName,
+                            account = primaryAccount,
+                            mandatoryId = m.id
+                        )
+                    )
+                    paidBillsCents += m.amountCents
+                }
+            }
+
+            val recordIncome = d.recordIncome && d.incomeCents > 0
+            val cardInitial = d.cardCents - (if (recordIncome) d.incomeCents else 0L) + paidBillsCents
+            if (accs.isNotEmpty()) dao.updateAccount(accs[0].copy(initialCents = cardInitial))
+            if (accs.size > 1) dao.updateAccount(accs[1].copy(initialCents = d.cashCents))
+            if (recordIncome) {
+                val incCat = dao.categoriesOnce().firstOrNull { it.isIncome }?.name ?: "Зарплата"
+                dao.insertOperation(
+                    Operation(
+                        date = opDate.toEpochDay(),
+                        amountCents = d.incomeCents,
+                        type = OpType.INCOME,
+                        category = incCat,
+                        comment = "Доход за месяц",
+                        person = personName,
+                        account = primaryAccount
+                    )
+                )
+            }
+        }
+
         if (d.forNextMonth) {
             month = nowYm
             _month.value = nowYm
         }
-        val name = d.name.trim()
-        val people = listOf(name, d.partner.trim()).filter { it.isNotEmpty() }.distinct()
-        val personName = name.ifEmpty { settings.value.persons.firstOrNull().orEmpty() }
         store.update { st ->
             st.copy(
                 userName = name,
@@ -110,86 +213,10 @@ internal fun BudgetViewModel.doCompleteOnboarding(d: OnboardingData) {
                 currency = d.currency.ifBlank { "₽" },
                 monthlyIncome = d.incomeCents,
                 monthlyBudget = if (d.monthlyBudgetCents > 0L) d.monthlyBudgetCents else d.plan.values.sum(),
-                savingsPercent = d.savingsPercent,
+                savingsPercent = d.savingsPercent.coerceIn(1, 50),
                 fixedPromptYm = nowYm.toString(),
+                bonusPromptYm = nowYm.toString(),
                 onboarded = true
-            )
-        }
-        var accs = dao.accountsOnce()
-        if (accs.isEmpty()) {
-            dao.insertAccount(Account(name = "Карта"))
-            dao.insertAccount(Account(name = "Наличные"))
-            accs = dao.accountsOnce()
-        }
-        val primaryAccount = accs.firstOrNull()?.name.orEmpty()
-
-        // Сначала сохраняем план (он создаёт обязательные платежи с указанными датами).
-        doSavePlanInternal(nowYm, d.plan, d.incomeCents, d.planDays)
-
-        // Сохраняем сплиты и рассрочки, добавленные на стартовом экране.
-        for (sp in d.splits) {
-            if (sp.name.isNotBlank() && sp.amountCents > 0) {
-                dao.insertMandatory(sp)
-            }
-        }
-
-        // Сохраняем вклады и накопительные счета, добавленные на стартовом экране.
-        val baselineYm = nowYm.toString()
-        for (dep in d.initialDeposits) {
-            if (dep.name.isNotBlank() && dep.principalCents > 0) {
-                dao.insertDeposit(
-                    Deposit(
-                        name = dep.name.trim(),
-                        kind = if (dep.isSavings) "Накопительный" else "Вклад",
-                        principalCents = dep.principalCents,
-                        baselineYm = baselineYm,
-                        ratePercent = dep.ratePercent,
-                        ratePeriod = 0,
-                        compound = dep.compound,
-                        payoutDay = dep.payoutDay.coerceIn(1, 31)
-                    )
-                )
-            }
-        }
-
-        // Если обязательные платежи уже оплачены и остаток на карте указан уже после них,
-        // отмечаем их оплаченными и компенсируем стартовый баланс, чтобы остаток не уходил в минус.
-        var paidBillsCents = 0L
-        if (d.billsAlreadyPaid) {
-            val todayEpoch = LocalDate.now().toEpochDay()
-            val bills = dao.mandatoryOnce().filter { it.amountCents > 0 }
-            for (m in bills) {
-                dao.insertOperation(
-                    Operation(
-                        date = todayEpoch,
-                        amountCents = m.amountCents,
-                        type = OpType.EXPENSE,
-                        category = m.category.ifBlank { m.name },
-                        comment = "Оплачено до начала учёта",
-                        person = personName,
-                        account = primaryAccount,
-                        mandatoryId = m.id
-                    )
-                )
-                paidBillsCents += m.amountCents
-            }
-        }
-
-        val recordIncome = d.recordIncome && d.incomeCents > 0
-        val cardInitial = d.cardCents - (if (recordIncome) d.incomeCents else 0L) + paidBillsCents
-        if (accs.isNotEmpty()) dao.updateAccount(accs[0].copy(initialCents = cardInitial))
-        if (accs.size > 1) dao.updateAccount(accs[1].copy(initialCents = d.cashCents))
-        if (recordIncome) {
-            dao.insertOperation(
-                Operation(
-                    date = LocalDate.now().toEpochDay(),
-                    amountCents = d.incomeCents,
-                    type = OpType.INCOME,
-                    category = categories.value.firstOrNull { it.isIncome }?.name ?: "Зарплата",
-                    comment = "Доход за месяц",
-                    person = personName,
-                    account = primaryAccount
-                )
             )
         }
     }
@@ -212,13 +239,13 @@ internal fun BudgetViewModel.doSavePlan(ym: YearMonth, items: Map<String, Long>,
 }
 
 internal fun BudgetViewModel.doCopyPlanFromPreviousMonth(ym: YearMonth) {
-    val prevYm = ym.minusMonths(1).toString()
-    val prevItems = plans.value.filter { it.ym == prevYm && it.amountCents > 0 }
-    if (prevItems.isEmpty()) {
-        message = "За прошлый месяц плана нет"
-        return
-    }
     viewModelScope.launch {
+        val prevYm = ym.minusMonths(1).toString()
+        val prevItems = dao.plansOnce().filter { it.ym == prevYm && it.amountCents > 0 }
+        if (prevItems.isEmpty()) {
+            message = "За прошлый месяц плана нет"
+            return@launch
+        }
         val map = prevItems.associate { it.category to it.amountCents }
         doSavePlanInternal(ym, map, settings.value.monthlyIncome)
         message = "План прошлого месяца скопирован"
@@ -231,20 +258,22 @@ internal suspend fun BudgetViewModel.doSavePlanInternal(
     incomeCents: Long,
     dayOverrides: Map<String, Int> = emptyMap()
 ) {
-    val rows = items.filter { it.value > 0 }.map { PlanItem(ym = ym.toString(), category = it.key, amountCents = it.value) }
+    val rows = items.entries
+        .mapNotNull { (k, v) -> k.trim().takeIf { it.isNotEmpty() && v > 0L }?.let { PlanItem(ym = ym.toString(), category = it, amountCents = v) } }
     db.withTransaction {
         dao.clearPlan(ym.toString())
         if (rows.isNotEmpty()) dao.insertPlans(rows)
     }
     val total = rows.sumOf { it.amountCents }
+    val currentYm = YearMonth.now()
     store.update { st ->
         st.copy(
-            monthlyIncome = if (incomeCents > 0) incomeCents else st.monthlyIncome,
-            monthlyBudget = if (total > 0 && ym >= YearMonth.now()) total else st.monthlyBudget,
-            fixedPromptYm = if (ym == YearMonth.now()) ym.toString() else st.fixedPromptYm
+            monthlyIncome = if (incomeCents > 0 && ym == currentYm) incomeCents else st.monthlyIncome,
+            monthlyBudget = if (total > 0 && ym == currentYm) total else st.monthlyBudget,
+            fixedPromptYm = if (ym == currentYm) ym.toString() else st.fixedPromptYm
         )
     }
-    doSyncBills(ym, rows, dayOverrides)
+    doSyncBills(ym, rows, dayOverrides, force = false)
     message = "План сохранён"
 }
 
@@ -252,19 +281,25 @@ internal suspend fun BudgetViewModel.doSavePlanInternal(
 internal suspend fun BudgetViewModel.doSyncBills(
     ym: YearMonth,
     rows: List<PlanItem>,
-    dayOverrides: Map<String, Int> = emptyMap()
+    dayOverrides: Map<String, Int> = emptyMap(),
+    force: Boolean = false
 ) {
-    if (ym < YearMonth.now()) return
+    if (!force && ym != YearMonth.now()) return
     val existing = dao.mandatoryOnce()
     rows.filter { Fmt.isBill(it.category) }.forEach { r ->
         val customDay = dayOverrides[r.category]?.coerceIn(1, 31)
-        val found = existing.firstOrNull { it.category == r.category }
-        if (found != null) {
-            dao.updateMandatory(found.copy(amountCents = r.amountCents, day = customDay ?: found.day))
-        } else {
-            dao.insertMandatory(
-                Mandatory(name = r.category, day = customDay ?: Fmt.billDay(r.category), amountCents = r.amountCents, category = r.category)
-            )
+        val matches = existing.filter { it.category.equals(r.category, ignoreCase = true) }
+        when (matches.size) {
+            1 -> {
+                val found = matches[0]
+                dao.updateMandatory(found.copy(amountCents = r.amountCents, day = customDay ?: found.day))
+            }
+            0 -> {
+                dao.insertMandatory(
+                    Mandatory(name = r.category, day = customDay ?: Fmt.billDay(r.category), amountCents = r.amountCents, category = r.category)
+                )
+            }
+            // Если в категории уже несколько раздельных платежей (например, 2 кредита), не перезаписываем их одной суммой
         }
     }
 }
@@ -278,7 +313,7 @@ internal fun BudgetViewModel.doSaveFixed(ym: YearMonth, items: Map<String, Long>
             items.keys.forEach { dao.deletePlanItem(key, it) }
             if (rows.isNotEmpty()) dao.insertPlans(rows)
         }
-        doSyncBills(ym, rows)
+        doSyncBills(ym, rows, force = (ym == YearMonth.now()))
         store.update { it.copy(fixedPromptYm = key) }
         message = "Платежи сохранены"
     }
@@ -301,21 +336,22 @@ internal fun BudgetViewModel.doSubmitMonthlyBonus(
         if (copyPrevPlan) {
             val curKey = ym.toString()
             val prevKey = ym.minusMonths(1).toString()
-            val allPlans = plans.value
-            val hasCur = allPlans.any { it.ym == curKey }
+            val allPlans = dao.plansOnce()
+            val hasCur = allPlans.any { it.ym == curKey && it.amountCents > 0L }
             if (!hasCur) {
-                val prevRows = allPlans.filter { it.ym == prevKey }
+                val prevRows = allPlans.filter { it.ym == prevKey && it.amountCents > 0L }
                 if (prevRows.isNotEmpty()) {
                     dao.insertPlans(prevRows.map { PlanItem(ym = curKey, category = it.category, amountCents = it.amountCents) })
                 }
             }
         }
+        var toastMsg = ""
         if (bonusCents > 0L) {
             val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
             val person = settings.value.persons.firstOrNull().orEmpty()
             dao.insertOperation(
                 Operation(
-                    date = LocalDate.now().toEpochDay(),
+                    date = _today.value.toEpochDay(),
                     amountCents = bonusCents,
                     type = OpType.INCOME,
                     category = "Премия",
@@ -324,9 +360,15 @@ internal fun BudgetViewModel.doSubmitMonthlyBonus(
                     account = acc
                 )
             )
-            message = "Новый месяц настроен · премия +${Fmt.money(bonusCents, settings.value.currency, false)}"
+            toastMsg = "Новый месяц настроен · премия +${Fmt.money(bonusCents, settings.value.currency, false)}"
         } else if (copyPrevPlan) {
-            message = "Новый месяц настроен · план перенесён"
+            toastMsg = "Новый месяц настроен · план перенесён"
+        }
+        if (toastMsg.isNotEmpty()) {
+            withContext(Dispatchers.Main) {
+                message = toastMsg
+                if (bonusCents > 0L && settings.value.autoSync) sync()
+            }
         }
     }
 }

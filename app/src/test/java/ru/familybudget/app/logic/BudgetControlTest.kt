@@ -383,4 +383,82 @@ class BudgetControlTest {
         assertEquals(BudgetControl.DEFAULT_QUICK_CATEGORIES[0], top[3])
         assertEquals(BudgetControl.DEFAULT_QUICK_CATEGORIES[1], top[4])
     }
+
+    @Test
+    fun `deficit with positive income sets EXCEEDED status instead of NO_BUDGET`() {
+        val today = LocalDate.of(2026, 5, 10)
+        val rent = Mandatory(id = 1, name = "Аренда квартиры", day = 5, amountCents = 80_000_00L)
+        val (md, st) = makeMonthData(
+            ops = emptyList(),
+            mandatory = listOf(rent),
+            today = today,
+            monthlyIncome = 60_000_00L
+        )
+        val snap = BudgetControl.compute(md, st, today)
+        assertEquals(0L, snap.monthlyLimit)
+        assertEquals(-20_000_00L, snap.remainingMonth)
+        assertEquals(BudgetPaceStatus.EXCEEDED, snap.status)
+    }
+
+    @Test
+    fun `day one large spending flags RISK and ABOVE_PACE`() {
+        val day1 = LocalDate.of(2026, 5, 1)
+        val (mdRisk, st) = makeMonthData(
+            ops = listOf(
+                Operation(id = 1, date = day1.toEpochDay(), amountCents = 55_000_00L, type = OpType.EXPENSE, category = "Покупки", account = "Карта")
+            ),
+            today = day1,
+            monthlyIncome = 100_000_00L
+        )
+        assertEquals(BudgetPaceStatus.RISK, BudgetControl.compute(mdRisk, st, day1).status)
+
+        val (mdAbove, _) = makeMonthData(
+            ops = listOf(
+                Operation(id = 2, date = day1.toEpochDay(), amountCents = 35_000_00L, type = OpType.EXPENSE, category = "Покупки", account = "Карта")
+            ),
+            today = day1,
+            monthlyIncome = 100_000_00L
+        )
+        assertEquals(BudgetPaceStatus.ABOVE_PACE, BudgetControl.compute(mdAbove, st, day1).status)
+    }
+
+    @Test
+    fun `future dated expense does not inflate daily pace extrapolation`() {
+        val today = LocalDate.of(2026, 5, 2)
+        val ops = listOf(
+            Operation(id = 1, date = LocalDate.of(2026, 5, 1).toEpochDay(), amountCents = 2_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта"),
+            Operation(id = 2, date = LocalDate.of(2026, 5, 20).toEpochDay(), amountCents = 20_000_00L, type = OpType.EXPENSE, category = "Подарки", account = "Карта")
+        )
+        val (md, st) = makeMonthData(ops = ops, today = today, monthlyIncome = 100_000_00L)
+        val snap = BudgetControl.compute(md, st, today)
+
+        // Средний расход в день считается только по тратам <= today (2000 / 2 = 1000₽/день), а не 22000 / 2
+        assertEquals(1_000_00L, snap.avgPerDay)
+        assertEquals(22_000_00L, snap.spentMonth)
+        assertEquals(31_000_00L, snap.projectedMonth)
+    }
+
+    @Test
+    fun `weekly category breakdown spans previous month when allOps is provided`() {
+        val today = LocalDate.of(2026, 5, 2) // неделя: 26 апреля .. 2 мая
+        val aprOp = Operation(id = 1, date = LocalDate.of(2026, 4, 28).toEpochDay(), amountCents = 3_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
+        val mayOp = Operation(id = 2, date = LocalDate.of(2026, 5, 1).toEpochDay(), amountCents = 2_000_00L, type = OpType.EXPENSE, category = "Транспорт", account = "Карта")
+        val (total, shares) = BudgetControl.categoryBreakdown(
+            monthOps = listOf(mayOp),
+            period = BudgetPeriod.WEEK,
+            today = today,
+            allOps = listOf(aprOp, mayOp)
+        )
+        assertEquals(5_000_00L, total)
+        assertEquals(2, shares.size)
+        assertEquals("Продукты", shares[0].name)
+    }
+
+    @Test
+    fun `formatPercent guards NaN and Infinity and uses Russian comma`() {
+        assertEquals("0%", BudgetControl.formatPercent(Double.NaN))
+        assertEquals("0%", BudgetControl.formatPercent(Double.POSITIVE_INFINITY))
+        assertEquals("12%", BudgetControl.formatPercent(12.0))
+        assertEquals("12,5%", BudgetControl.formatPercent(12.5))
+    }
 }

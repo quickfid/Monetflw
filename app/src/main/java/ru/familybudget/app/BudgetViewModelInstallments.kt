@@ -23,54 +23,68 @@ internal fun BudgetViewModel.doSetMenuOrder(order: List<String>) {
 }
 
 internal fun BudgetViewModel.doMarkNoSpendToday() {
-    val todayStr = LocalDate.now().toString()
-    store.update { it.copy(noSpendDays = it.noSpendDays + todayStr) }
-    message = "🧘 День без трат засчитан! +20 XP"
+    viewModelScope.launch {
+        val todayDate = _today.value
+        val todayEpoch = todayDate.toEpochDay()
+        val hasExpenseToday = dao.operationsOnce().any { it.type == OpType.EXPENSE && it.date == todayEpoch }
+        if (hasExpenseToday) {
+            message = "Сегодня уже есть расходы — день без трат не засчитан"
+            return@launch
+        }
+        val todayStr = todayDate.toString()
+        store.update { it.copy(noSpendDays = it.noSpendDays + todayStr) }
+        message = "🧘 День без трат засчитан! +20 XP"
+    }
 }
 
 internal fun BudgetViewModel.doSaveInstallment(item: ru.familybudget.app.data.InstallmentItem) {
     val oldItem = settings.value.installments.firstOrNull { it.id == item.id }
+    val normalizedItem = item.copy(
+        title = item.title.trim(),
+        paymentDay = item.paymentDay.coerceIn(1, 31)
+    )
+    if (normalizedItem.title.isEmpty()) return
     store.update { s ->
         val list = s.installments.toMutableList()
-        val idx = list.indexOfFirst { it.id == item.id }
-        if (idx >= 0) list[idx] = item else list.add(item.copy(id = System.currentTimeMillis()))
+        val idx = list.indexOfFirst { it.id == normalizedItem.id }
+        if (idx >= 0) list[idx] = normalizedItem else list.add(normalizedItem.copy(id = System.currentTimeMillis()))
         s.copy(installments = list)
     }
     // Автоматическая привязка / отвязка от «Обязательных платежей»
     viewModelScope.launch {
         val allMand = dao.mandatoryOnce()
-        val matchName = (oldItem?.title ?: item.title).trim()
-        val existing = allMand.firstOrNull { it.name.equals(matchName, ignoreCase = true) }
-        if (item.linkToMandatory && item.monthlyPaymentCents > 0L) {
+        val matchName = (oldItem?.title ?: normalizedItem.title).trim()
+        val existing = allMand.firstOrNull { it.name.trim().equals(matchName, ignoreCase = true) }
+        if (normalizedItem.linkToMandatory && normalizedItem.monthlyPaymentCents > 0L) {
             if (existing != null) {
                 dao.updateMandatory(
                     existing.copy(
-                        name = item.title.trim(),
-                        day = item.paymentDay,
-                        amountCents = item.monthlyPaymentCents,
+                        name = normalizedItem.title,
+                        day = normalizedItem.paymentDay,
+                        amountCents = normalizedItem.monthlyPaymentCents,
                         category = "Сплит и рассрочки"
                     )
                 )
             } else {
                 dao.insertMandatory(
                     Mandatory(
-                        name = item.title.trim(),
-                        day = item.paymentDay,
-                        amountCents = item.monthlyPaymentCents,
+                        name = normalizedItem.title,
+                        day = normalizedItem.paymentDay,
+                        amountCents = normalizedItem.monthlyPaymentCents,
                         category = "Сплит и рассрочки"
                     )
                 )
             }
-            if (oldItem != null && !oldItem.title.trim().equals(item.title.trim(), ignoreCase = true)) {
+            if (oldItem != null && !oldItem.title.trim().equals(normalizedItem.title, ignoreCase = true)) {
                 setMandatoryEndMonth(oldItem.title, "")
             }
-            setMandatoryEndMonth(item.title, item.endMonth)
+            setMandatoryEndMonth(normalizedItem.title, normalizedItem.endMonth)
         } else if (existing != null && oldItem?.linkToMandatory == true) {
             dao.deleteMandatory(existing)
             setMandatoryEndMonth(existing.name, "")
         }
     }
-    message = if (item.linkToMandatory) "Рассрочка сохранена и добавлена в обязательные" else "Рассрочка сохранена"
+    message = if (normalizedItem.linkToMandatory) "Рассрочка сохранена и добавлена в обязательные" else "Рассрочка сохранена"
 }
 
 internal fun BudgetViewModel.doDeleteInstallment(id: Long) {
@@ -79,7 +93,7 @@ internal fun BudgetViewModel.doDeleteInstallment(id: Long) {
     if (target != null && target.linkToMandatory) {
         viewModelScope.launch {
             dao.mandatoryOnce()
-                .firstOrNull { it.name.equals(target.title.trim(), ignoreCase = true) }
+                .firstOrNull { it.name.trim().equals(target.title.trim(), ignoreCase = true) }
                 ?.let { dao.deleteMandatory(it) }
             setMandatoryEndMonth(target.title, "")
         }
@@ -89,91 +103,111 @@ internal fun BudgetViewModel.doDeleteInstallment(id: Long) {
 
 internal fun BudgetViewModel.doPayInstallment(id: Long, amountCents: Long, targetYm: YearMonth = month) {
     if (amountCents <= 0L) return
-    val target = settings.value.installments.firstOrNull { it.id == id } ?: return
+    if (!payingInstallmentIds.add(id)) return
+    val target = settings.value.installments.firstOrNull { it.id == id }
+    if (target == null) {
+        payingInstallmentIds.remove(id)
+        return
+    }
     val ymStr = targetYm.toString()
     if (ymStr in target.paidMonths) {
+        payingInstallmentIds.remove(id)
         message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} уже отмечен"
         return
     }
     val remaining = (target.totalDebtCents - target.paidCents).coerceAtLeast(0L)
     if (target.totalDebtCents > 0L && remaining == 0L) {
+        payingInstallmentIds.remove(id)
         message = "Рассрочка «${target.title}» уже полностью погашена"
         return
     }
     val actualAmount = if (remaining > 0L) minOf(amountCents, remaining) else amountCents
-    if (actualAmount <= 0L) return
+    if (actualAmount <= 0L) {
+        payingInstallmentIds.remove(id)
+        return
+    }
 
     viewModelScope.launch {
-        val linkedMandatoryId = if (target.linkToMandatory) {
-            dao.mandatoryOnce().firstOrNull { it.name.equals(target.title.trim(), ignoreCase = true) }?.id
-        } else null
-        val start = targetYm.atDay(1).toEpochDay()
-        val end = targetYm.atEndOfMonth().toEpochDay()
-        val monthOps = dao.operationsOnce().filter { it.date in start..end && it.type == OpType.EXPENSE }
-        val alreadyRecorded = monthOps.any { op ->
-            (linkedMandatoryId != null && op.mandatoryId == linkedMandatoryId) ||
-                (op.category.equals("Сплит и рассрочки", ignoreCase = true) &&
-                    op.comment.trim().equals(target.title.trim(), ignoreCase = true))
-        }
-        store.update { s ->
-            val list = s.installments.map {
-                if (it.id == id) {
-                    val nextPaid = if (alreadyRecorded) it.paidCents else (it.paidCents + actualAmount).coerceAtMost(it.totalDebtCents)
-                    it.copy(paidCents = nextPaid, paidMonths = it.paidMonths + ymStr)
-                } else it
+        try {
+            val linkedMandatoryId = if (target.linkToMandatory) {
+                dao.mandatoryOnce().firstOrNull { it.name.trim().equals(target.title.trim(), ignoreCase = true) }?.id
+            } else null
+            val start = targetYm.atDay(1).toEpochDay()
+            val end = targetYm.atEndOfMonth().toEpochDay()
+            val monthOps = dao.operationsOnce().filter { it.date in start..end && it.type == OpType.EXPENSE }
+            val alreadyRecorded = monthOps.any { op ->
+                (linkedMandatoryId != null && op.mandatoryId == linkedMandatoryId) ||
+                    (op.category.equals("Сплит и рассрочки", ignoreCase = true) &&
+                        op.comment.trim().equals(target.title.trim(), ignoreCase = true))
             }
-            s.copy(installments = list)
-        }
-        if (alreadyRecorded) {
-            message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} уже записан в тратах"
-            return@launch
-        }
-        val person = settings.value.persons.firstOrNull().orEmpty()
-        val account = accounts.value.firstOrNull()?.name.orEmpty()
-        val nowDate = LocalDate.now()
-        val opDate = if (YearMonth.from(nowDate) == targetYm) {
-            nowDate
-        } else {
-            targetYm.atDay(target.paymentDay.coerceIn(1, targetYm.lengthOfMonth()))
-        }
-        saveOperation(
-            Operation(
-                date = opDate.toEpochDay(),
-                amountCents = actualAmount,
-                type = OpType.EXPENSE,
-                category = "Сплит и рассрочки",
-                comment = target.title.trim(),
-                person = person,
-                account = account,
-                mandatoryId = linkedMandatoryId
+            store.update { s ->
+                val list = s.installments.map {
+                    if (it.id == id) {
+                        val rawPaid = it.paidCents + actualAmount
+                        val nextPaid = if (alreadyRecorded) it.paidCents
+                        else if (it.totalDebtCents > 0L) rawPaid.coerceAtMost(it.totalDebtCents) else rawPaid
+                        it.copy(paidCents = nextPaid, paidMonths = it.paidMonths + ymStr)
+                    } else it
+                }
+                s.copy(installments = list)
+            }
+            if (alreadyRecorded) {
+                message = "Платёж по «${target.title}» за ${Fmt.monthTitle(targetYm).lowercase()} уже записан в тратах"
+                return@launch
+            }
+            val person = settings.value.persons.firstOrNull().orEmpty()
+            val account = dao.accountsOnce().firstOrNull()?.name.orEmpty()
+            val nowDate = _today.value
+            val opDate = if (YearMonth.from(nowDate) == targetYm) {
+                nowDate
+            } else {
+                targetYm.atDay(target.paymentDay.coerceIn(1, targetYm.lengthOfMonth()))
+            }
+            saveOperation(
+                Operation(
+                    date = opDate.toEpochDay(),
+                    amountCents = actualAmount,
+                    type = OpType.EXPENSE,
+                    category = "Сплит и рассрочки",
+                    comment = target.title.trim(),
+                    person = person,
+                    account = account,
+                    mandatoryId = linkedMandatoryId
+                )
             )
-        )
-        message = "Платёж по «${target.title}» (${Fmt.money(actualAmount, settings.value.currency, false)}) записан (+10 XP)"
+            message = "Платёж по «${target.title}» (${Fmt.money(actualAmount, settings.value.currency, false)}) записан (+10 XP)"
+        } finally {
+            payingInstallmentIds.remove(id)
+        }
     }
 }
 
 internal fun BudgetViewModel.doAddToCushion(deltaCents: Long, deductFromAccount: Boolean = false) {
     if (deltaCents <= 0L) return
-    store.update { it.copy(cushionCents = (it.cushionCents + deltaCents).coerceAtLeast(0L)) }
-    if (deductFromAccount) {
-        val person = settings.value.persons.firstOrNull().orEmpty()
-        val primaryAccount = accounts.value.firstOrNull()?.name.orEmpty()
-        if (primaryAccount.isNotBlank()) {
-            saveOperation(
-                Operation(
-                    date = LocalDate.now().toEpochDay(),
-                    amountCents = deltaCents,
-                    type = OpType.TRANSFER,
-                    category = "Подушка безопасности",
-                    comment = "Пополнение финансовой подушки",
-                    person = person,
-                    account = primaryAccount,
-                    destAccount = "Подушка безопасности"
+    viewModelScope.launch {
+        store.update { it.copy(cushionCents = (it.cushionCents + deltaCents).coerceAtLeast(0L)) }
+        var createdTransfer = false
+        if (deductFromAccount) {
+            val person = settings.value.persons.firstOrNull().orEmpty()
+            val primaryAccount = dao.accountsOnce().firstOrNull()?.name.orEmpty()
+            if (primaryAccount.isNotBlank()) {
+                saveOperation(
+                    Operation(
+                        date = _today.value.toEpochDay(),
+                        amountCents = deltaCents,
+                        type = OpType.TRANSFER,
+                        category = "Подушка безопасности",
+                        comment = "Пополнение финансовой подушки",
+                        person = person,
+                        account = primaryAccount,
+                        destAccount = "Подушка безопасности"
+                    )
                 )
-            )
+                createdTransfer = true
+            }
         }
+        message = if (createdTransfer) "Подушка пополнена (перевод с карты) 🛡️" else "Подушка пополнена 🛡️"
     }
-    message = if (deductFromAccount) "Подушка пополнена (перевод с карты) 🛡️" else "Подушка пополнена 🛡️"
 }
 
 /** Быстрая запись расхода за 2 секунды из нижней шторки (с выбором счёта и комментарием). */
@@ -186,18 +220,20 @@ internal fun BudgetViewModel.doQuickAddExpense(
     if (amountCents <= 0L) return
     val cat = category.trim().ifBlank { "Продукты" }
     val person = settings.value.persons.firstOrNull().orEmpty()
-    val account = accountName.trim().ifBlank { accounts.value.firstOrNull()?.name.orEmpty() }
-    saveOperation(
-        Operation(
-            date = LocalDate.now().toEpochDay(),
-            amountCents = amountCents,
-            type = OpType.EXPENSE,
-            category = cat,
-            comment = comment.trim(),
-            person = person,
-            account = account
+    viewModelScope.launch {
+        val account = accountName.trim().ifBlank { dao.accountsOnce().firstOrNull()?.name.orEmpty() }
+        saveOperation(
+            Operation(
+                date = _today.value.toEpochDay(),
+                amountCents = amountCents,
+                type = OpType.EXPENSE,
+                category = cat,
+                comment = comment.trim(),
+                person = person,
+                account = account
+            )
         )
-    )
+    }
 }
 
 

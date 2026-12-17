@@ -119,7 +119,9 @@ data class AppSettings(
     /** Параметры калькулятора премии (база в копейках, %, вычет НДФЛ 13%). */
     val bonusBase: Long = 0L,
     val bonusPercent: Float = 0f,
-    val bonusDeductNdfl: Boolean = true
+    val bonusDeductNdfl: Boolean = true,
+    /** Серверное время последней успешной загрузки из таблицы (для инкрементального pull между перезапусками). */
+    val lastPullServerMs: Long = 0L
 ) {
     fun mandatoryEndMonth(name: String): String = mandatoryEndMonths[name.trim().lowercase()].orEmpty()
     fun isMandatoryActive(name: String, ym: java.time.YearMonth): Boolean {
@@ -134,6 +136,7 @@ data class AppSettings(
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
     private val secrets = SecretStore(context)
+    private val updateLock = Any()
     private val state = MutableStateFlow(load())
 
     /** Токен хранится зашифрованным; значение из старых открытых prefs переносится один раз. */
@@ -147,6 +150,11 @@ class SettingsStore(context: Context) {
         return legacy
     }
     val flow: StateFlow<AppSettings> = state
+
+    fun isOneTimeDone(flag: String): Boolean = prefs.getBoolean("once_$flag", false)
+    fun markOneTimeDone(flag: String) {
+        prefs.edit().putBoolean("once_$flag", true).apply()
+    }
 
     private fun load(): AppSettings {
         val persons = prefs.getString("persons", null)
@@ -163,15 +171,15 @@ class SettingsStore(context: Context) {
             autoSync = prefs.getBoolean("autoSync", false),
             userName = prefs.getString("userName", "").orEmpty(),
             onboarded = prefs.getBoolean("onboarded", false),
-            monthlyIncome = prefs.getLong("monthlyIncome", 0L),
+            monthlyIncome = prefs.getLong("monthlyIncome", 0L).coerceAtLeast(0L),
             excludeInterestFromIncome = prefs.getBoolean("excludeInterestFromIncome", true),
             mandatoryEndMonths = parseIcons(prefs.getString("mandatoryEndMonths", "").orEmpty()),
-            monthlyBudget = prefs.getLong("monthlyBudget", 0L),
+            monthlyBudget = prefs.getLong("monthlyBudget", 0L).coerceAtLeast(0L),
             hideTips = prefs.getBoolean("hideTips", false),
             fixedPromptYm = prefs.getString("fixedPromptYm", "").orEmpty(),
             bonusPromptYm = prefs.getString("bonusPromptYm", "").orEmpty(),
             dailyReminder = prefs.getBoolean("dailyReminder", false),
-            savingsPercent = prefs.getInt("savingsPercent", 10),
+            savingsPercent = prefs.getInt("savingsPercent", 10).coerceIn(1, 50),
             activeStrategy = prefs.getString("activeStrategy", "").orEmpty(),
             goals = parseGoals(prefs.getString("goals_json", "").orEmpty()),
             categoryIcons = parseIcons(prefs.getString("category_icons_json", "").orEmpty()),
@@ -213,7 +221,8 @@ class SettingsStore(context: Context) {
             expectedBonus = prefs.getLong("expectedBonus", 0L).coerceAtLeast(0L),
             bonusBase = prefs.getLong("bonusBase", 0L).coerceAtLeast(0L),
             bonusPercent = prefs.getFloat("bonusPercent", 0f).coerceAtLeast(0f),
-            bonusDeductNdfl = prefs.getBoolean("bonusDeductNdfl", true)
+            bonusDeductNdfl = prefs.getBoolean("bonusDeductNdfl", true),
+            lastPullServerMs = prefs.getLong("lastPullServerMs", 0L).coerceAtLeast(0L)
         )
     }
 
@@ -327,9 +336,38 @@ class SettingsStore(context: Context) {
         return arr.toString()
     }
 
-    fun update(change: (AppSettings) -> AppSettings) {
-        val next = change(state.value)
-        secrets.put("token", next.token)
+    fun update(change: (AppSettings) -> AppSettings) = synchronized(updateLock) {
+        val prev = state.value
+        val raw = change(prev)
+        val next = raw.copy(
+            monthlyIncome = raw.monthlyIncome.coerceAtLeast(0L),
+            monthlyBudget = raw.monthlyBudget.coerceAtLeast(0L),
+            savingsPercent = raw.savingsPercent.coerceIn(1, 50),
+            glassOpacity = raw.glassOpacity.coerceIn(0.20f, 0.85f),
+            blurRadius = raw.blurRadius.coerceIn(0, 120),
+            cushionCents = raw.cushionCents.coerceAtLeast(0L),
+            notifMorningHour = raw.notifMorningHour.coerceIn(0, 23),
+            notifEveningHour = raw.notifEveningHour.coerceIn(0, 23),
+            notifBillsHour = raw.notifBillsHour.coerceIn(0, 23),
+            notifBillsDaysBefore = raw.notifBillsDaysBefore.coerceIn(0, 7),
+            notifLimitHour = raw.notifLimitHour.coerceIn(0, 23),
+            notifWeeklyDay = raw.notifWeeklyDay.coerceIn(1, 7),
+            notifWeeklyHour = raw.notifWeeklyHour.coerceIn(0, 23),
+            notifCushionDay = raw.notifCushionDay.coerceIn(1, 28),
+            notifCushionHour = raw.notifCushionHour.coerceIn(0, 23),
+            salary1Days = raw.salary1Days.trim(),
+            salary2Days = raw.salary2Days.trim(),
+            benefitsDay = raw.benefitsDay.trim(),
+            bonusDay = raw.bonusDay.trim(),
+            fixedAllowance = raw.fixedAllowance.coerceAtLeast(0L),
+            expectedBonus = raw.expectedBonus.coerceAtLeast(0L),
+            bonusBase = raw.bonusBase.coerceAtLeast(0L),
+            bonusPercent = raw.bonusPercent.coerceAtLeast(0f),
+            lastPullServerMs = raw.lastPullServerMs.coerceAtLeast(0L)
+        )
+        if (next.token != prev.token) {
+            secrets.put("token", next.token)
+        }
         prefs.edit()
             .putString("apiUrl", next.apiUrl)
             .putString("persons", next.persons.joinToString("\n"))
@@ -357,24 +395,24 @@ class SettingsStore(context: Context) {
             .putString("uiStyle", next.uiStyle)
             .putLong("cushionCents", next.cushionCents)
             .putBoolean("notifMorningEnabled", next.notifMorningEnabled)
-            .putInt("notifMorningHour", next.notifMorningHour.coerceIn(0, 23))
+            .putInt("notifMorningHour", next.notifMorningHour)
             .putBoolean("notifEveningEnabled", next.notifEveningEnabled)
-            .putInt("notifEveningHour", next.notifEveningHour.coerceIn(0, 23))
+            .putInt("notifEveningHour", next.notifEveningHour)
             .putBoolean("notifBillsEnabled", next.notifBillsEnabled)
-            .putInt("notifBillsHour", next.notifBillsHour.coerceIn(0, 23))
-            .putInt("notifBillsDaysBefore", next.notifBillsDaysBefore.coerceIn(0, 7))
+            .putInt("notifBillsHour", next.notifBillsHour)
+            .putInt("notifBillsDaysBefore", next.notifBillsDaysBefore)
             .putBoolean("notifLimitEnabled", next.notifLimitEnabled)
-            .putInt("notifLimitHour", next.notifLimitHour.coerceIn(0, 23))
+            .putInt("notifLimitHour", next.notifLimitHour)
             .putBoolean("notifWeeklyEnabled", next.notifWeeklyEnabled)
-            .putInt("notifWeeklyDay", next.notifWeeklyDay.coerceIn(1, 7))
-            .putInt("notifWeeklyHour", next.notifWeeklyHour.coerceIn(0, 23))
+            .putInt("notifWeeklyDay", next.notifWeeklyDay)
+            .putInt("notifWeeklyHour", next.notifWeeklyHour)
             .putBoolean("notifCushionEnabled", next.notifCushionEnabled)
-            .putInt("notifCushionDay", next.notifCushionDay.coerceIn(1, 28))
-            .putInt("notifCushionHour", next.notifCushionHour.coerceIn(0, 23))
-            .putString("salary1Days", next.salary1Days.trim())
-            .putString("salary2Days", next.salary2Days.trim())
-            .putString("benefitsDay", next.benefitsDay.trim())
-            .putString("bonusDay", next.bonusDay.trim())
+            .putInt("notifCushionDay", next.notifCushionDay)
+            .putInt("notifCushionHour", next.notifCushionHour)
+            .putString("salary1Days", next.salary1Days)
+            .putString("salary2Days", next.salary2Days)
+            .putString("benefitsDay", next.benefitsDay)
+            .putString("bonusDay", next.bonusDay)
             .putStringSet("seenBadges", next.seenBadges)
             .putString("menuOrder", next.menuOrder.joinToString(","))
             .putStringSet("noSpendDays", next.noSpendDays)
@@ -382,11 +420,12 @@ class SettingsStore(context: Context) {
             .putBoolean("bankAutoTrackEnabled", next.bankAutoTrackEnabled)
             .putBoolean("homeBillsExpanded", next.homeBillsExpanded)
             .putBoolean("homeQuestsExpanded", next.homeQuestsExpanded)
-            .putLong("fixedAllowance", next.fixedAllowance.coerceAtLeast(0L))
-            .putLong("expectedBonus", next.expectedBonus.coerceAtLeast(0L))
-            .putLong("bonusBase", next.bonusBase.coerceAtLeast(0L))
-            .putFloat("bonusPercent", next.bonusPercent.coerceAtLeast(0f))
+            .putLong("fixedAllowance", next.fixedAllowance)
+            .putLong("expectedBonus", next.expectedBonus)
+            .putLong("bonusBase", next.bonusBase)
+            .putFloat("bonusPercent", next.bonusPercent)
             .putBoolean("bonusDeductNdfl", next.bonusDeductNdfl)
+            .putLong("lastPullServerMs", next.lastPullServerMs)
             .apply()
         state.value = next
     }

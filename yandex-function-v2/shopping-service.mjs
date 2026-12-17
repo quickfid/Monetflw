@@ -16,12 +16,14 @@ export function normalizeItem(raw, actorId, cfg) {
   if (!name) return null;
   const qty = sanitizeText(raw.qty || '', 30);
   const note = sanitizeText(raw.note || '', 120);
+  const category = sanitizeText(raw.category || '', 60) || 'other';
   const status = raw.status === 'bought' ? 'bought' : (raw.status === 'missing' ? 'missing' : 'pending');
   return {
     id: sanitizeText(raw.id || '', 64) || crypto.randomUUID(),
     name,
     qty,
     note,
+    category,
     status,
     updatedAt: Number(raw.updatedAt) || now,
     updatedBy: Number(raw.updatedBy) || actorId || 0,
@@ -53,6 +55,9 @@ export function mergeItemFields(serverItem, clientItem) {
     name: clientItem.name || serverItem.name,
     qty: useClientQty ? clientItem.qty : serverItem.qty,
     note: useClientQty ? (clientItem.note || '') : (serverItem.note || ''),
+    category: (clientItem.category && clientItem.category !== 'other')
+      ? clientItem.category
+      : (serverItem.category || clientItem.category || 'other'),
     qtyUpdatedAt: Math.max(serverItem.qtyUpdatedAt || 0, clientItem.qtyUpdatedAt || 0),
     status: useClientStatus ? clientItem.status : serverItem.status,
     statusUpdatedAt: Math.max(serverItem.statusUpdatedAt || 0, clientItem.statusUpdatedAt || 0),
@@ -126,9 +131,10 @@ export class ShoppingService {
     return state;
   }
 
-  async addItem(actorId, { name, qty = '' }) {
+  async addItem(actorId, { name, qty = '', category = '' }) {
     const cleanName = sanitizeText(name, this.cfg.maxItemNameLen);
     const cleanQty = sanitizeText(qty, 30);
+    const cleanCategory = sanitizeText(category, 60);
     if (!cleanName) return { ok: false, error: 'invalid_name' };
 
     return this.mutate(actorId, (state) => {
@@ -139,13 +145,16 @@ export class ShoppingService {
       const now = Date.now();
       if (existing) {
         existing.qty = cleanQty || existing.qty;
+        if (cleanCategory && (!existing.category || existing.category === 'other')) {
+          existing.category = cleanCategory;
+        }
         existing.qtyUpdatedAt = now;
         existing.updatedAt = now;
         existing.updatedBy = actorId;
         this._pushHistory(state, actorId, 'update_qty', `${existing.name} ${existing.qty}`);
         return { item: existing };
       }
-      const item = normalizeItem({ name: cleanName, qty: cleanQty, status: 'pending' }, actorId, this.cfg);
+      const item = normalizeItem({ name: cleanName, qty: cleanQty, category: cleanCategory, status: 'pending' }, actorId, this.cfg);
       state.activeList.items.push(item);
       const key = cleanName.toLowerCase();
       state.frequentItems[key] = (state.frequentItems[key] || 0) + 1;

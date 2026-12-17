@@ -33,14 +33,15 @@ data class MonthData(
 object Plans {
     fun key(ym: YearMonth): String = ym.toString()
 
-    fun hasPlan(plans: List<PlanItem>, ym: YearMonth): Boolean = plans.any { it.ym == key(ym) }
+    fun hasPlan(plans: List<PlanItem>, ym: YearMonth): Boolean =
+        plans.any { it.ym == key(ym) && it.amountCents > 0L }
 
     fun limitsFor(plans: List<PlanItem>, categories: List<Category>, ym: YearMonth): Map<String, Long> {
-        val rows = plans.filter { it.ym == key(ym) }
+        val rows = plans.filter { it.ym == key(ym) && it.amountCents > 0L }
         return if (rows.isNotEmpty()) {
-            rows.associate { it.category to it.amountCents }
+            rows.associate { it.category.trim() to it.amountCents }
         } else {
-            categories.filter { !it.isIncome && it.limitCents > 0 }.associate { it.name to it.limitCents }
+            categories.filter { !it.isIncome && it.limitCents > 0L }.associate { it.name.trim() to it.limitCents }
         }
     }
 
@@ -57,32 +58,60 @@ object Plans {
     ): MonthData {
         val monthOps = Stats.opsInMonth(ops, ym)
         val activeMandatory = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
-        val (paid, mandatoryOpIds) = Stats.matchMandatoryPayments(monthOps, activeMandatory)
+        val matched = Stats.matchMandatoryPayments(monthOps, activeMandatory)
+        val (paid, mandatoryOpIds) = matched
         val accountNames = accounts.map { it.name }.toSet()
         val summary = Stats.monthSummary(ops, ym, accounts.sumOf { it.initialCents }, activeMandatory, paid, accountNames)
+        val monthHasPlan = hasPlan(plans, ym)
         val limits = limitsFor(plans, categories, ym)
         val planTotal = limits.values.sum()
-        val budget = if (settings.monthlyBudget > 0L) settings.monthlyBudget else planTotal
+        // Если у месяца есть свой план — используем его, чтобы план будущего месяца не переписывал прошлые/текущий.
+        val budget = when {
+            monthHasPlan && planTotal > 0L -> planTotal
+            settings.monthlyBudget > 0L -> settings.monthlyBudget
+            else -> planTotal
+        }
+        val canonicalByLower = HashMap<String, String>()
+        categories.forEach { c -> canonicalByLower[c.name.trim().lowercase()] = c.name.trim() }
+        limits.keys.forEach { k -> canonicalByLower[k.trim().lowercase()] = k.trim() }
         val spent = monthOps.filter { it.type == OpType.EXPENSE }
-            .groupBy { it.category.ifBlank { "Без категории" } }
+            .groupBy { op ->
+                val raw = op.category.trim()
+                if (raw.isBlank()) "Прочие расходы" else (canonicalByLower[raw.lowercase()] ?: raw)
+            }
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
         val ymKey = key(ym)
         val depInterest = interest.filter { it.ym == ymKey }.sumOf { it.amountCents }
         val isPastMonth = ym.isBefore(YearMonth.from(today))
         val effectiveIncome = BudgetControl.computeEffectiveIncome(monthOps, settings, depInterest, isPastMonth = isPastMonth)
-        val forecast = Stats.forecast(monthOps, ym, today, summary, budget, effectiveIncome, limits, activeMandatory)
-        return MonthData(ym, monthOps, summary, paid, hasPlan(plans, ym), limits, planTotal, budget, spent, forecast, mandatoryOpIds, depInterest)
+        val forecast = Stats.forecast(
+            monthOps = monthOps,
+            ym = ym,
+            today = today,
+            summary = summary,
+            budget = budget,
+            expectedIncome = effectiveIncome,
+            limits = limits,
+            mandatory = activeMandatory,
+            precomputedMatch = matched
+        )
+        return MonthData(ym, monthOps, summary, paid, monthHasPlan, limits, planTotal, budget, spent, forecast, mandatoryOpIds, depInterest)
     }
 
     /** Заготовка плана для месяца: прошлый план → лимиты категорий → пусто. */
     fun suggest(plans: List<PlanItem>, categories: List<Category>, ym: YearMonth): Map<String, Long> {
-        val current = plans.filter { it.ym == key(ym) }
-        if (current.isNotEmpty()) return current.associate { it.category to it.amountCents }
-        val previous = plans.map { it.ym }.filter { it < key(ym) }.maxOrNull()
+        val current = plans.filter { it.ym == key(ym) && it.amountCents > 0L }
+        if (current.isNotEmpty()) return current.associate { it.category.trim() to it.amountCents }
+        val previous = plans.asSequence()
+            .filter { it.amountCents > 0L }
+            .mapNotNull { runCatching { YearMonth.parse(it.ym) }.getOrNull() }
+            .filter { it.isBefore(ym) }
+            .maxOrNull()
         if (previous != null) {
-            return plans.filter { it.ym == previous }.associate { it.category to it.amountCents }
+            val prevKey = key(previous)
+            return plans.filter { it.ym == prevKey && it.amountCents > 0L }.associate { it.category.trim() to it.amountCents }
         }
-        return categories.filter { !it.isIncome && it.limitCents > 0 }.associate { it.name to it.limitCents }
+        return categories.filter { !it.isIncome && it.limitCents > 0L }.associate { it.name.trim() to it.limitCents }
     }
 
     /** Расходные категории в порядке плана. */

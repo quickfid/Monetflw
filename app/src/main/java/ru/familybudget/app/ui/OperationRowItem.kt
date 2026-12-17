@@ -19,6 +19,8 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,15 +47,17 @@ internal fun SwipeableOperationRow(
     onDelete: () -> Unit,
     onRepeatToday: () -> Unit
 ) {
+    val latestDelete by rememberUpdatedState(onDelete)
+    val latestRepeat by rememberUpdatedState(onRepeatToday)
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
             when (value) {
                 SwipeToDismissBoxValue.EndToStart -> {
-                    onDelete()
+                    latestDelete()
                     true
                 }
                 SwipeToDismissBoxValue.StartToEnd -> {
-                    onRepeatToday()
+                    latestRepeat()
                     false
                 }
                 SwipeToDismissBoxValue.Settled -> false
@@ -203,7 +207,9 @@ private fun OperationRow(
         Text(
             if (hidden) "•••• $currency" else sign + Fmt.money(op.amountCents, currency),
             color = color,
-            fontWeight = FontWeight.SemiBold
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

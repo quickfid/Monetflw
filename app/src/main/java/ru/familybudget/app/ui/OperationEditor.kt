@@ -56,11 +56,14 @@ import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.Fmt
 import java.time.LocalDate
 
+private val editorAmountRegex = Regex("""^[\d.,+\-−]{0,24}$""")
+
 @Composable
 fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
     val categories by vm.categories.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val settings by vm.settings.collectAsState()
+    val todayDate by vm.today.collectAsState()
     val isNew = initial.id == 0L
 
     var type by remember(initial) { mutableStateOf(initial.type) }
@@ -101,7 +104,7 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
         label = "editorAccent"
     )
 
-    val today = LocalDate.now().toEpochDay()
+    val today = todayDate.toEpochDay()
     val amountFocus = remember { FocusRequester() }
     LaunchedEffect(isNew) {
         if (isNew) {
@@ -205,8 +208,12 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                     OutlinedTextField(
                         value = amount,
                         onValueChange = { v ->
-                            val cleaned = v.replace(" ", "").replace("\u00A0", "")
-                            if (Regex("""^[\d.,+\-−]{0,24}$""").matches(cleaned)) amount = cleaned
+                            val cleaned = v
+                                .replace(" ", "")
+                                .replace("\u00A0", "")
+                                .replace("\u202F", "")
+                                .replace("\u2009", "")
+                            if (editorAmountRegex.matches(cleaned)) amount = cleaned
                         },
                         label = {
                             Text(
@@ -307,9 +314,17 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                 }
             }
 
-            if (cents == null || cents <= 0L) {
+            val validationHint = when {
+                cents == null || cents <= 0L -> "Введите сумму больше 0, чтобы сохранить операцию"
+                isTransfer && (account.isBlank() || destAccount.isBlank() || account == destAccount) ->
+                    "Выберите два разных счёта для перевода"
+                !isTransfer && category.isBlank() -> "Выберите или введите категорию"
+                person.isBlank() -> "Укажите участника"
+                else -> null
+            }
+            if (validationHint != null) {
                 Text(
-                    "Введите сумму больше 0, чтобы сохранить операцию",
+                    validationHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.warning(),
                     modifier = Modifier.padding(horizontal = 4.dp)
@@ -323,7 +338,9 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                             date = date,
                             amountCents = cents ?: 0L,
                             type = type,
-                            category = if (isTransfer) "Перевод" else category,
+                            category = if (isTransfer) {
+                                if (initial.type == OpType.TRANSFER) initial.category.ifBlank { "Перевод" } else "Перевод"
+                            } else category,
                             comment = comment.trim(),
                             person = person,
                             account = account,
@@ -335,13 +352,13 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                 shape = RoundedCornerShape(50),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = accentColor,
-                    contentColor = Color.White
+                    contentColor = if (type == OpType.TRANSFER) MaterialTheme.colorScheme.onPrimary else Color.White
                 ),
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
                 Text(
                     if (isNew) {
-                        if (cents != null && cents > 0L) "Добавить · ${Fmt.money(cents, settings.currency, false)}"
+                        if (cents != null && cents > 0L) "Добавить · ${Fmt.money(cents, settings.currency, cents % 100L != 0L)}"
                         else "Добавить"
                     } else "Сохранить изменения",
                     fontSize = 15.sp,

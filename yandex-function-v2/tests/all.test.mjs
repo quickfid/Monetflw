@@ -7,9 +7,10 @@ import { signUserToken, verifyUserToken } from '../auth.mjs';
 import { loadConfig } from '../config.mjs';
 import { renderShopHtml } from '../shop-ui.mjs';
 import { PRODUCT_CATALOG, BASIC_WEEKLY_PACK } from '../catalog.mjs';
+import { normalizeItem } from '../shopping-service.mjs';
 
 const require = createRequire(import.meta.url);
-const { createApp } = require('../index.js');
+const { createApp, buildChecklistPayload, userNameById } = require('../index.js');
 
 const TEST_ENV = {
   VK_TOKEN: 'test_vk_token',
@@ -207,4 +208,76 @@ test('17-24. Очистка, новый список, история, безоп
   const rep = await app.service.repeatLastList(2002);
   assert.equal(rep.state.activeList.items.length, 1);
   assert.ok(rep.state.history.length >= 4);
+});
+
+test('25. userNameById читает allowedUsers, completed сохраняет кнопку «Всё купил», normalizeItem сохраняет category', () => {
+  const cfg = loadConfig(TEST_ENV);
+  assert.equal(userNameById(cfg, 1001), 'Антон');
+  assert.equal(userNameById(cfg, 2002), 'Даша');
+  assert.equal(userNameById(cfg, 9999), 'Партнёр');
+
+  const norm = normalizeItem({ name: 'Молоко', qty: '1 л', category: 'dairy' }, 2002, cfg);
+  assert.equal(norm.category, 'dairy');
+
+  const checklist = buildChecklistPayload(
+    { status: 'completed', items: [{ id: 'i1', name: 'Молоко', qty: '1 л', status: 'bought' }] },
+    cfg,
+    { signUserToken },
+    1001
+  );
+  const allLabels = checklist.keyboard.buttons.flat().map(b => b.action && b.action.label);
+  assert.ok(allLabels.includes('✅ Всё купил'), 'При статусе completed должна оставаться кнопка «Всё купил»');
+});
+
+test('26. /статус шлёт POST getSummary без токена в URL, а таймер доставляет pendingNotifications по targetVkId', async () => {
+  const storage = new MemoryStorage();
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push({ url: String(url), method: opts.method || 'GET', body: opts.body ? String(opts.body) : '' });
+    if (String(url).includes('script.google.com')) {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ ok: true, today: '2026-05-10', remaining: 54321 })
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ response: [{ peer_id: 1001, message_id: 55, conversation_message_id: 88 }] })
+    };
+  };
+  const envWithGas = {
+    ...TEST_ENV,
+    GAS_URL: 'https://script.google.com/macros/s/test-deploy/exec',
+    GAS_TOKEN: 'secret_gas_tok_999'
+  };
+  const app = await createApp(envWithGas, { storage, fetchImpl });
+
+  const statusResp = await app.handleHttp({
+    httpMethod: 'POST',
+    body: JSON.stringify({
+      type: 'message_new',
+      secret: TEST_ENV.VK_SECRET,
+      event_id: 'ev-status-1',
+      object: { message: { from_id: 1001, peer_id: 1001, text: '/статус' } }
+    })
+  });
+  assert.equal(statusResp.statusCode, 200);
+  const gasCall = calls.find(c => c.url.includes('script.google.com'));
+  assert.ok(gasCall, 'Запрос к GAS getSummary выполнен');
+  assert.equal(gasCall.method, 'POST');
+  assert.equal(gasCall.url.includes('secret_gas_tok_999'), false, 'Токен не должен утекать в query URL');
+  assert.ok(gasCall.body.includes('"action":"getSummary"'));
+  assert.ok(gasCall.body.includes('"token":"secret_gas_tok_999"'));
+  assert.ok(calls.some(c => c.url.includes('messages.send') && c.body.includes('54321')));
+
+  // Проверяем ретрай уведомлений с реальным полем targetVkId из enqueueNotification
+  await app.service.enqueueNotification(2002, 'Тестовое отложенное уведомление');
+  assert.equal((await app.service.getState()).pendingNotifications.length, 1);
+  const retryRes = await app.processPendingNotifications();
+  assert.equal(retryRes.checked, 1);
+  assert.equal(retryRes.delivered, 1);
+  assert.equal((await app.service.getState()).pendingNotifications.length, 0);
+  assert.ok(calls.some(c => c.url.includes('messages.send') && c.body.includes('peer_ids=2002')));
 });

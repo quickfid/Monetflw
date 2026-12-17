@@ -204,7 +204,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
 
         // 1. Профиль и данные
         MenuGroup("ПРОФИЛЬ И ДАННЫЕ") {
-            MenuItem("Профиль", profileSub, "family") { open(Page.PROFILE) }
+            MenuItem("Профиль", profileSub, "home") { open(Page.PROFILE) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
             val bonusSub = buildString {
                 if (settings.monthlyIncome > 0L) append("ЗП ${Fmt.money(settings.monthlyIncome, settings.currency, false)}")
@@ -214,34 +214,34 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
                 }
                 if (isEmpty()) append("Зарплата, пособие и расчёт премии")
             }
-            MenuItem("Зарплата и премия", bonusSub, "savings") { open(Page.BONUS_CALC) }
+            MenuItem("Зарплата и премия", bonusSub, "salary") { open(Page.BONUS_CALC) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
-            MenuItem("Счета", "${accounts.size} шт.", "income") { open(Page.ACCOUNTS) }
+            MenuItem("Счета", "${accounts.size} шт.", "credit") { open(Page.ACCOUNTS) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
-            MenuItem("Люди", settings.persons.joinToString(", ").ifBlank { "Добавить участников" }, "cafe") { open(Page.PEOPLE) }
+            MenuItem("Люди", settings.persons.joinToString(", ").ifBlank { "Добавить участников" }, "kids") { open(Page.PEOPLE) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
-            MenuItem("Категории", "${categories.size} категорий", "shopping") { open(Page.CATEGORIES) }
+            MenuItem("Категории", "${categories.size} категорий", "marketplace") { open(Page.CATEGORIES) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
             MenuItem("Платежи", "${mandatory.size} в месяц", "utilities") { open(Page.MANDATORY) }
         }
 
         // 2. Аналитика и облако
         MenuGroup("АНАЛИТИКА И ОБЛАКО") {
-            MenuItem("Отчёты", "Динамика доходов и расходов", "savings") { open(Page.REPORTS) }
+            MenuItem("Отчёты", "Динамика доходов и расходов", "edu") { open(Page.REPORTS) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
             MenuItem("Поделиться отчётом", "Отправить сводку за месяц в таблицу", "transfer") { vm.exportReport(vm.month) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
-            MenuItem("Google Таблица", syncSub, "education") { open(Page.SYNC) }
+            MenuItem("Google Таблица", syncSub, "net") { open(Page.SYNC) }
         }
 
         // 3. Настройки и оформление
         MenuGroup("НАСТРОЙКИ") {
-            MenuItem("Уведомления", "Напоминания и авто-учёт банков", "phone") { open(Page.NOTIFICATIONS) }
+            MenuItem("Уведомления", "Напоминания и авто-учёт банков", "subscriptions") { open(Page.NOTIFICATIONS) }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
             MenuItem(
                 "Внешний вид",
-                "${if (settings.uiStyle == "classic") "Классика" else "Матовое стекло"} · Валюта ${settings.currency}",
-                "entertainment"
+                "${if (settings.uiStyle == "classic") "Классика" else "Thermal Atelier"} · Валюта ${settings.currency}",
+                "fun"
             ) { open(Page.APPEARANCE) }
         }
 
@@ -251,9 +251,9 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
                 backupLauncher.launch("family_budget_backup_${LocalDate.now()}.json")
             }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
-            MenuItem("Восстановить", "Заменить текущие данные из копии", "home") { confirmRestore = true }
+            MenuItem("Восстановить", "Заменить текущие данные из копии", "transfer") { confirmRestore = true }
             HorizontalDivider(color = Sheet.border().copy(alpha = 0.35f))
-            MenuItem("Экспорт CSV", "Выгрузить операции для Excel", "transport") {
+            MenuItem("Экспорт CSV", "Выгрузить операции для Excel", "installment") {
                 exportLauncher.launch("budget_${LocalDate.now()}.csv")
             }
         }
@@ -263,7 +263,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
             MenuItem(
                 "Проверить обновления",
                 if (vm.checkingUpdate) "Проверяем…" else "Версия v$appVer · Данные хранятся локально",
-                "gifts"
+                "gift"
             ) { vm.checkForUpdate(silent = false) }
         }
 

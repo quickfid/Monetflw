@@ -29,7 +29,7 @@ export function renderShopHtml({ catalog, basicPack, initialState, userToken, us
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Список покупок</title>
 <style>
 :root {
@@ -393,7 +393,7 @@ body {
 
 <script>
 const BOOT = ${bootstrap};
-const API_URL = location.pathname + '?api=shop&t=' + encodeURIComponent(BOOT.userToken);
+const API_URL = location.pathname + '?api=shop';
 
 let version = BOOT.version || 1;
 let listStatus = BOOT.status || 'created';
@@ -898,7 +898,7 @@ async function flushSave() {
 }
 
 async function pollServer() {
-  if (saving || pendingSave || saveTimer) return;
+  if (document.hidden || saving || pendingSave || saveTimer) return;
   try {
     const r = await fetch(API_URL, { headers: { 'X-Shop-Token': BOOT.userToken } });
     if (!r.ok || saving || pendingSave || saveTimer) return;
@@ -1070,6 +1070,9 @@ $('receiptSave').addEventListener('click', async () => {
 
 $('clearBtn').addEventListener('click', async () => {
   if (!items.length) return;
+  if (!confirm('Очистить весь список покупок?')) return;
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  pendingSave = false;
   items = []; deletedIds = []; listStatus = 'created';
   renderAll();
   try {
@@ -1087,6 +1090,7 @@ renderQuickBar();
 renderAll();
 if (items.length > 0) switchTab('cart');
 setInterval(pollServer, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollServer(); });
 window.addEventListener('online', () => { setSync('saving', 'Синхронизация…'); flushSave(); });
 </script>
 </body>

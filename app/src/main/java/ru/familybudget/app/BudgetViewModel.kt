@@ -15,7 +15,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import ru.familybudget.app.data.Account
@@ -168,19 +167,20 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         Game.compute(emptyList(), emptyList(), emptyList(), LocalDate.now())
     )
 
+    /** Количество всех неотправленных операций, включая мягко удалённые (tombstones). */
     val unsyncedCount: StateFlow<Int> =
-        operations.map { list -> list.count { !it.synced } }.flowOn(Dispatchers.Default).stateIn(viewModelScope, shared, 0)
+        dao.unsyncedCount().stateIn(viewModelScope, shared, 0)
 
     var selectedTab by mutableIntStateOf(0)
         private set
     /** Активный фильтр по категории для быстрого перехода (drill-down) в раздел «Траты». */
     var operationsCategoryFilter by mutableStateOf<String?>(null)
-        private set
+        internal set
 
     var month by mutableStateOf(YearMonth.now())
         internal set
     var year by mutableIntStateOf(LocalDate.now().year)
-        private set
+        internal set
     var editing by mutableStateOf<Operation?>(null)
         internal set
     var syncing by mutableStateOf(false)
@@ -207,7 +207,16 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         internal set
 
     internal var lastForegroundSyncMs = 0L
-    internal var lastPullServerMs = 0L
+    internal var lastPullServerMs = store.flow.value.lastPullServerMs
+    internal val payingInstallmentIds = mutableSetOf<Long>()
+
+    internal fun recordPullServerMs(ms: Long) {
+        val safe = ms.coerceAtLeast(0L)
+        lastPullServerMs = safe
+        if (store.flow.value.lastPullServerMs != safe) {
+            store.update { it.copy(lastPullServerMs = safe) }
+        }
+    }
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
@@ -220,44 +229,44 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                     dao.insertCategories(defaultBudgetCategories())
                 }
 
-                // 1. Гарантируем наличие актуальных ключевых категорий (без дублирования устаревших имён)
-                val existingLower = dao.categoriesOnce().filter { !it.isIncome }.map { it.name.lowercase() }.toMutableSet()
-                val requiredCategories = listOf(
-                    "Аренда квартиры", "Транспорт", "Связь и интернет",
-                    "Стрижка, маникюр", "Продукты", "Развлечения", "Коммунальные платежи",
-                    "Кафе и рестораны", "Подписки", "Подарки", "Спорт", "Кредит", "Прочие расходы",
-                    "Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки", "Кофейни и пекарни"
-                )
-                requiredCategories.forEach { name ->
-                    if (name.lowercase() !in existingLower) {
-                        dao.insertCategory(Category(name = name, isIncome = false))
-                        existingLower.add(name.lowercase())
+                // Однократная миграция и дозаполнение новых системных категорий (удалённые вручную больше не воскрешаются)
+                if (!store.isOneTimeDone("categories_v2")) {
+                    val existingLower = dao.categoriesOnce().filter { !it.isIncome }.map { it.name.lowercase() }.toMutableSet()
+                    val requiredCategories = listOf(
+                        "Аренда квартиры", "Транспорт", "Связь и интернет",
+                        "Стрижка, маникюр", "Продукты", "Развлечения", "Коммунальные платежи",
+                        "Кафе и рестораны", "Подписки", "Подарки", "Спорт", "Кредит", "Прочие расходы",
+                        "Маркетплейсы", "Траты на ребёнка", "Сплит и рассрочки", "Кофейни и пекарни"
+                    )
+                    requiredCategories.forEach { name ->
+                        if (name.lowercase() !in existingLower) {
+                            dao.insertCategory(Category(name = name, isIncome = false))
+                            existingLower.add(name.lowercase())
+                        }
                     }
-                }
 
-                // 2. Аккуратно мигрируем устаревшие дубли категорий с сохранением планов по месяцам
-                val dupPairs = listOf(
-                    "Коммуналка" to "Коммунальные платежи",
-                    "Развлечения и досуг" to "Развлечения",
-                    "Транспорт и бензин" to "Транспорт"
-                )
-                val catsNow = dao.categoriesOnce()
-                val mandNow = dao.mandatoryOnce()
-                dupPairs.forEach { (oldName, newName) ->
-                    val hasOldCat = catsNow.any { it.name.equals(oldName, ignoreCase = true) }
-                    if (catsNow.none { it.name.equals(newName, ignoreCase = true) }) {
-                        dao.insertCategory(Category(name = newName, isIncome = false))
+                    val dupPairs = listOf(
+                        "Коммуналка" to "Коммунальные платежи",
+                        "Развлечения и досуг" to "Развлечения",
+                        "Транспорт и бензин" to "Транспорт"
+                    )
+                    val catsNow = dao.categoriesOnce()
+                    val now = System.currentTimeMillis()
+                    dupPairs.forEach { (oldName, newName) ->
+                        val hasOldCat = catsNow.any { it.name.equals(oldName, ignoreCase = true) }
+                        if (catsNow.none { it.name.equals(newName, ignoreCase = true) }) {
+                            dao.insertCategory(Category(name = newName, isIncome = false))
+                        }
+                        dao.renameCategoryInOperations(oldName, newName, now)
+                        dao.renameCategoryInMandatory(oldName, newName)
+                        dao.deleteConflictingPlans(oldName, newName)
+                        dao.renameCategoryInPlans(oldName, newName)
+                        if (hasOldCat) {
+                            catsNow.filter { it.name.equals(oldName, ignoreCase = true) }
+                                .forEach { dao.deleteCategory(it) }
+                        }
                     }
-                    dao.renameCategoryInOperations(oldName, newName)
-                    dao.renameCategoryInMandatory(oldName, newName)
-                    dao.deleteConflictingPlans(oldName, newName)
-                    dao.renameCategoryInPlans(oldName, newName)
-                    if (hasOldCat) {
-                        catsNow.filter { it.name.equals(oldName, ignoreCase = true) }
-                            .forEach { dao.deleteCategory(it) }
-                    }
-                    mandNow.filter { it.name.equals(oldName, ignoreCase = true) }
-                        .forEach { dao.deleteMandatory(it) }
+                    store.markOneTimeDone("categories_v2")
                 }
             }
             ensureInterest()
@@ -283,7 +292,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun startNew(type: String = OpType.EXPENSE) {
         val firstAccount = accounts.value.firstOrNull()?.name.orEmpty()
         editing = Operation(
-            date = LocalDate.now().toEpochDay(),
+            date = _today.value.toEpochDay(),
             amountCents = 0,
             type = type,
             category = "",
@@ -296,80 +305,139 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun closeEditor() { editing = null }
 
     fun saveOperation(op: Operation) {
+        if (op.amountCents <= 0L) return
+        val accTrim = op.account.trim()
+        val destTrim = op.destAccount.trim()
+        if (op.type == OpType.TRANSFER && (accTrim.isEmpty() || destTrim.isEmpty() || accTrim.equals(destTrim, ignoreCase = true))) {
+            return
+        }
         viewModelScope.launch {
             val catName = op.category.trim()
-            if (op.type != OpType.TRANSFER && catName.isNotEmpty()) {
-                val isInc = op.type == OpType.INCOME
-                val exists = dao.categoriesOnce().any { it.isIncome == isInc && it.name.equals(catName, ignoreCase = true) }
-                if (!exists) dao.insertCategory(Category(name = catName, isIncome = isInc))
-            }
             val now = System.currentTimeMillis()
             val clean = op.copy(
                 category = catName,
+                account = accTrim,
+                destAccount = if (op.type == OpType.TRANSFER) destTrim else "",
+                comment = op.comment.trim(),
+                person = op.person.trim().ifBlank { settings.value.persons.firstOrNull().orEmpty() },
                 synced = false,
                 deleted = false,
                 createdAt = if (op.id == 0L) now else op.createdAt,
                 updatedAt = now
             )
-            if (clean.id == 0L) dao.insertOperation(clean) else dao.updateOperation(clean)
+            var previous: Operation? = null
+            var saved = false
+            db.withTransaction {
+                if (clean.type != OpType.TRANSFER && catName.isNotEmpty()) {
+                    val isInc = clean.type == OpType.INCOME
+                    val exists = dao.categoriesOnce().any { it.isIncome == isInc && it.name.equals(catName, ignoreCase = true) }
+                    if (!exists) dao.insertCategory(Category(name = catName, isIncome = isInc))
+                }
+                if (clean.id == 0L) {
+                    // Защита от двойного нажатия кнопки «Сохранить» для одной и той же операции
+                    if (dao.operationByUid(clean.uid) == null) {
+                        dao.insertOperation(clean)
+                        saved = true
+                    }
+                } else {
+                    previous = dao.operationById(clean.id)
+                    dao.updateOperation(clean)
+                    saved = true
+                }
+            }
+            if (saved && previous != null && !previous!!.deleted) {
+                val prev = previous!!
+                val linkedChanged = prev.type != clean.type ||
+                    prev.amountCents != clean.amountCents ||
+                    prev.account != clean.account ||
+                    prev.destAccount != clean.destAccount ||
+                    prev.category != clean.category ||
+                    prev.comment != clean.comment ||
+                    prev.date != clean.date ||
+                    prev.mandatoryId != clean.mandatoryId
+                if (linkedChanged) {
+                    syncLinkedStateForOperation(prev, removed = true)
+                    syncLinkedStateForOperation(clean, removed = false)
+                }
+            }
             editing = null
-            if (settings.value.autoSync) sync()
+            if (saved && settings.value.autoSync) sync()
         }
     }
 
     fun deleteOperation(op: Operation) {
         viewModelScope.launch {
-            dao.softDeleteOperation(op.id, System.currentTimeMillis())
-            syncLinkedStateForOperation(op, removed = true)
+            val affected = dao.softDeleteOperationIfActive(op.id, System.currentTimeMillis())
+            if (affected > 0) {
+                syncLinkedStateForOperation(op, removed = true)
+            }
             editing = null
-            syncOnBackground()
+            if (affected > 0) syncOnBackground()
         }
     }
 
     /** Восстанавливает мягко удалённую операцию с сохранением её исходного id, uid и mandatoryId. */
     fun restoreOperation(op: Operation) {
         viewModelScope.launch {
-            dao.restoreOperation(op.id, System.currentTimeMillis())
-            syncLinkedStateForOperation(op, removed = false)
-            if (settings.value.autoSync) sync()
+            val affected = dao.restoreOperationIfDeleted(op.id, System.currentTimeMillis())
+            if (affected > 0) {
+                syncLinkedStateForOperation(op, removed = false)
+                if (settings.value.autoSync) sync()
+            }
         }
     }
 
-    /** Синхронизирует связанные рассрочки, вклады и подушку безопасности при удалении или восстановлении операции. */
-    private suspend fun syncLinkedStateForOperation(op: Operation, removed: Boolean) {
+    /** Синхронизирует связанные рассрочки, вклады и подушку безопасности при удалении, правке или восстановлении операции. */
+    internal suspend fun syncLinkedStateForOperation(op: Operation, removed: Boolean) {
         if (op.type == OpType.TRANSFER) {
-            if (op.destAccount.trim().equals("Подушка безопасности", ignoreCase = true)) {
+            val destTrim = op.destAccount.trim()
+            val srcTrim = op.account.trim()
+            if (destTrim.equals("Подушка безопасности", ignoreCase = true) ||
+                srcTrim.equals("Подушка безопасности", ignoreCase = true)
+            ) {
                 store.update { s ->
-                    val next = if (removed) (s.cushionCents - op.amountCents).coerceAtLeast(0L)
-                    else (s.cushionCents + op.amountCents).coerceAtLeast(0L)
-                    s.copy(cushionCents = next)
+                    var next = s.cushionCents
+                    if (destTrim.equals("Подушка безопасности", ignoreCase = true)) {
+                        next = if (removed) next - op.amountCents else next + op.amountCents
+                    }
+                    if (srcTrim.equals("Подушка безопасности", ignoreCase = true)) {
+                        next = if (removed) next + op.amountCents else next - op.amountCents
+                    }
+                    s.copy(cushionCents = next.coerceAtLeast(0L))
                 }
-                return
             }
             if (op.category.equals("Вклады и накопления", ignoreCase = true)) {
-                val allDeps = dao.depositsOnce()
-                val destDep = allDeps.firstOrNull { it.name.trim().equals(op.destAccount.trim(), ignoreCase = true) }
-                if (destDep != null) {
-                    val nextPrincipal = if (removed) (destDep.principalCents - op.amountCents).coerceAtLeast(0L)
-                    else destDep.principalCents + op.amountCents
-                    dao.updateDeposit(destDep.copy(principalCents = nextPrincipal))
-                    return
-                }
-                val srcDep = allDeps.firstOrNull { it.name.trim().equals(op.account.trim(), ignoreCase = true) }
-                if (srcDep != null) {
-                    val nextPrincipal = if (removed) srcDep.principalCents + op.amountCents
-                    else (srcDep.principalCents - op.amountCents).coerceAtLeast(0L)
-                    dao.updateDeposit(srcDep.copy(principalCents = nextPrincipal))
-                    return
+                db.withTransaction {
+                    val allDeps = dao.depositsOnce()
+                    val destDep = allDeps.firstOrNull { it.name.trim().equals(destTrim, ignoreCase = true) }
+                    val srcDep = allDeps.firstOrNull { it.name.trim().equals(srcTrim, ignoreCase = true) }
+                    if (destDep != null) {
+                        val nextPrincipal = if (removed) (destDep.principalCents - op.amountCents).coerceAtLeast(0L)
+                        else destDep.principalCents + op.amountCents
+                        dao.updateDeposit(destDep.copy(principalCents = nextPrincipal))
+                    }
+                    if (srcDep != null && srcDep.id != destDep?.id) {
+                        val nextPrincipal = if (removed) srcDep.principalCents + op.amountCents
+                        else (srcDep.principalCents - op.amountCents).coerceAtLeast(0L)
+                        dao.updateDeposit(srcDep.copy(principalCents = nextPrincipal))
+                    }
                 }
             }
             return
         }
         if (op.type != OpType.EXPENSE) return
-        val mandName = op.mandatoryId?.let { id -> dao.mandatoryOnce().firstOrNull { it.id == id }?.name?.trim() }
-        val opYmStr = YearMonth.from(LocalDate.ofEpochDay(op.date)).toString()
+        val mandList = dao.mandatoryOnce()
+        val mandName = op.mandatoryId?.let { id -> mandList.firstOrNull { it.id == id }?.name?.trim() }
+        val opYm = YearMonth.from(LocalDate.ofEpochDay(op.date))
+        val opYmStr = opYm.toString()
         val commentTrim = op.comment.trim()
         val isSplitCat = op.category.equals("Сплит и рассрочки", ignoreCase = true)
+        val start = opYm.atDay(1).toEpochDay()
+        val end = opYm.atEndOfMonth().toEpochDay()
+        val remainingMonthExpenses = if (removed) {
+            dao.operationsOnce().filter { it.id != op.id && it.type == OpType.EXPENSE && it.date in start..end }
+        } else emptyList()
+
         store.update { s ->
             var changed = false
             val updated = s.installments.map { inst ->
@@ -379,13 +447,21 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 if (!matches) inst else {
                     changed = true
                     if (removed) {
+                        val linkedMandId = mandList.firstOrNull { it.name.trim().equals(titleTrim, ignoreCase = true) }?.id
+                        val stillPaidInMonth = remainingMonthExpenses.any { other ->
+                            (linkedMandId != null && other.mandatoryId == linkedMandId) ||
+                                (other.category.equals("Сплит и рассрочки", ignoreCase = true) &&
+                                    other.comment.trim().equals(titleTrim, ignoreCase = true))
+                        }
                         inst.copy(
                             paidCents = (inst.paidCents - op.amountCents).coerceAtLeast(0L),
-                            paidMonths = inst.paidMonths - opYmStr
+                            paidMonths = if (stillPaidInMonth) inst.paidMonths else inst.paidMonths - opYmStr
                         )
                     } else {
+                        val rawPaid = inst.paidCents + op.amountCents
+                        val cappedPaid = if (inst.totalDebtCents > 0L) rawPaid.coerceAtMost(inst.totalDebtCents) else rawPaid
                         inst.copy(
-                            paidCents = (inst.paidCents + op.amountCents).coerceAtMost(inst.totalDebtCents),
+                            paidCents = cappedPaid,
                             paidMonths = inst.paidMonths + opYmStr
                         )
                     }
@@ -443,7 +519,17 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleMandatory(m: Mandatory, ym: YearMonth, paid: Boolean) = doToggleMandatory(m, ym, paid)
     fun setMandatoryEndMonth(name: String, endYm: String) = doSetMandatoryEndMonth(name, endYm)
     fun saveCategory(c: Category, oldName: String?) = doSaveCategory(c, oldName)
-    fun deleteCategory(c: Category) { viewModelScope.launch { dao.deleteCategory(c) } }
+    fun deleteCategory(c: Category) {
+        viewModelScope.launch {
+            db.withTransaction {
+                dao.deleteCategory(c)
+                dao.deletePlanCategory(c.name)
+            }
+            store.update { st ->
+                if (c.name in st.categoryIcons) st.copy(categoryIcons = st.categoryIcons - c.name) else st
+            }
+        }
+    }
     fun saveAccount(a: Account, oldName: String?) = doSaveAccount(a, oldName)
     fun deleteAccount(a: Account) { viewModelScope.launch { dao.deleteAccount(a) } }
     fun saveMandatory(m: Mandatory) {

@@ -50,6 +50,7 @@ internal fun AccountsAndSavingsCard(
     money: (Long, Boolean) -> String
 ) {
     val incomeColor = AppColors.income()
+    val expenseColor = AppColors.expense()
     val savingsColor = AppColors.savings()
     var showAdjustDialog by remember { mutableStateOf(false) }
     val accBalances = remember(accounts, ops) {
@@ -64,17 +65,22 @@ internal fun AccountsAndSavingsCard(
         val accInputs = remember(showAdjustDialog) {
             mutableStateMapOf<Long, String>().apply {
                 accBalances.forEach { (acc, bal) ->
-                    put(acc.id, Fmt.plain(bal))
+                    put(acc.id, if (bal >= 0L) Fmt.plain(bal) else "0")
                 }
             }
         }
+        val editedAccIds = remember(showAdjustDialog) { mutableStateMapOf<Long, Boolean>() }
         val depInputs = remember(showAdjustDialog) {
             mutableStateMapOf<Long, String>().apply {
                 depositInfos.forEach { info ->
-                    put(info.deposit.id, Fmt.plain(info.balance))
+                    put(info.deposit.id, Fmt.plain(info.balance.coerceAtLeast(0L)))
                 }
             }
         }
+        val editedDepIds = remember(showAdjustDialog) { mutableStateMapOf<Long, Boolean>() }
+        var cushionInput by remember(showAdjustDialog) { mutableStateOf(Fmt.plain(cushionCents.coerceAtLeast(0L))) }
+        var cushionEdited by remember(showAdjustDialog) { mutableStateOf(false) }
+
         AlertDialog(
             onDismissRequest = { showAdjustDialog = false },
             title = { Text("Скорректировать счета") },
@@ -88,7 +94,10 @@ internal fun AccountsAndSavingsCard(
                         accBalances.forEach { (acc, _) ->
                             MoneyField(
                                 value = accInputs[acc.id].orEmpty(),
-                                onChange = { accInputs[acc.id] = it },
+                                onChange = {
+                                    accInputs[acc.id] = it
+                                    editedAccIds[acc.id] = true
+                                },
                                 label = "${acc.name} ($cur)"
                             )
                         }
@@ -98,26 +107,50 @@ internal fun AccountsAndSavingsCard(
                         depositInfos.forEach { info ->
                             MoneyField(
                                 value = depInputs[info.deposit.id].orEmpty(),
-                                onChange = { depInputs[info.deposit.id] = it },
+                                onChange = {
+                                    depInputs[info.deposit.id] = it
+                                    editedDepIds[info.deposit.id] = true
+                                },
                                 label = "${info.deposit.name} ($cur)"
                             )
                         }
                     }
+                    Text("Подушка безопасности", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    MoneyField(
+                        value = cushionInput,
+                        onChange = {
+                            cushionInput = it
+                            cushionEdited = true
+                        },
+                        label = "Подушка ($cur)"
+                    )
                 }
             },
             confirmButton = {
                 TextButton(onClick = {
                     accBalances.forEach { (acc, curBal) ->
-                        val target = Fmt.parseCents(accInputs[acc.id].orEmpty())
-                        if (target != null && target != curBal) {
-                            val deltaOps = curBal - acc.initialCents
-                            vm.saveAccount(acc.copy(initialCents = target - deltaOps), acc.name)
+                        if (editedAccIds[acc.id] == true) {
+                            val raw = accInputs[acc.id].orEmpty()
+                            val target = if (raw.isBlank()) 0L else Fmt.parseCents(raw)
+                            if (target != null && target != curBal) {
+                                val deltaOps = curBal - acc.initialCents
+                                vm.saveAccount(acc.copy(initialCents = target - deltaOps), acc.name)
+                            }
                         }
                     }
                     depositInfos.forEach { info ->
-                        val target = Fmt.parseCents(depInputs[info.deposit.id].orEmpty())
-                        if (target != null && target != info.balance) {
-                            vm.saveDeposit(info.deposit, target)
+                        if (editedDepIds[info.deposit.id] == true) {
+                            val raw = depInputs[info.deposit.id].orEmpty()
+                            val target = if (raw.isBlank()) 0L else Fmt.parseCents(raw)
+                            if (target != null && target != info.balance) {
+                                vm.saveDeposit(info.deposit, target)
+                            }
+                        }
+                    }
+                    if (cushionEdited) {
+                        val target = if (cushionInput.isBlank()) 0L else Fmt.parseCents(cushionInput)
+                        if (target != null && target != cushionCents) {
+                            vm.setCushionCents(target)
                         }
                     }
                     showAdjustDialog = false
@@ -154,7 +187,7 @@ internal fun AccountsAndSavingsCard(
                         "Всего: ${money(grandTotal, false)}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = incomeColor
+                        color = if (grandTotal >= 0L) incomeColor else expenseColor
                     )
                 }
                 TextButton(onClick = { showAdjustDialog = true }) {

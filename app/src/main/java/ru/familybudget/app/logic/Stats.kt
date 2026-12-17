@@ -69,43 +69,58 @@ object Stats {
         budget: Long,
         expectedIncome: Long,
         limits: Map<String, Long>,
-        mandatory: List<Mandatory>
+        mandatory: List<Mandatory>,
+        precomputedMatch: Pair<Set<Long>, Set<Long>>? = null
     ): Forecast {
         val current = YearMonth.from(today)
-        val days = ym.lengthOfMonth()
+        val days = ym.lengthOfMonth().coerceAtLeast(1)
         val isCurrent = ym == current
         val isPast = ym.isBefore(current)
         val elapsed = elapsedDays(ym, today)
         val expenses = monthOps.filter { it.type == OpType.EXPENSE }
 
         // Обычные траты растягиваем на весь месяц по среднему за день (исключая обязательные, включая авто-зачёт).
-        val (paid, matchedMandatoryOps) = matchMandatoryPayments(monthOps, mandatory)
-        val variable = expenses.filter { !Fmt.isBill(it.category) && it.mandatoryId == null && it.id !in matchedMandatoryOps }.sumOf { it.amountCents }
+        val (paid, matchedMandatoryOps) = precomputedMatch ?: matchMandatoryPayments(monthOps, mandatory)
+        val todayEpoch = today.toEpochDay()
+        val variableOps = expenses.filter { !Fmt.isBill(it.category) && it.mandatoryId == null && it.id !in matchedMandatoryOps }
+        val variable = variableOps.sumOf { it.amountCents }
+        val variableToToday = if (isCurrent) variableOps.filter { it.date <= todayEpoch }.sumOf { it.amountCents } else variable
         val projectedVariable = when {
-            isCurrent && elapsed > 0 -> variable * days / elapsed
+            isCurrent && elapsed > 0 -> maxOf(variable, Math.round(variableToToday.toDouble() * days.toDouble() / elapsed.toDouble()))
             isPast -> variable
             else -> 0L
         }
 
-        // Фиксированные платежи (аренда, кредит, связь, коммунальные) НЕ растягиваем:
-        // за месяц это либо сумма из плана/обязательных, либо фактическая трата, если она больше.
+        // Фиксированные платежи (аренда, кредит, связь, коммунальные) группируем без учёта регистра и пробелов,
+        // а зачтённые/незачтённые обязательные считаем точно, чтобы переплата одного кредита не маскировала другой.
         val spentBills = expenses.filter { Fmt.isBill(it.category) }
-            .groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amountCents } }
-        val planned = HashMap<String, Long>()
+            .groupBy { it.category.trim().lowercase() }
+            .mapValues { e -> e.value.sumOf { it.amountCents } }
+        val plannedMandByKey = HashMap<String, Long>()
+        val unpaidMandBillsByKey = HashMap<String, Long>()
         mandatory.forEach { m ->
-            val key = m.category.ifBlank { m.name }
-            if (Fmt.isBill(key)) planned[key] = (planned[key] ?: 0L) + m.amountCents
+            val key = m.category.ifBlank { m.name }.trim().lowercase()
+            if (Fmt.isBill(key)) {
+                plannedMandByKey[key] = (plannedMandByKey[key] ?: 0L) + m.amountCents
+                if (m.id !in paid) {
+                    unpaidMandBillsByKey[key] = (unpaidMandBillsByKey[key] ?: 0L) + m.amountCents
+                }
+            }
         }
+        val planned = HashMap(plannedMandByKey)
         limits.forEach { (category, amount) ->
-            if (Fmt.isBill(category)) planned[category] = maxOf(planned[category] ?: 0L, amount)
+            val key = category.trim().lowercase()
+            if (Fmt.isBill(key)) planned[key] = maxOf(planned[key] ?: 0L, amount)
         }
         var billsExpected = 0L
         var billsRemaining = 0L
         for (c in planned.keys + spentBills.keys) {
             val spent = spentBills[c] ?: 0L
             val plan = planned[c] ?: 0L
-            billsExpected += if (isPast) spent else maxOf(spent, plan)
-            if (!isPast) billsRemaining += maxOf(0L, plan - spent)
+            val unpaidMand = unpaidMandBillsByKey[c] ?: 0L
+            val rem = if (isPast) 0L else maxOf(unpaidMand, maxOf(0L, plan - spent))
+            billsExpected += if (isPast) spent else maxOf(spent + unpaidMand, maxOf(spent, plan))
+            billsRemaining += rem
         }
 
         // Прочие обязательные платежи с галочкой или авто-зачётом (например, спортзал, рассрочка).
@@ -116,36 +131,43 @@ object Stats {
         billsRemaining += otherUnpaid
 
         val rawProjected = projectedVariable + billsExpected + otherPaid + otherUnpaid
-        // Плавный переход от Плана к реальному темпу в первые 15 дней месяца (без резких скачков).
+        // Плавный переход от Плана к реальному темпу в первые 15 дней месяца (без потери точности Float).
         val projected = if (isCurrent && budget > 0) {
-            val w = (elapsed.toFloat() / 15f).coerceIn(0f, 1f)
-            val blended = (budget * (1f - w) + rawProjected * w).toLong()
+            val w = (elapsed.toDouble() / 15.0).coerceIn(0.0, 1.0)
+            val blended = Math.round(budget.toDouble() * (1.0 - w) + rawProjected.toDouble() * w)
             maxOf(blended, summary.expense + billsRemaining)
         } else {
             rawProjected
         }
-        val incomeTotal = if (isPast) summary.income else maxOf(summary.income, expectedIncome)
+        val incomeTotal = if (isPast) {
+            if (expectedIncome > 0L) maxOf(summary.income, expectedIncome) else summary.income
+        } else {
+            maxOf(summary.income, expectedIncome)
+        }
         // Чистый итог именно за этот месяц (без старого остатка на картах на 1-е число).
         val projectedBalance = incomeTotal - projected
         val isNextMonthFromEnd = ym == current.plusMonths(1) && today.dayOfMonth >= 28
-        val remainingCurrentDays = (current.lengthOfMonth() - today.dayOfMonth + 1).coerceAtLeast(1)
         val daysLeft = when {
-            isCurrent -> days - elapsed + 1
-            isNextMonthFromEnd -> remainingCurrentDays + days
+            isCurrent -> (days - elapsed + 1).coerceAtLeast(1)
+            isNextMonthFromEnd -> days
             else -> 0
         }
+        val spentTodayVariable = if (isCurrent) {
+            variableOps.filter { it.date == todayEpoch }.sumOf { it.amountCents }
+        } else 0L
         val safeDaily = if ((isCurrent || isNextMonthFromEnd) && daysLeft > 0) {
-            // Единая формула: Общий доход − Обязательные платежи − уже потраченные обычные траты = свободные деньги / оставшиеся дни
-            val pool = if (incomeTotal > 0L) incomeTotal - summary.expense - billsRemaining
-            else if (budget > 0L) budget - summary.expense - billsRemaining
-            else summary.opening - summary.expense - billsRemaining
-            (pool / daysLeft).coerceAtLeast(0L)
+            // Единый ориентир на начало дня (согласован с BudgetControl.dailyLimit)
+            val basePool = if (incomeTotal > 0L) incomeTotal
+            else if (budget > 0L) budget
+            else summary.opening
+            val poolAtDayStart = basePool - summary.expense - billsRemaining + spentTodayVariable
+            (poolAtDayStart / daysLeft).coerceAtLeast(0L)
         } else 0L
         val verdict = when {
             !isCurrent && !isPast -> Verdict.NONE
             budget > 0 -> {
                 if (projected <= budget) Verdict.GOOD
-                else if (projected * 100 <= budget * 108) Verdict.WARN
+                else if (projected.toDouble() <= budget.toDouble() * 1.08) Verdict.WARN
                 else Verdict.BAD
             }
             else -> if (projectedBalance >= 0) Verdict.GOOD else Verdict.BAD
@@ -169,7 +191,7 @@ object Stats {
 
     /** Прогноз расхода по категории на конец месяца по среднему за прошедшие дни. */
     fun projectCategory(spent: Long, elapsed: Int, daysInMonth: Int): Long =
-        if (elapsed <= 0) 0L else spent * daysInMonth / elapsed
+        if (elapsed <= 0) 0L else Math.round(spent.toDouble() * daysInMonth.toDouble() / elapsed.toDouble())
 
     fun opsInMonth(ops: List<Operation>, ym: YearMonth): List<Operation> {
         val start = ym.atDay(1).toEpochDay()
@@ -187,7 +209,7 @@ object Stats {
         monthOps.mapNotNull { it.mandatoryId }.toSet()
 
     /**
-     * Сопоставляет обязательные платежи с операциями месяца:
+     * Сопоставляет обязательные платежи с операциями месяца в хронологическом порядке:
      * 1) напрямую по галочке (op.mandatoryId),
      * 2) авто-зачёт: сначала по точному комментарию == названию платежа и сумме (различает две одинаковые рассрочки),
      *    затем по категории и сумме (чтобы не задваивать платёж, записанный руками, через бота или push).
@@ -200,34 +222,52 @@ object Stats {
     ): Pair<Set<Long>, Set<Long>> {
         val paidMandatoryIds = monthOps.mapNotNull { it.mandatoryId }.toMutableSet()
         val matchedOpIds = monthOps.filter { it.mandatoryId != null }.map { it.id }.toMutableSet()
-        val freeExpenses = monthOps.filter { it.type == OpType.EXPENSE && it.mandatoryId == null }
+        val freeExpenses = monthOps
+            .filter { it.type == OpType.EXPENSE && it.mandatoryId == null }
+            .sortedWith(compareBy<Operation> { it.date }.thenBy { it.id })
+        val matchedFreeIndices = HashSet<Int>()
 
         // Сначала ищем точное совпадение по комментарию (названию платежа) + сумме
         for (m in mandatory) {
             if (m.id in paidMandatoryIds) continue
             val mName = m.name.trim()
-            val byComment = freeExpenses.firstOrNull { op ->
-                op.id !in matchedOpIds &&
-                    op.amountCents == m.amountCents &&
-                    op.comment.trim().equals(mName, ignoreCase = true)
+            if (mName.isEmpty()) continue
+            var matchIdx = -1
+            for (i in freeExpenses.indices) {
+                if (i in matchedFreeIndices) continue
+                val op = freeExpenses[i]
+                if (op.amountCents == m.amountCents && op.comment.trim().equals(mName, ignoreCase = true)) {
+                    matchIdx = i
+                    break
+                }
             }
-            if (byComment != null) {
+            if (matchIdx >= 0) {
                 paidMandatoryIds.add(m.id)
-                matchedOpIds.add(byComment.id)
+                matchedFreeIndices.add(matchIdx)
+                matchedOpIds.add(freeExpenses[matchIdx].id)
             }
         }
         // Затем сопоставляем оставшиеся по категории и сумме
         for (m in mandatory) {
             if (m.id in paidMandatoryIds) continue
             val mCat = m.category.ifBlank { m.name }.trim()
-            val match = freeExpenses.firstOrNull { op ->
-                op.id !in matchedOpIds &&
-                    op.amountCents == m.amountCents &&
-                    (op.category.equals(mCat, ignoreCase = true) || op.category.equals(m.name.trim(), ignoreCase = true))
+            val mName = m.name.trim()
+            var matchIdx = -1
+            for (i in freeExpenses.indices) {
+                if (i in matchedFreeIndices) continue
+                val op = freeExpenses[i]
+                if (op.amountCents == m.amountCents &&
+                    (op.category.trim().equals(mCat, ignoreCase = true) ||
+                        (mName.isNotEmpty() && op.category.trim().equals(mName, ignoreCase = true)))
+                ) {
+                    matchIdx = i
+                    break
+                }
             }
-            if (match != null) {
+            if (matchIdx >= 0) {
                 paidMandatoryIds.add(m.id)
-                matchedOpIds.add(match.id)
+                matchedFreeIndices.add(matchIdx)
+                matchedOpIds.add(freeExpenses[matchIdx].id)
             }
         }
         return paidMandatoryIds to matchedOpIds
@@ -284,7 +324,7 @@ object Stats {
     }
 
     fun categoryStats(ops: List<Operation>, type: String): List<CatStat> {
-        val groups = ops.filter { it.type == type }.groupBy { it.category.ifBlank { "Без категории" } }
+        val groups = ops.filter { it.type == type }.groupBy { it.category.trim().ifBlank { "Без категории" } }
         val total = groups.values.sumOf { list -> list.sumOf { it.amountCents } }
         return groups.map { (name, list) ->
             val sum = list.sumOf { it.amountCents }
@@ -292,13 +332,15 @@ object Stats {
         }.sortedByDescending { it.sum }
     }
 
-    /** Расходы по дням месяца (индекс 0 = 1-е число). */
+    /** Расходы по дням месяца (индекс 0 = 1-е число). Операции вне выбранного месяца безопасно игнорируются. */
     fun dailyExpenses(monthOps: List<Operation>, ym: YearMonth): List<Long> {
+        val start = ym.atDay(1).toEpochDay()
+        val end = ym.atEndOfMonth().toEpochDay()
         val days = LongArray(ym.lengthOfMonth())
         for (o in monthOps) {
-            if (o.type == OpType.EXPENSE) {
+            if (o.type == OpType.EXPENSE && o.date in start..end) {
                 val d = LocalDate.ofEpochDay(o.date).dayOfMonth
-                days[d - 1] += o.amountCents
+                if (d in 1..days.size) days[d - 1] += o.amountCents
             }
         }
         return days.toList()

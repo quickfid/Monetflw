@@ -10,22 +10,24 @@ import java.time.format.TextStyle
 import java.util.Locale
 
 object Fmt {
-    private val ru = Locale("ru", "RU")
+    private val ru = Locale.forLanguageTag("ru-RU")
     private val dateFormat = DateTimeFormatter.ofPattern("d MMMM, EEE", ru)
+    private val spaceCharsRegex = Regex("""[\s\u00A0\u2009\u202F]+""")
+    private val mathTokenRegex = Regex("""[+-]?[^+-]+""")
 
     fun money(cents: Long, currency: String, decimals: Boolean = true): String {
         val showDecimals = decimals && (cents % 100L != 0L)
         val nf = NumberFormat.getNumberInstance(ru)
         nf.minimumFractionDigits = if (showDecimals) 2 else 0
         nf.maximumFractionDigits = if (showDecimals) 2 else 0
-        return nf.format(cents / 100.0) + " " + currency
+        return nf.format(BigDecimal.valueOf(cents, 2)) + " " + currency
     }
 
     /** Для полей ввода и CSV: «1234,50». */
     fun plain(cents: Long): String = BigDecimal.valueOf(cents, 2).toPlainString().replace('.', ',')
 
     fun parseCents(text: String): Long? = try {
-        val t = text.trim().replace(" ", "").replace("\u00A0", "").replace(',', '.')
+        val t = text.trim().replace(spaceCharsRegex, "").replace(',', '.')
         if (t.isEmpty()) null
         else BigDecimal(t).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
     } catch (e: Exception) {
@@ -38,18 +40,21 @@ object Fmt {
      */
     fun parseMathCents(text: String): Long? {
         val cleaned = text.trim()
-            .replace(" ", "")
-            .replace("\u00A0", "")
+            .replace(spaceCharsRegex, "")
             .replace('−', '-')
             .replace(',', '.')
         if (cleaned.isEmpty()) return null
         if (!cleaned.contains('+') && !cleaned.contains('-')) return parseCents(cleaned)
-        val tokens = Regex("""[+-]?[^+-]+""").findAll(cleaned).map { it.value }.toList()
+        val tokens = mathTokenRegex.findAll(cleaned).map { it.value }.toList()
         if (tokens.isEmpty() || tokens.joinToString("") != cleaned) return null
         var sum = 0L
         for (tok in tokens) {
             val part = parseCents(tok) ?: return null
-            sum += part
+            sum = try {
+                Math.addExact(sum, part)
+            } catch (_: ArithmeticException) {
+                return null
+            }
         }
         return if (sum >= 0L) sum else null
     }

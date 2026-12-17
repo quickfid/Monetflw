@@ -1,6 +1,7 @@
 package ru.familybudget.app
 
 import android.app.Application
+import android.database.sqlite.SQLiteConstraintException
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
 import kotlinx.coroutines.launch
@@ -22,6 +23,7 @@ internal fun BudgetViewModel.doToggleMandatory(m: Mandatory, ym: YearMonth, paid
         val end = ym.atEndOfMonth().toEpochDay()
         val now = System.currentTimeMillis()
         var inserted = false
+        var updated = false
         var removed = false
         var autoMatchedNotice = false
         db.withTransaction {
@@ -33,9 +35,10 @@ internal fun BudgetViewModel.doToggleMandatory(m: Mandatory, ym: YearMonth, paid
                     val autoOp = monthOps.firstOrNull { it.id in matchedIds && it.mandatoryId == null }
                     if (autoOp != null) {
                         dao.updateOperation(autoOp.copy(mandatoryId = m.id, synced = false, updatedAt = now))
+                        updated = true
                     } else {
                         val today = LocalDate.now()
-                        val date = if (YearMonth.from(today) == ym) today else ym.atDay(minOf(m.day, ym.lengthOfMonth()))
+                        val date = if (YearMonth.from(today) == ym) today else ym.atDay(m.day.coerceIn(1, ym.lengthOfMonth()))
                         val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
                         dao.insertOperation(
                             Operation(
@@ -70,12 +73,13 @@ internal fun BudgetViewModel.doToggleMandatory(m: Mandatory, ym: YearMonth, paid
         if (inserted || removed) {
             val ymStr = ym.toString()
             store.update { s ->
-                val hasMatch = s.installments.any { it.title.equals(m.name.trim(), ignoreCase = true) }
+                val hasMatch = s.installments.any { it.title.trim().equals(m.name.trim(), ignoreCase = true) }
                 if (!hasMatch) s
                 else s.copy(installments = s.installments.map { inst ->
-                    if (inst.title.equals(m.name.trim(), ignoreCase = true)) {
+                    if (inst.title.trim().equals(m.name.trim(), ignoreCase = true)) {
                         if (inserted) {
-                            val nextPaid = (inst.paidCents + m.amountCents).coerceAtMost(inst.totalDebtCents)
+                            val rawPaid = inst.paidCents + m.amountCents
+                            val nextPaid = if (inst.totalDebtCents > 0L) rawPaid.coerceAtMost(inst.totalDebtCents) else rawPaid
                             inst.copy(paidCents = nextPaid, paidMonths = inst.paidMonths + ymStr)
                         } else {
                             val nextMonths = inst.paidMonths - ymStr
@@ -88,7 +92,11 @@ internal fun BudgetViewModel.doToggleMandatory(m: Mandatory, ym: YearMonth, paid
                 })
             }
         }
-        if (inserted && settings.value.autoSync) sync()
+        if ((inserted || updated) && settings.value.autoSync) {
+            sync()
+        } else if (removed) {
+            if (settings.value.autoSync) sync() else syncOnBackground()
+        }
     }
 }
 
@@ -96,38 +104,71 @@ internal fun BudgetViewModel.doSetMandatoryEndMonth(name: String, endYm: String)
     val key = name.trim().lowercase()
     if (key.isBlank()) return
     val clean = endYm.trim()
+    val validYm = runCatching { YearMonth.parse(clean).toString() }.getOrNull()
     store.update { st ->
         val next = st.mandatoryEndMonths.toMutableMap()
-        if (clean.matches(Regex("^\\d{4}-\\d{2}$"))) next[key] = clean else next.remove(key)
+        if (validYm != null) next[key] = validYm else next.remove(key)
         st.copy(mandatoryEndMonths = next)
     }
 }
 
 internal fun BudgetViewModel.doSaveCategory(c: Category, oldName: String?) {
+    val cleanName = c.name.trim()
+    if (cleanName.isEmpty()) return
+    val cleanCat = c.copy(name = cleanName, limitCents = c.limitCents.coerceAtLeast(0L))
     viewModelScope.launch {
-        if (c.id == 0L) {
-            dao.insertCategory(c)
-        } else {
-            dao.updateCategory(c)
-            if (oldName != null && oldName != c.name) {
-                dao.renameCategoryInOperations(oldName, c.name)
-                dao.renameCategoryInMandatory(oldName, c.name)
-                dao.renameCategoryInPlans(oldName, c.name)
+        try {
+            val renamed = oldName != null && oldName != cleanName
+            val now = System.currentTimeMillis()
+            db.withTransaction {
+                if (cleanCat.id == 0L) {
+                    dao.insertCategory(cleanCat)
+                } else {
+                    dao.updateCategory(cleanCat)
+                    if (renamed && oldName != null) {
+                        dao.renameCategoryInOperations(oldName, cleanName, now)
+                        dao.renameCategoryInMandatory(oldName, cleanName)
+                        dao.deleteConflictingPlans(oldName, cleanName)
+                        dao.renameCategoryInPlans(oldName, cleanName)
+                    }
+                }
             }
+            if (renamed && oldName != null) {
+                store.update { st ->
+                    val icon = st.categoryIcons[oldName]
+                    if (icon != null) st.copy(categoryIcons = (st.categoryIcons - oldName) + (cleanName to icon))
+                    else st
+                }
+                if (settings.value.autoSync) sync()
+            }
+        } catch (_: SQLiteConstraintException) {
+            message = "Категория «$cleanName» уже существует"
         }
     }
 }
 
 internal fun BudgetViewModel.doSaveAccount(a: Account, oldName: String?) {
+    val cleanName = a.name.trim()
+    if (cleanName.isEmpty()) return
+    val cleanAcc = a.copy(name = cleanName)
     viewModelScope.launch {
-        if (a.id == 0L) {
-            dao.insertAccount(a)
-        } else {
-            dao.updateAccount(a)
-            if (oldName != null && oldName != a.name) {
-                dao.renameAccountInOperations(oldName, a.name)
-                dao.renameDestAccountInOperations(oldName, a.name)
+        try {
+            val renamed = oldName != null && oldName != cleanName
+            val now = System.currentTimeMillis()
+            db.withTransaction {
+                if (cleanAcc.id == 0L) {
+                    dao.insertAccount(cleanAcc)
+                } else {
+                    dao.updateAccount(cleanAcc)
+                    if (renamed && oldName != null) {
+                        dao.renameAccountInOperations(oldName, cleanName, now)
+                        dao.renameDestAccountInOperations(oldName, cleanName, now)
+                    }
+                }
             }
+            if (renamed && settings.value.autoSync) sync()
+        } catch (_: SQLiteConstraintException) {
+            message = "Счёт «$cleanName» уже существует"
         }
     }
 }
@@ -135,7 +176,7 @@ internal fun BudgetViewModel.doSaveAccount(a: Account, oldName: String?) {
 internal fun BudgetViewModel.doSetDailyReminder(enabled: Boolean) {
     store.update { it.copy(dailyReminder = enabled) }
     val ctx = getApplication<Application>()
-    if (enabled) ReminderScheduler.scheduleDaily20(ctx) else ReminderScheduler.cancel(ctx)
+    ReminderScheduler.rescheduleAll(ctx, settings.value)
 }
 
 internal fun BudgetViewModel.doUpdateNotifications(change: (AppSettings) -> AppSettings) {

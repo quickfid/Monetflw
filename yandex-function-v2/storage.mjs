@@ -49,10 +49,12 @@ export class GasStorage {
   constructor(cfg, fetchImpl = globalThis.fetch) {
     this.cfg = cfg;
     this.fetchImpl = fetchImpl;
+    this._cache = null;
+    this._cacheAt = 0;
   }
   async load() {
-    if (GasStorage._cache && (Date.now() - GasStorage._cacheAt) < 60000) {
-      return JSON.parse(JSON.stringify(GasStorage._cache));
+    if (this._cache && (Date.now() - this._cacheAt) < 60000) {
+      return JSON.parse(JSON.stringify(this._cache));
     }
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 3000);
@@ -70,24 +72,22 @@ export class GasStorage {
       if (!j || !j.ok) throw new Error(`GAS error: ${j && j.error}`);
       if (!j.state) {
         const init = createInitialState();
-        GasStorage._cache = JSON.parse(JSON.stringify(init));
-        GasStorage._cacheAt = Date.now();
+        this._cache = JSON.parse(JSON.stringify(init));
+        this._cacheAt = Date.now();
         return init;
       }
       const parsed = { ...createInitialState(), ...JSON.parse(j.state) };
-      GasStorage._cache = JSON.parse(JSON.stringify(parsed));
-      GasStorage._cacheAt = Date.now();
+      this._cache = JSON.parse(JSON.stringify(parsed));
+      this._cacheAt = Date.now();
       return parsed;
     } catch (e) {
       clearTimeout(timer);
-      if (GasStorage._cache) return JSON.parse(JSON.stringify(GasStorage._cache));
+      if (this._cache) return JSON.parse(JSON.stringify(this._cache));
       throw e;
     }
   }
   async compareAndSwap(expectedVersion, nextState) {
     const saved = { ...nextState, version: expectedVersion + 1 };
-    GasStorage._cache = JSON.parse(JSON.stringify(saved));
-    GasStorage._cacheAt = Date.now();
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), 8000);
     try {
@@ -102,6 +102,8 @@ export class GasStorage {
       if (!resp.ok) throw new Error(`GAS HTTP ${resp.status}`);
       const j = await resp.json();
       if (!j || !j.ok) throw new Error(`GAS save error: ${j && j.error}`);
+      this._cache = JSON.parse(JSON.stringify(saved));
+      this._cacheAt = Date.now();
       return { ok: true, state: saved };
     } catch (e) {
       clearTimeout(timer);
@@ -171,32 +173,38 @@ export class YdbStorage {
     return driver.tableClient.withSession(async (session) => {
       const ydbMod = await import('ydb-sdk');
       const { TypedValues } = ydbMod.TypedValues ? ydbMod : (ydbMod.default || ydbMod);
-      const txControl = { beginTx: { serializableReadWrite: {} }, commitTx: true };
-      const { resultSets } = await session.executeQuery(
+      const selectRes = await session.executeQuery(
         `DECLARE $key AS Utf8;
          SELECT version, state_json FROM Settings WHERE key = $key;`,
         { '$key': TypedValues.utf8('app_state') },
-        txControl
+        { beginTx: { serializableReadWrite: {} }, commitTx: false }
       );
-      const rows = resultSets[0] && resultSets[0].rows;
+      const txId = selectRes.txMeta && selectRes.txMeta.id;
+      const rows = selectRes.resultSets[0] && selectRes.resultSets[0].rows;
       const curVer = rows && rows.length ? Number(rows[0].items[0].uint64Value || 1) : 1;
       if (curVer !== expectedVersion) {
+        if (txId) await session.rollbackTransaction({ txId }).catch(() => {});
         const curJson = rows && rows.length ? rows[0].items[1].textValue : '';
         return { ok: false, conflict: true, current: { ...createInitialState(), ...(curJson ? JSON.parse(curJson) : {}), version: curVer } };
       }
-      await session.executeQuery(
-        `DECLARE $key AS Utf8;
-         DECLARE $ver AS Uint64;
-         DECLARE $val AS Utf8;
-         UPSERT INTO Settings (key, version, state_json, updated_at)
-         VALUES ($key, $ver, $val, CurrentUtcTimestamp());`,
-        {
-          '$key': TypedValues.utf8('app_state'),
-          '$ver': TypedValues.uint64(nextVer),
-          '$val': TypedValues.utf8(payload)
-        },
-        txControl
-      );
+      try {
+        await session.executeQuery(
+          `DECLARE $key AS Utf8;
+           DECLARE $ver AS Uint64;
+           DECLARE $val AS Utf8;
+           UPSERT INTO Settings (key, version, state_json, updated_at)
+           VALUES ($key, $ver, $val, CurrentUtcTimestamp());`,
+          {
+            '$key': TypedValues.utf8('app_state'),
+            '$ver': TypedValues.uint64(nextVer),
+            '$val': TypedValues.utf8(payload)
+          },
+          txId ? { txId, commitTx: true } : { beginTx: { serializableReadWrite: {} }, commitTx: true }
+        );
+      } catch (err) {
+        if (txId) await session.rollbackTransaction({ txId }).catch(() => {});
+        throw err;
+      }
       return { ok: true, state: saved };
     });
   }

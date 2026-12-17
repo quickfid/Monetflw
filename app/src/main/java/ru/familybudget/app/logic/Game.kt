@@ -62,14 +62,16 @@ object Game {
         var hasIncome = false
         var hasTransfer = false
 
-        for (o in ops) {
+        val pastOrTodayOps = ops.filter { it.date <= todayDay }
+        for (o in pastOrTodayOps) {
             val ym = YearMonth.from(LocalDate.ofEpochDay(o.date))
             val k = ym.toString()
             opsByMonth.getOrPut(ym) { ArrayList() }.add(o)
             if (o.type == OpType.EXPENSE) {
                 expenseByMonth[k] = (expenseByMonth[k] ?: 0L) + o.amountCents
                 expenseDays.add(o.date)
-                if (o.category.isNotBlank()) expenseCategories.add(o.category)
+                val cat = o.category.trim().lowercase()
+                if (cat.isNotEmpty()) expenseCategories.add(cat)
             }
             if (o.type == OpType.INCOME) {
                 incomeByMonth[k] = (incomeByMonth[k] ?: 0L) + o.amountCents
@@ -79,9 +81,12 @@ object Game {
                 hasTransfer = true
             }
             if (o.comment.isNotBlank()) withNotes++
-            if (o.person.isNotBlank()) persons.add(o.person)
-            if (o.account.isNotBlank()) accounts.add(o.account)
-            if (o.destAccount.isNotBlank()) accounts.add(o.destAccount)
+            val p = o.person.trim().lowercase()
+            if (p.isNotEmpty()) persons.add(p)
+            val acc = o.account.trim().lowercase()
+            if (acc.isNotEmpty()) accounts.add(acc)
+            val dest = o.destAccount.trim().lowercase()
+            if (dest.isNotEmpty()) accounts.add(dest)
         }
 
         // Подтверждённые дни без трат: дата корректна, не в будущем и реально без расходов
@@ -91,7 +96,7 @@ object Game {
 
         // Оплаченные обязательные платежи (и по галочке, и по авто-зачёту за каждый месяц)
         val paidOps = if (mandatory.isEmpty()) {
-            ops.filter { it.mandatoryId != null }
+            pastOrTodayOps.filter { it.mandatoryId != null }
                 .map { YearMonth.from(LocalDate.ofEpochDay(it.date)) to it.mandatoryId }
                 .distinct()
                 .size
@@ -100,8 +105,9 @@ object Game {
                 Stats.matchMandatoryPayments(mOps, mandatory).first.size
             }
         }
-        val planMonths = plans.map { it.ym }.distinct().size
-        val days = (ops.map { it.date } + verifiedNoSpendEpochs).distinct().sorted()
+        val validPlans = plans.filter { it.amountCents > 0L && runCatching { YearMonth.parse(it.ym) }.isSuccess }
+        val planMonths = validPlans.map { it.ym }.distinct().size
+        val days = (pastOrTodayOps.map { it.date } + verifiedNoSpendEpochs).distinct().sorted()
         val daySet = days.toHashSet()
 
         var streak = 0
@@ -119,28 +125,23 @@ object Game {
             prev = d
         }
 
-        val currentKey = YearMonth.from(today).toString()
-        val planTotals = plans.groupBy { it.ym }.mapValues { e -> e.value.sumOf { it.amountCents } }
+        val currentYm = YearMonth.from(today)
+        fun isCompletedMonth(k: String): Boolean =
+            runCatching { YearMonth.parse(k).isBefore(currentYm) }.getOrDefault(false)
+
+        val planTotals = validPlans.groupBy { it.ym }.mapValues { e -> e.value.sumOf { it.amountCents } }
         val keptPlan = planTotals.any { (k, total) ->
-            k < currentKey && total > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) <= total
+            isCompletedMonth(k) && total > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) <= total
         }
         val saver = incomeByMonth.any { (k, income) ->
-            income > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) * 10 <= income * 9
+            isCompletedMonth(k) && income > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) * 10L <= income * 9L
         }
         val superSaver = incomeByMonth.any { (k, income) ->
-            income > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) * 4 <= income * 3
+            isCompletedMonth(k) && income > 0 && (expenseByMonth[k] ?: 0L) > 0 && (expenseByMonth[k] ?: 0L) * 4L <= income * 3L
         }
-        val firstDay = days.firstOrNull()
-        val zeroSpendSet = HashSet<Long>(verifiedNoSpendEpochs)
-        if (firstDay != null && firstDay < todayDay) {
-            for (d in firstDay until todayDay) {
-                if (!expenseDays.contains(d)) {
-                    zeroSpendSet.add(d)
-                }
-            }
-        }
-        val zeroSpendDays = zeroSpendSet.size
-        val weekendZeroSpend = zeroSpendSet.any { d ->
+        // Дни без трат считаются только по реально подтверждённым дням (пропуск приложения не даёт бесплатные трофеи)
+        val zeroSpendDays = verifiedNoSpendEpochs.size
+        val weekendZeroSpend = verifiedNoSpendEpochs.any { d ->
             val dow = LocalDate.ofEpochDay(d).dayOfWeek
             dow == java.time.DayOfWeek.SATURDAY || dow == java.time.DayOfWeek.SUNDAY
         }
@@ -149,48 +150,48 @@ object Game {
 
         val coreBadges = listOf(
             // Бронза (+15 XP) — первые шаги и базовые привычки
-            Badge("🌱", "Первый шаг", ops.isNotEmpty(), "Запишите свою первую операцию", TrophyTier.BRONZE),
+            Badge("🌱", "Первый шаг", pastOrTodayOps.isNotEmpty(), "Запишите свою первую операцию", TrophyTier.BRONZE),
             Badge("💰", "Первый доход", hasIncome, "Добавьте первый доход в бюджет", TrophyTier.BRONZE),
-            Badge("🔟", "Десятка", ops.size >= 10, "Запишите 10 операций", TrophyTier.BRONZE),
+            Badge("🔟", "Десятка", pastOrTodayOps.size >= 10, "Запишите 10 операций", TrophyTier.BRONZE),
             Badge("📝", "Первая заметка", withNotes >= 3, "Добавьте заметки к 3 операциям", TrophyTier.BRONZE),
             Badge("🔥", "3 дня подряд", best >= 3, "Ведите учёт 3 дня без перерыва", TrophyTier.BRONZE),
             Badge("📋", "План месяца", planMonths >= 1, "Составьте первый план бюджета", TrophyTier.BRONZE),
-            Badge("🧘", "День без трат", zeroSpendDay, "Проведите хотя бы 1 день без единого расхода", TrophyTier.BRONZE),
+            Badge("🧘", "День без трат", zeroSpendDay, "Подтвердите хотя бы 1 день без единого расхода", TrophyTier.BRONZE),
             Badge("🛒", "Разнообразие", expenseCategories.size >= 5, "Используйте 5 разных категорий расходов", TrophyTier.BRONZE),
             Badge("☑️", "Первый платёж", paidOps >= 1, "Отметьте первый обязательный платёж", TrophyTier.BRONZE),
             Badge("✅", "Платежи в срок", paidOps >= 3, "Отметьте 3 обязательных платежа", TrophyTier.BRONZE),
             Badge("👨‍👩‍👧", "Командная работа", persons.size >= 2, "Добавьте операции от 2 и более участников", TrophyTier.BRONZE),
             Badge("🔄", "Первый перевод", hasTransfer, "Сделайте перевод между своими счетами", TrophyTier.BRONZE),
             Badge("💳", "Два счёта", accounts.size >= 2, "Ведите учёт по 2 и более счетам", TrophyTier.BRONZE),
-            Badge("🌿", "Выходной без трат", weekendZeroSpend, "Проведите субботу или воскресенье без расходов", TrophyTier.BRONZE),
+            Badge("🌿", "Выходной без трат", weekendZeroSpend, "Подтвердите субботу или воскресенье без расходов", TrophyTier.BRONZE),
 
             // Серебро (+30 XP) — уверенная финансовая дисциплина
             Badge("⚡", "Неделя подряд", best >= 7, "Ведите учёт 7 дней подряд", TrophyTier.SILVER),
             Badge("🏆", "Железная привычка", best >= 14, "Серия из 14 дней подряд", TrophyTier.SILVER),
             Badge("✍️", "Внимание к деталям", withNotes >= 10, "Добавьте заметку к 10 операциям", TrophyTier.SILVER),
             Badge("📚", "Аккуратный архив", withNotes >= 30, "Добавьте заметки к 30 операциям", TrophyTier.SILVER),
-            Badge("📒", "25 записей", ops.size >= 25, "Зафиксируйте 25 операций", TrophyTier.SILVER),
-            Badge("🧾", "50 записей", ops.size >= 50, "Зафиксируйте 50 операций", TrophyTier.SILVER),
+            Badge("📒", "25 записей", pastOrTodayOps.size >= 25, "Зафиксируйте 25 операций", TrophyTier.SILVER),
+            Badge("🧾", "50 записей", pastOrTodayOps.size >= 50, "Зафиксируйте 50 операций", TrophyTier.SILVER),
             Badge("🗂️", "10 категорий", expenseCategories.size >= 10, "Используйте 10 разных категорий расходов", TrophyTier.SILVER),
             Badge("📆", "Два месяца плана", planMonths >= 2, "Запланируйте бюджет на 2 месяца", TrophyTier.SILVER),
             Badge("📅", "Стратег", planMonths >= 3, "Запланируйте бюджет на 3 разных месяца", TrophyTier.SILVER),
             Badge("🛡️", "Без просрочек", paidOps >= 10, "Отметьте 10 обязательных платежей", TrophyTier.SILVER),
-            Badge("🐷", "Накопитель", saver, "Отложите от 10% дохода за месяц", TrophyTier.SILVER),
+            Badge("🐷", "Накопитель", saver, "Закройте месяц с экономией от 10% дохода", TrophyTier.SILVER),
             Badge("📈", "Стабильный доход", incomeMonths >= 3, "Зафиксируйте доходы в 3 разных месяцах", TrophyTier.SILVER),
-            Badge("🍃", "3 дня без трат", zeroSpendDays >= 3, "Проведите 3 дня без единого расхода", TrophyTier.SILVER),
+            Badge("🍃", "3 дня без трат", zeroSpendDays >= 3, "Подтвердите 3 дня без единого расхода", TrophyTier.SILVER),
 
             // Золото (+90 XP) — мастерство бюджета
             Badge("💎", "Месяц дисциплины", best >= 30, "Серия из 30 дней подряд", TrophyTier.GOLD),
             Badge("🌟", "2 месяца подряд", best >= 60, "Серия из 60 дней подряд", TrophyTier.GOLD),
             Badge("☀️", "100 дней подряд", best >= 100, "Ведите учёт 100 дней без перерыва", TrophyTier.GOLD),
-            Badge("💯", "100 записей", ops.size >= 100, "Зафиксируйте 100 операций", TrophyTier.GOLD),
-            Badge("🚀", "Профи учёта", ops.size >= 250, "Зафиксируйте 250 операций", TrophyTier.GOLD),
-            Badge("🏛️", "500 записей", ops.size >= 500, "Зафиксируйте 500 операций", TrophyTier.GOLD),
+            Badge("💯", "100 записей", pastOrTodayOps.size >= 100, "Зафиксируйте 100 операций", TrophyTier.GOLD),
+            Badge("🚀", "Профи учёта", pastOrTodayOps.size >= 250, "Зафиксируйте 250 операций", TrophyTier.GOLD),
+            Badge("🏛️", "500 записей", pastOrTodayOps.size >= 500, "Зафиксируйте 500 операций", TrophyTier.GOLD),
             Badge("🗓️", "Полгода плана", planMonths >= 6, "Запланируйте бюджет на 6 месяцев", TrophyTier.GOLD),
             Badge("🗓", "Год с бюджетом", planMonths >= 12, "Запланируйте бюджет на 12 месяцев", TrophyTier.GOLD),
             Badge("🎯", "В рамках плана", keptPlan, "Закройте месяц без превышения плана", TrophyTier.GOLD),
-            Badge("👑", "Супер-копилка", superSaver, "Отложите от 25% дохода за месяц", TrophyTier.GOLD),
-            Badge("🕊️", "Мастер экономии", zeroSpendDays >= 10, "Проведите 10 дней без единого расхода", TrophyTier.GOLD)
+            Badge("👑", "Супер-копилка", superSaver, "Закройте месяц с экономией от 25% дохода", TrophyTier.GOLD),
+            Badge("🕊️", "Мастер экономии", zeroSpendDays >= 10, "Подтвердите 10 дней без единого расхода", TrophyTier.GOLD)
         )
 
         val allUnlocked = coreBadges.all { it.unlocked }
@@ -205,7 +206,7 @@ object Game {
 
         val badgeXp = badges.filter { it.unlocked }.sumOf { it.tier.xp }
         val noSpendXp = verifiedNoSpendEpochs.size * 20
-        val xp = ops.size * 10 + paidOps * 15 + planMonths * 100 + streak * 5 + noSpendXp + badgeXp
+        val xp = pastOrTodayOps.size * 10 + paidOps * 15 + planMonths * 100 + best * 5 + noSpendXp + badgeXp
         val level = xp / XP_PER_LEVEL + 1
         val idx = (level - 1).coerceAtMost(titles.size - 1)
 

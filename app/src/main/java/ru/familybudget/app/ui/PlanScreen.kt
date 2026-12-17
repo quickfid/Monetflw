@@ -424,11 +424,12 @@ fun PlanEditor(vm: BudgetViewModel, ym: YearMonth) {
     val cur = settings.currency
     val names = remember(categories) { Plans.orderedExpenseCategories(categories) }
     val suggestion = remember(plans, categories, ym) { Plans.suggest(plans, categories, ym) }
-    val values = remember(ym, names) {
-        mutableStateMapOf<String, String>().apply {
-            names.forEach { n ->
+    val values = remember(ym) { mutableStateMapOf<String, String>() }
+    androidx.compose.runtime.LaunchedEffect(ym, names, suggestion) {
+        names.forEach { n ->
+            if (values[n].isNullOrBlank()) {
                 val v = suggestion[n] ?: 0L
-                put(n, if (v > 0) Fmt.plain(v) else "")
+                if (v > 0L) values[n] = Fmt.plain(v)
             }
         }
     }
@@ -436,8 +437,9 @@ fun PlanEditor(vm: BudgetViewModel, ym: YearMonth) {
         mutableStateOf(if (settings.monthlyIncome > 0) Fmt.plain(settings.monthlyIncome) else "")
     }
     val incomeCents = Fmt.parseCents(income) ?: 0L
+    val totalIncomeWithAllowance = incomeCents + settings.fixedAllowance
     val total = names.sumOf { Fmt.parseCents(values[it].orEmpty()) ?: 0L }
-    val free = incomeCents - total
+    val free = totalIncomeWithAllowance - total
 
     BackHandler { vm.closePlan() }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -450,11 +452,18 @@ fun PlanEditor(vm: BudgetViewModel, ym: YearMonth) {
                 Icon(AppIcons.Plan, contentDescription = null, modifier = Modifier.size(22.dp))
                 Text("План · " + Fmt.monthTitle(ym), style = MaterialTheme.typography.titleLarge)
             }
-            MoneyField(income, { income = it }, "Доход в месяц, $cur")
+            MoneyField(income, { income = it }, "Основной доход в месяц, $cur")
+            if (settings.fixedAllowance > 0L) {
+                Text(
+                    "+ фиксированное пособие ${Fmt.money(settings.fixedAllowance, cur, false)} учтётся автоматически",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             PlanFields(names, values, cur, settings.categoryIcons)
-            Banner("Итого", if (incomeCents > 0 && free < 0) Tone.EXPENSE else Tone.INCOME) {
+            Banner("Итого", if (totalIncomeWithAllowance > 0 && free < 0) Tone.EXPENSE else Tone.INCOME) {
                 KeyValueRow("План", Fmt.money(total, cur, false))
-                if (incomeCents > 0) {
+                if (totalIncomeWithAllowance > 0) {
                     KeyValueRow(if (free >= 0) "Свободно" else "Не хватает", Fmt.money(kotlin.math.abs(free), cur, false))
                 }
             }

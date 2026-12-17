@@ -13,6 +13,7 @@ import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
+import java.time.YearMonth
 import java.util.concurrent.TimeUnit
 
 /**
@@ -22,6 +23,7 @@ import java.util.concurrent.TimeUnit
  */
 object SheetsSync {
     private const val BATCH_SIZE = 100
+    private val whitespaceRegex = Regex("[\\s\\u00A0\\u202F\\u2009]+")
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -79,36 +81,45 @@ object SheetsSync {
         var deletedSent = 0
         var upsertedSent = 0
 
-        // 1. Пакетная отправка tombstone'ов (мягких удалений) за 1 запрос с fallback на одиночный deleteOperation
-        if (toDelete.isNotEmpty()) {
-            val batchRes = try {
-                postDeleteBatch(toDelete, settings)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                return@withContext PushOutcome(false, "Нет связи при удалении: ${e.localizedMessage ?: "ошибка сети"}")
-            }
-            if (batchRes.ok) {
-                for (op in toDelete) dao.deleteOperation(op)
-                deletedSent = toDelete.size
-            } else if (batchRes.unknownAction) {
-                for (op in toDelete) {
-                    val res = try {
-                        postDelete(op, settings)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        return@withContext PushOutcome(false, "Удалено $deletedSent из ${toDelete.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
-                    }
-                    if (res.ok || res.unknownAction || res.error.contains("invalid_request_id", ignoreCase = true)) {
-                        dao.deleteOperation(op)
-                        deletedSent++
-                    } else {
-                        return@withContext PushOutcome(false, "Ошибка удаления: ${res.error}")
-                    }
+        // 1. Пакетная отправка tombstone'ов (мягких удалений) пачками по BATCH_SIZE с fallback на одиночный deleteOperation
+        var useDeleteBatch = true
+        for (chunk in toDelete.chunked(BATCH_SIZE)) {
+            if (useDeleteBatch) {
+                val batchRes = try {
+                    postDeleteBatch(chunk, settings)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext PushOutcome(false, "Удалено $deletedSent из ${toDelete.size}. Нет связи при удалении: ${e.localizedMessage ?: "ошибка сети"}")
                 }
-            } else {
-                return@withContext PushOutcome(false, "Ошибка удаления: ${batchRes.error}")
+                if (batchRes.ok) {
+                    db.withTransaction {
+                        for (op in chunk) dao.hardDeleteIfUnchanged(op.id, op.updatedAt)
+                    }
+                    deletedSent += chunk.size
+                    continue
+                } else if (batchRes.unknownAction) {
+                    useDeleteBatch = false
+                } else {
+                    return@withContext PushOutcome(false, "Ошибка удаления: ${batchRes.error}")
+                }
+            }
+            for (op in chunk) {
+                val res = try {
+                    postDelete(op, settings)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    return@withContext PushOutcome(false, "Удалено $deletedSent из ${toDelete.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
+                }
+                if (res.unknownAction) {
+                    return@withContext PushOutcome(false, "Скрипт в таблице не поддерживает удаление операций. Обновите Code.gs.")
+                } else if (res.ok || res.error.contains("invalid_request_id", ignoreCase = true)) {
+                    dao.hardDeleteIfUnchanged(op.id, op.updatedAt)
+                    deletedSent++
+                } else {
+                    return@withContext PushOutcome(false, "Ошибка удаления: ${res.error}")
+                }
             }
         }
 
@@ -124,8 +135,9 @@ object SheetsSync {
                     return@withContext PushOutcome(false, "Отправлено $upsertedSent из ${toUpsert.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
                 }
                 if (batchRes.ok) {
-                    val ids = chunk.map { it.id }
-                    db.withTransaction { dao.markSyncedBatch(ids) }
+                    db.withTransaction {
+                        for (op in chunk) dao.markSyncedIfUnchanged(op.id, op.updatedAt)
+                    }
                     upsertedSent += chunk.size
                     continue
                 } else if (batchRes.unknownAction) {
@@ -135,25 +147,31 @@ object SheetsSync {
                 }
             }
             // Fallback на одиночные запросы для старой версии Code.gs
-            val syncedIds = mutableListOf<Long>()
+            val syncedOps = mutableListOf<Operation>()
             for (op in chunk) {
                 val res = try {
                     postSingle(op, settings)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    if (syncedIds.isNotEmpty()) db.withTransaction { dao.markSyncedBatch(syncedIds) }
+                    if (syncedOps.isNotEmpty()) {
+                        db.withTransaction { for (sOp in syncedOps) dao.markSyncedIfUnchanged(sOp.id, sOp.updatedAt) }
+                    }
                     return@withContext PushOutcome(false, "Отправлено $upsertedSent из ${toUpsert.size}. Нет связи: ${e.localizedMessage ?: "ошибка сети"}")
                 }
                 if (res.ok) {
-                    syncedIds.add(op.id)
+                    syncedOps.add(op)
                     upsertedSent++
                 } else {
-                    if (syncedIds.isNotEmpty()) db.withTransaction { dao.markSyncedBatch(syncedIds) }
+                    if (syncedOps.isNotEmpty()) {
+                        db.withTransaction { for (sOp in syncedOps) dao.markSyncedIfUnchanged(sOp.id, sOp.updatedAt) }
+                    }
                     return@withContext PushOutcome(false, "Отправлено $upsertedSent из ${toUpsert.size}. ${res.error}")
                 }
             }
-            if (syncedIds.isNotEmpty()) db.withTransaction { dao.markSyncedBatch(syncedIds) }
+            if (syncedOps.isNotEmpty()) {
+                db.withTransaction { for (sOp in syncedOps) dao.markSyncedIfUnchanged(sOp.id, sOp.updatedAt) }
+            }
         }
 
         val summary = buildString {
@@ -173,21 +191,28 @@ object SheetsSync {
         dao: BudgetDao,
         settings: AppSettings,
         sinceMs: Long = 0L,
-        onServerTime: (Long) -> Unit = {}
+        onServerTime: (Long) -> Unit = {},
+        onRemoteDeleted: suspend (Operation) -> Unit = {}
     ): String = withContext(Dispatchers.IO) {
         if (settings.apiUrl.isBlank() || settings.token.isBlank()) {
             return@withContext "Синхронизация не настроена: укажите URL и токен."
         }
         try {
-            val mandatoryTotal = dao.mandatoryOnce().sumOf { it.amountCents }
-            val freeBudgetRub = if (settings.monthlyIncome > 0L) {
-                (settings.monthlyIncome - mandatoryTotal).coerceAtLeast(0L) / 100L
+            val nowYm = YearMonth.now()
+            val mandatoryTotal = dao.mandatoryOnce()
+                .filter { settings.isMandatoryActive(it.name, nowYm) }
+                .sumOf { it.amountCents }
+            val totalIncomeCents = (settings.monthlyIncome + settings.fixedAllowance).coerceAtLeast(0L)
+            val freeBudgetRub = if (totalIncomeCents > 0L) {
+                (totalIncomeCents - mandatoryTotal).coerceAtLeast(0L) / 100L
             } else 0L
             val payload = JSONObject().apply {
                 put("token", settings.token)
                 put("action", "getOperations")
                 // Запас 2 минуты, чтобы операции из ВК-бота, записанные в момент предыдущего синка, никогда не пропускались
                 if (sinceMs > 120_000L) put("since", sinceMs - 120_000L)
+                if (totalIncomeCents > 0L) put("monthlyIncomeRub", totalIncomeCents / 100L)
+                put("mandatoryTotalRub", mandatoryTotal / 100L)
                 if (freeBudgetRub > 0L) put("monthlyBudgetRub", freeBudgetRub)
             }
             val request = Request.Builder().url(settings.apiUrl)
@@ -209,22 +234,32 @@ object SheetsSync {
                 val serverTime = json.optLong("serverTime", System.currentTimeMillis())
                 val arr = json.optJSONArray("operations") ?: return@withContext "В таблице пока нет операций."
 
+                // Дедуплицируем ответ по uid (на случай дублей в таблице): побеждает запись с большим updatedAt или последняя по порядку
+                val dedupedByUid = LinkedHashMap<String, JSONObject>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val uid = optStr(item, "uid")
+                    if (uid.isEmpty()) continue
+                    val prev = dedupedByUid[uid]
+                    if (prev == null || item.optLong("updatedAt", 0L) >= prev.optLong("updatedAt", 0L)) {
+                        dedupedByUid[uid] = item
+                    }
+                }
+
                 var updated = 0
                 var added = 0
                 var removed = 0
+                val remotelyDeletedActive = ArrayList<Operation>()
 
                 db.withTransaction {
                     // Читаем из базы только те операции, что пришли в ответе (SQLite ограничивает число параметров).
-                    val remoteUids = (0 until arr.length())
-                        .mapNotNull { arr.optJSONObject(it)?.optString("uid")?.trim()?.takeIf { u -> u.isNotEmpty() } }
-                        .distinct()
+                    val remoteUids = dedupedByUid.keys.toList()
                     val existingByUid = remoteUids.chunked(500)
                         .flatMap { dao.operationsByUids(it) }
                         .associateBy { it.uid }
-                    for (i in 0 until arr.length()) {
-                        val item = arr.optJSONObject(i) ?: continue
-                        val uid = item.optString("uid").trim()
-                        if (uid.isEmpty()) continue
+                        .toMutableMap()
+
+                    for ((uid, item) in dedupedByUid) {
                         val remoteUpdatedAt = item.optLong("updatedAt", 0L)
                         val remoteDeleted = item.optBoolean("deleted", false)
                         val existing = existingByUid[uid]
@@ -237,22 +272,31 @@ object SheetsSync {
                         if (remoteDeleted) {
                             if (existing != null) {
                                 dao.deleteOperation(existing)
+                                existingByUid.remove(uid)
+                                if (!existing.deleted) remotelyDeletedActive.add(existing)
                                 removed++
                             }
                             continue
                         }
 
-                        val dateStr = item.optString("date").trim()
-                        val type = item.optString("type").trim()
+                        val dateStr = optStr(item, "date")
+                        val type = optStr(item, "type")
                         val amountCents = parseRemoteCents(item.opt("amount"))
-                        if (dateStr.isEmpty() || amountCents <= 0L) continue
+                        if (dateStr.isEmpty() || type !in OpType.all || amountCents <= 0L) continue
                         val epochDay = try { LocalDate.parse(dateStr).toEpochDay() } catch (e: Exception) { continue }
                         val transfer = type == OpType.TRANSFER
-                        val category = item.optString("category").trim()
-                        val comment = item.optString("comment").trim()
-                        val person = item.optString("person").trim()
-                        val account = if (transfer) item.optString("sourceAccount").trim() else item.optString("paymentMethod").trim()
-                        val destAccount = if (transfer) item.optString("destinationAccount").trim() else ""
+                        val rawCategory = optStr(item, "category")
+                        val category = if (transfer && (rawCategory.isEmpty() || rawCategory.equals("Перевод", ignoreCase = true)) &&
+                            existing != null && existing.category.isNotBlank() && !existing.category.equals("Перевод", ignoreCase = true)
+                        ) {
+                            existing.category
+                        } else {
+                            rawCategory
+                        }
+                        val comment = optStr(item, "comment")
+                        val person = optStr(item, "person")
+                        val account = if (transfer) optStr(item, "sourceAccount") else optStr(item, "paymentMethod")
+                        val destAccount = if (transfer) optStr(item, "destinationAccount") else ""
                         val effectiveUpd = if (remoteUpdatedAt > 0L) remoteUpdatedAt else serverTime
 
                         if (existing != null) {
@@ -272,29 +316,33 @@ object SheetsSync {
                             )
                             if (next != existing) {
                                 dao.updateOperation(next)
+                                existingByUid[uid] = next
                                 updated++
                             }
                         } else {
-                            dao.insertOperation(
-                                Operation(
-                                    uid = uid,
-                                    date = epochDay,
-                                    amountCents = amountCents,
-                                    type = type,
-                                    category = category,
-                                    comment = comment,
-                                    account = account,
-                                    destAccount = destAccount,
-                                    person = person,
-                                    synced = true,
-                                    createdAt = effectiveUpd,
-                                    updatedAt = effectiveUpd,
-                                    deleted = false
-                                )
+                            val insertedOp = Operation(
+                                uid = uid,
+                                date = epochDay,
+                                amountCents = amountCents,
+                                type = type,
+                                category = category,
+                                comment = comment,
+                                account = account,
+                                destAccount = destAccount,
+                                person = person,
+                                synced = true,
+                                createdAt = effectiveUpd,
+                                updatedAt = effectiveUpd,
+                                deleted = false
                             )
+                            val newId = dao.insertOperation(insertedOp)
+                            existingByUid[uid] = insertedOp.copy(id = newId)
                             added++
                         }
                     }
+                }
+                for (deletedOp in remotelyDeletedActive) {
+                    onRemoteDeleted(deletedOp)
                 }
                 onServerTime(serverTime)
                 buildString {
@@ -316,14 +364,15 @@ object SheetsSync {
         dao: BudgetDao,
         settings: AppSettings,
         sinceMs: Long = 0L,
-        onServerTime: (Long) -> Unit = {}
+        onServerTime: (Long) -> Unit = {},
+        onRemoteDeleted: suspend (Operation) -> Unit = {}
     ): String {
         if (settings.apiUrl.isBlank() || settings.token.isBlank()) {
             return "Синхронизация не настроена: укажите URL и токен."
         }
         val pushOutcome = pushWithStatus(db, dao, settings)
         if (!pushOutcome.ok) return pushOutcome.message
-        val pullMsg = pull(db, dao, settings, sinceMs, onServerTime)
+        val pullMsg = pull(db, dao, settings, sinceMs, onServerTime, onRemoteDeleted)
         return "${pushOutcome.message} $pullMsg"
     }
 
@@ -352,9 +401,13 @@ object SheetsSync {
         }
     }
 
+    private fun optStr(obj: JSONObject, key: String): String =
+        if (obj.isNull(key)) "" else obj.optString(key, "").trim()
+
     internal fun parseRemoteCents(raw: Any?): Long {
         if (raw == null || raw == JSONObject.NULL) return 0L
-        val str = raw.toString().trim().replace(',', '.')
+        val str = raw.toString().replace(whitespaceRegex, "").replace(',', '.')
+        if (str.isEmpty()) return 0L
         return try {
             BigDecimal(str).movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact()
         } catch (_: Exception) {
@@ -362,25 +415,29 @@ object SheetsSync {
         }
     }
 
-    private fun opToJson(op: Operation): JSONObject {
+    private fun opToJson(op: Operation, settings: AppSettings): JSONObject {
         val transfer = op.type == OpType.TRANSFER
+        val fallbackPerson = settings.persons.firstOrNull().orEmpty().trim().ifBlank { "Я" }
+        val safeCategory = op.category.trim().ifBlank {
+            if (transfer) "Перевод" else "Прочие расходы"
+        }
         return JSONObject().apply {
             put("requestId", op.uid)
             put("date", LocalDate.ofEpochDay(op.date).toString())
             put("amount", BigDecimal.valueOf(op.amountCents, 2).toPlainString())
             put("type", op.type)
-            put("category", if (transfer) "Перевод" else op.category)
+            put("category", safeCategory)
             put("comment", op.comment)
-            put("person", op.person)
-            put("paymentMethod", if (transfer) "" else op.account)
-            put("sourceAccount", if (transfer) op.account else "")
-            put("destinationAccount", if (transfer) op.destAccount else "")
+            put("person", op.person.trim().ifBlank { fallbackPerson })
+            put("paymentMethod", if (transfer) "" else op.account.trim())
+            put("sourceAccount", if (transfer) op.account.trim() else "")
+            put("destinationAccount", if (transfer) op.destAccount.trim() else "")
         }
     }
 
     private fun postBatch(ops: List<Operation>, settings: AppSettings): Result {
         val arr = JSONArray()
-        ops.forEach { arr.put(opToJson(it)) }
+        ops.forEach { arr.put(opToJson(it, settings)) }
         val payload = JSONObject().apply {
             put("token", settings.token)
             put("action", "addOperations")
@@ -390,7 +447,7 @@ object SheetsSync {
     }
 
     private fun postSingle(op: Operation, settings: AppSettings): Result {
-        val payload = opToJson(op).apply {
+        val payload = opToJson(op, settings).apply {
             put("token", settings.token)
             put("action", "addOperation")
         }

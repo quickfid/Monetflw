@@ -144,11 +144,26 @@ interface BudgetDao {
     @Delete
     suspend fun deleteOperation(op: Operation)
 
+    @Query("SELECT COUNT(*) FROM operations WHERE synced = 0")
+    fun unsyncedCount(): Flow<Int>
+
+    @Query("SELECT * FROM operations WHERE id = :id LIMIT 1")
+    suspend fun operationById(id: Long): Operation?
+
+    @Query("SELECT * FROM operations WHERE uid = :uid LIMIT 1")
+    suspend fun operationByUid(uid: String): Operation?
+
     @Query("UPDATE operations SET deleted = 1, synced = 0, updatedAt = :updatedAt WHERE id = :id")
     suspend fun softDeleteOperation(id: Long, updatedAt: Long = System.currentTimeMillis())
 
+    @Query("UPDATE operations SET deleted = 1, synced = 0, updatedAt = :updatedAt WHERE id = :id AND deleted = 0")
+    suspend fun softDeleteOperationIfActive(id: Long, updatedAt: Long = System.currentTimeMillis()): Int
+
     @Query("UPDATE operations SET deleted = 0, synced = 0, updatedAt = :updatedAt WHERE id = :id")
     suspend fun restoreOperation(id: Long, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE operations SET deleted = 0, synced = 0, updatedAt = :updatedAt WHERE id = :id AND deleted = 1")
+    suspend fun restoreOperationIfDeleted(id: Long, updatedAt: Long = System.currentTimeMillis()): Int
 
     @Query("SELECT * FROM operations WHERE synced = 0 ORDER BY date, id")
     suspend fun unsynced(): List<Operation>
@@ -166,6 +181,12 @@ interface BudgetDao {
     @Query("UPDATE operations SET synced = 1 WHERE id = :id")
     suspend fun markSynced(id: Long)
 
+    @Query("UPDATE operations SET synced = 1 WHERE id = :id AND updatedAt = :expectedUpdatedAt AND deleted = 0")
+    suspend fun markSyncedIfUnchanged(id: Long, expectedUpdatedAt: Long): Int
+
+    @Query("DELETE FROM operations WHERE id = :id AND updatedAt = :expectedUpdatedAt AND deleted = 1")
+    suspend fun hardDeleteIfUnchanged(id: Long, expectedUpdatedAt: Long): Int
+
     @Query("UPDATE operations SET synced = 1 WHERE id IN (:ids)")
     suspend fun markSyncedBatch(ids: List<Long>)
 
@@ -178,17 +199,17 @@ interface BudgetDao {
     @Query("UPDATE operations SET deleted = 1, synced = 0, updatedAt = :updatedAt WHERE mandatoryId = :mandatoryId AND deleted = 0 AND date >= :fromDay AND date <= :toDay")
     suspend fun softDeleteMandatoryInRange(mandatoryId: Long, fromDay: Long, toDay: Long, updatedAt: Long = System.currentTimeMillis())
 
-    @Query("UPDATE operations SET category = :newName WHERE category = :oldName")
-    suspend fun renameCategoryInOperations(oldName: String, newName: String)
+    @Query("UPDATE operations SET category = :newName, synced = 0, updatedAt = :updatedAt WHERE category = :oldName")
+    suspend fun renameCategoryInOperations(oldName: String, newName: String, updatedAt: Long = System.currentTimeMillis())
 
     @Query("UPDATE mandatory SET category = :newName WHERE category = :oldName")
     suspend fun renameCategoryInMandatory(oldName: String, newName: String)
 
-    @Query("UPDATE operations SET account = :newName WHERE account = :oldName")
-    suspend fun renameAccountInOperations(oldName: String, newName: String)
+    @Query("UPDATE operations SET account = :newName, synced = 0, updatedAt = :updatedAt WHERE account = :oldName")
+    suspend fun renameAccountInOperations(oldName: String, newName: String, updatedAt: Long = System.currentTimeMillis())
 
-    @Query("UPDATE operations SET destAccount = :newName WHERE destAccount = :oldName")
-    suspend fun renameDestAccountInOperations(oldName: String, newName: String)
+    @Query("UPDATE operations SET destAccount = :newName, synced = 0, updatedAt = :updatedAt WHERE destAccount = :oldName")
+    suspend fun renameDestAccountInOperations(oldName: String, newName: String, updatedAt: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM operations")
     suspend fun clearOperations()
@@ -218,7 +239,7 @@ interface BudgetDao {
     @Query("DELETE FROM plans")
     suspend fun clearAllPlans()
 
-    @Insert
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertPlans(list: List<PlanItem>)
 
     @Query("DELETE FROM plans WHERE category = :oldName AND EXISTS (SELECT 1 FROM plans p2 WHERE p2.ym = plans.ym AND p2.category = :newName)")
@@ -236,6 +257,9 @@ interface BudgetDao {
 
     @Query("SELECT * FROM deposits ORDER BY id")
     suspend fun depositsOnce(): List<Deposit>
+
+    @Query("SELECT * FROM deposits WHERE id = :id LIMIT 1")
+    suspend fun depositById(id: Long): Deposit?
 
     @Insert
     suspend fun insertDeposit(d: Deposit): Long
@@ -266,6 +290,9 @@ interface BudgetDao {
 
     @Query("DELETE FROM interest_entries WHERE depositId = :depositId AND manual = 0")
     suspend fun clearAutoInterest(depositId: Long)
+
+    @Query("DELETE FROM interest_entries WHERE depositId = :depositId AND manual = 0 AND ym > :baselineYm")
+    suspend fun clearAutoInterestAfter(depositId: Long, baselineYm: String)
 
     @Query("DELETE FROM interest_entries")
     suspend fun clearAllInterest()

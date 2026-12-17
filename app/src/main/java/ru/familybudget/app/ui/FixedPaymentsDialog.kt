@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -31,14 +32,16 @@ fun FixedPaymentsDialog(vm: BudgetViewModel, ym: YearMonth) {
     val categories by vm.categories.collectAsState()
     val plans by vm.plans.collectAsState()
     val mandatory by vm.mandatory.collectAsState()
-    val cur = vm.settings.collectAsState().value.currency
+    val settings by vm.settings.collectAsState()
+    val cur = settings.currency
     val names = remember(categories) { Plans.orderedExpenseCategories(categories).filter { Fmt.isBill(it) } }
     val suggestion = remember(plans, categories, ym) { Plans.suggest(plans, categories, ym) }
-    val values = remember(ym, names) {
-        mutableStateMapOf<String, String>().apply {
-            names.forEach { n ->
-                val v = suggestion[n] ?: mandatory.firstOrNull { it.category == n }?.amountCents ?: 0L
-                put(n, if (v > 0) Fmt.plain(v) else "")
+    val values = remember(ym) { mutableStateMapOf<String, String>() }
+    LaunchedEffect(ym, names, suggestion, mandatory) {
+        names.forEach { n ->
+            if (values[n].isNullOrBlank()) {
+                val v = suggestion[n] ?: mandatory.firstOrNull { it.category.equals(n, ignoreCase = true) }?.amountCents ?: 0L
+                if (v > 0L) values[n] = Fmt.plain(v)
             }
         }
     }
@@ -53,7 +56,7 @@ fun FixedPaymentsDialog(vm: BudgetViewModel, ym: YearMonth) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Суммы изменились? Поправьте.", fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                PlanFields(names, values, cur)
+                PlanFields(names, values, cur, settings.categoryIcons)
             }
         },
         confirmButton = {

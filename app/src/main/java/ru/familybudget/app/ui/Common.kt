@@ -335,6 +335,8 @@ fun DateField(epochDay: Long, onChange: (Long) -> Unit, modifier: Modifier = Mod
     }
 }
 
+private val moneyFieldRegex = Regex("^\\d{0,10}([.,]\\d{0,2})?$")
+
 /** Визуально разделяет тысячи пробелами при вводе суммы: 14000 -> 14 000. */
 private object ThousandsVisualTransformation : VisualTransformation {
     override fun filter(text: AnnotatedString): TransformedText {
@@ -343,6 +345,7 @@ private object ThousandsVisualTransformation : VisualTransformation {
         val sepIdx = raw.indexOfFirst { it == '.' || it == ',' }
         val intPart = if (sepIdx >= 0) raw.substring(0, sepIdx) else raw
         val fracPart = if (sepIdx >= 0) raw.substring(sepIdx) else ""
+        val signOffset = if (intPart.startsWith('-') || intPart.startsWith('−')) 1 else 0
 
         val sb = StringBuilder()
         val origToTrans = IntArray(raw.length + 1)
@@ -350,7 +353,7 @@ private object ThousandsVisualTransformation : VisualTransformation {
 
         val len = intPart.length
         for (i in 0 until len) {
-            if (i > 0 && (len - i) % 3 == 0) {
+            if (i > signOffset && (len - i) % 3 == 0) {
                 sb.append(' ')
                 transToOrig.add(i)
             }
@@ -382,8 +385,12 @@ fun MoneyField(value: String, onChange: (String) -> Unit, label: String, modifie
     OutlinedTextField(
         value = value,
         onValueChange = { v ->
-            val cleaned = v.replace(" ", "").replace("\u00A0", "")
-            if (Regex("^\\d{0,10}([.,]\\d{0,2})?$").matches(cleaned)) onChange(cleaned)
+            val cleaned = v
+                .replace(" ", "")
+                .replace("\u00A0", "")
+                .replace("\u202F", "")
+                .replace("\u2009", "")
+            if (moneyFieldRegex.matches(cleaned)) onChange(cleaned)
         },
         label = { Text(label) },
         visualTransformation = ThousandsVisualTransformation,

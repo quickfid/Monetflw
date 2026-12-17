@@ -4,7 +4,9 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.security.InvalidKeyException
 import java.security.KeyStore
+import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -16,11 +18,13 @@ import javax.crypto.spec.GCMParameterSpec
  */
 class SecretStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    private val keyLock = Any()
 
     fun get(name: String): String? {
         val raw = prefs.getString(name, null) ?: return null
         return runCatching {
             val data = Base64.decode(raw, Base64.NO_WRAP)
+            if (data.size <= IV_SIZE) return null
             val iv = data.copyOfRange(0, IV_SIZE)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
@@ -28,19 +32,44 @@ class SecretStore(context: Context) {
         }.getOrNull()
     }
 
-    fun put(name: String, value: String) {
+    fun put(name: String, value: String): Boolean {
         val encoded = runCatching {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, key())
-            val iv = cipher.iv
-            Base64.encodeToString(iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
-        }.getOrNull() ?: return
+            encrypt(value, resetKeyOnInvalid = true)
+        }.getOrNull() ?: return false
         prefs.edit().putString(name, encoded).apply()
+        return true
     }
 
-    private fun key(): SecretKey {
+    private fun encrypt(value: String, resetKeyOnInvalid: Boolean): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        try {
+            cipher.init(Cipher.ENCRYPT_MODE, key())
+        } catch (e: Exception) {
+            if (resetKeyOnInvalid && (e is InvalidKeyException || e is UnrecoverableKeyException)) {
+                resetKey()
+                cipher.init(Cipher.ENCRYPT_MODE, key())
+            } else {
+                throw e
+            }
+        }
+        val iv = cipher.iv
+        return Base64.encodeToString(iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
+    }
+
+    private fun resetKey() = synchronized(keyLock) {
+        runCatching {
+            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            if (ks.containsAlias(ALIAS)) ks.deleteEntry(ALIAS)
+        }
+    }
+
+    private fun key(): SecretKey = synchronized(keyLock) {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val existing = runCatching { ks.getKey(ALIAS, null) as? SecretKey }.getOrNull()
+        if (existing != null) return@synchronized existing
+        if (runCatching { ks.containsAlias(ALIAS) }.getOrDefault(false)) {
+            runCatching { ks.deleteEntry(ALIAS) }
+        }
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         gen.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -49,7 +78,7 @@ class SecretStore(context: Context) {
                 .setKeySize(256)
                 .build()
         )
-        return gen.generateKey()
+        gen.generateKey()
     }
 
     private companion object {

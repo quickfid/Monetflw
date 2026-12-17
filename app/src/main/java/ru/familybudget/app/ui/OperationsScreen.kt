@@ -99,12 +99,17 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
     val list = remember(monthOps, filter, personFilter, catFilter, query, onlyDuplicates, hideMandatory, duplicateIds, mandatoryOpIds) {
         val trimmedQuery = query.trim()
-        val numericQuery = trimmedQuery.replace(" ", "").replace("\u00A0", "").replace(',', '.')
+        val numericQuery = trimmedQuery
+            .replace(" ", "")
+            .replace("\u00A0", "")
+            .replace("\u202F", "")
+            .replace("\u2009", "")
+            .replace(',', '.')
         monthOps.filter { o ->
             (catFilter == null || o.category.trim().equals(catFilter.trim(), ignoreCase = true)) &&
                 (!hideMandatory || o.id !in mandatoryOpIds) &&
                 (!onlyDuplicates || o.id in duplicateIds) &&
-                (filter == ALL || o.type == filter) &&
+                (onlyDuplicates || filter == ALL || o.type == filter) &&
                 (personFilter == ALL || o.person == personFilter) &&
                 (trimmedQuery.isBlank() ||
                     o.category.contains(trimmedQuery, ignoreCase = true) ||
@@ -342,9 +347,16 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         )
                         if (monthOps.isEmpty()) {
                             androidx.compose.material3.Button(onClick = { vm.startNew() }) { Text("Добавить операцию") }
-                        } else if (catFilter != null) {
-                            androidx.compose.material3.OutlinedButton(onClick = { vm.clearOperationsCategoryFilter() }) {
-                                Text("Показать все категории")
+                        } else if (catFilter != null || filter != ALL || personFilter != ALL || query.isNotBlank() || onlyDuplicates || hideMandatory) {
+                            androidx.compose.material3.OutlinedButton(onClick = {
+                                vm.clearOperationsCategoryFilter()
+                                filter = ALL
+                                personFilter = ALL
+                                query = ""
+                                onlyDuplicates = false
+                                hideMandatory = false
+                            }) {
+                                Text("Сбросить фильтры")
                             }
                         }
                     }

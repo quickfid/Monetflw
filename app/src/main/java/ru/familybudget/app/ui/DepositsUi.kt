@@ -42,6 +42,7 @@ import ru.familybudget.app.data.Deposit
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.SavingsGoal
 import ru.familybudget.app.logic.Deposits
+import ru.familybudget.app.logic.BudgetControl
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Stats
 import java.time.YearMonth
@@ -55,7 +56,6 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
     val mandatory by vm.mandatory.collectAsState()
     val settings by vm.settings.collectAsState()
     val ops by vm.operations.collectAsState()
-    val accountsNow by vm.accounts.collectAsState()
     val today by vm.today.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
@@ -76,18 +76,30 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
     val totalSavings = remember(infos) { infos.sumOf { it.balance } }
     val totalExpected = remember(infos) { infos.sumOf { it.expectedMonthly } }
     val totalReceived = remember(infos) { infos.sumOf { it.received } }
-    val monthlyBase = remember(settings.monthlyBudget, mandatory) {
-        val mSum = mandatory.sumOf { it.amountCents }
+    val nowYm = remember(today) { YearMonth.from(today) }
+    val nowYmKey = remember(nowYm) { nowYm.toString() }
+    val activeMandatoryNow = remember(mandatory, settings.mandatoryEndMonths, nowYm) {
+        mandatory.filter { settings.isMandatoryActive(it.name, nowYm) }
+    }
+    val monthlyBase = remember(settings.monthlyBudget, activeMandatoryNow) {
+        val mSum = activeMandatoryNow.sumOf { it.amountCents }
         if (settings.monthlyBudget > 0) settings.monthlyBudget else mSum
     }
     val cushionGoal = monthlyBase * 3L
-    val currentFreeBalance = remember(accountsNow, ops) {
-        accountsNow.sumOf { Stats.accountBalance(it, ops) }
-    }
 
-    val nowYm = remember(today) { YearMonth.from(today) }
     val monthOps = remember(ops, nowYm) { Stats.opsInMonth(ops, nowYm) }
-    val monthIncome = remember(monthOps) { monthOps.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
+    val nowMonthInterest = remember(interest, nowYmKey) {
+        interest.filter { it.ym == nowYmKey }.sumOf { it.amountCents }
+    }
+    val monthIncome = remember(monthOps, settings, nowMonthInterest) {
+        BudgetControl.computeEffectiveIncome(monthOps, settings, nowMonthInterest, isPastMonth = false)
+    }
+    val currentFreeBalance = remember(monthOps, activeMandatoryNow, monthIncome) {
+        val (_, mandOpIds) = Stats.matchMandatoryPayments(monthOps, activeMandatoryNow)
+        val mandTotal = activeMandatoryNow.sumOf { it.amountCents }
+        val freeSpent = monthOps.filter { it.type == OpType.EXPENSE && it.id !in mandOpIds }.sumOf { it.amountCents }
+        (monthIncome - mandTotal - freeSpent).coerceAtLeast(0L)
+    }
     val monthExpense = remember(monthOps) { monthOps.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
     val savedThisMonth = (monthIncome - monthExpense).coerceAtLeast(0L)
     val daysLogged = remember(monthOps) { monthOps.map { it.date }.distinct().size }
@@ -297,7 +309,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                 )
                 KeyValueRow(
                     "Покрыто месяцев",
-                    String.format(Locale.getDefault(), "%.1f из 3,0 мес.", monthsCovered),
+                    String.format(Locale.forLanguageTag("ru-RU"), "%.1f из 3,0 мес.", monthsCovered),
                     savingsColor
                 )
                 KeyValueRow("Цель (3 месяца бюджета)", money(cushionGoal, false))
@@ -353,8 +365,16 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         )
                         KeyValueRow("Накоплено", "${money(g.savedCents, false)} из ${money(g.targetCents, false)}")
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TextButton(onClick = { vm.saveGoal(g.copy(savedCents = g.savedCents + 100_000L)) }) { Text("+1 000") }
-                            TextButton(onClick = { vm.saveGoal(g.copy(savedCents = g.savedCents + 500_000L)) }) { Text("+5 000") }
+                            TextButton(onClick = {
+                                val next = g.savedCents + 100_000L
+                                val capped = if (g.targetCents > 0L) next.coerceAtMost(g.targetCents) else next
+                                vm.saveGoal(g.copy(savedCents = capped))
+                            }) { Text("+1 000 $cur") }
+                            TextButton(onClick = {
+                                val next = g.savedCents + 500_000L
+                                val capped = if (g.targetCents > 0L) next.coerceAtMost(g.targetCents) else next
+                                vm.saveGoal(g.copy(savedCents = capped))
+                            }) { Text("+5 000 $cur") }
                             TextButton(onClick = { editingGoal = g }) { Text("Изменить") }
                         }
                     }
@@ -418,6 +438,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             deposit = d,
             interest = interest,
             cur = cur,
+            hidden = hidden,
             incomeColor = incomeColor,
             onDismiss = { history = null }
         )

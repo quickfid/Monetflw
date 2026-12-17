@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -92,12 +94,12 @@ internal fun HomeInstallmentsCard(
         val monthlyCents = Fmt.parseCents(monthly) ?: 0L
         val dayNum = payDay.toIntOrNull()?.coerceIn(1, 31) ?: 10
         val pCount = paymentsCountText.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        val validEndMonth = endMonth.isBlank() || endMonth.trim().matches(Regex("^\\d{4}-\\d{2}$"))
+        val validEndMonth = endMonth.isBlank() || runCatching { YearMonth.parse(endMonth.trim()) }.isSuccess
 
         FormDialog(
             title = if (curItem == null) "Новая рассрочка / сплит" else "Рассрочка / сплит",
             onDismiss = { showInstallmentDialog = false; editInstallment = null },
-            confirmEnabled = title.isNotBlank() && debtCents > 0L && validEndMonth,
+            confirmEnabled = title.isNotBlank() && (curItem != null || debtCents > 0L) && validEndMonth,
             onConfirm = {
                 val prevPaid = curItem?.paidCents ?: 0L
                 val prevRem = curItem?.let { (it.totalDebtCents - it.paidCents).coerceAtLeast(0L) } ?: 0L
@@ -145,6 +147,7 @@ internal fun HomeInstallmentsCard(
                     value = payDay,
                     onValueChange = { if (it.length <= 2 && it.all { ch -> ch.isDigit() }) payDay = it },
                     label = { Text("Число (1–31)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
@@ -163,6 +166,7 @@ internal fun HomeInstallmentsCard(
                         }
                     },
                     label = { Text("Кол-во платежей") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.weight(1f)
                 )
