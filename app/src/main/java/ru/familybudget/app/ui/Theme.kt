@@ -1,6 +1,11 @@
 package ru.familybudget.app.ui
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -8,6 +13,8 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -265,5 +272,66 @@ fun BudgetTheme(
     }
     CompositionLocalProvider(LocalAdaptiveDark provides darkTheme) {
         MaterialTheme(colorScheme = scheme, typography = BudgetTypography, content = content)
+    }
+}
+
+/**
+ * Атмосферный многослойный фон «Aurora Mesh» с мягкими световыми пятнами под акцентную тему.
+ * Сквозь него стеклянные карточки выглядят объёмно и живо без нагрузки на батарею.
+ */
+@Composable
+fun AmbientAuroraBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val dark = LocalAdaptiveDark.current
+    val accent = LocalAccentTheme.current
+    val baseBrush = AppColors.ambientBackground()
+    val (orb1, orb2, orb3) = when (accent) {
+        "emerald" -> if (dark) Triple(Color(0x3D10B981), Color(0x330EA5E9), Color(0x2B34D399))
+            else Triple(Color(0x526EE7B7), Color(0x477DD3FC), Color(0x40A7F3D0))
+        "indigo" -> if (dark) Triple(Color(0x426366F1), Color(0x33EC4899), Color(0x2B38BDF8))
+            else Triple(Color(0x4CA5B4FC), Color(0x40F9A8D4), Color(0x4293C5FD))
+        "graphite" -> if (dark) Triple(Color(0x3364748B), Color(0x2938BDF8), Color(0x2494A3B8))
+            else Triple(Color(0x47CBD5E1), Color(0x3DBAE6FD), Color(0x3DE2E8F0))
+        "calm_glass" -> if (dark) Triple(Color(0x332DD4BF), Color(0x293B82F6), Color(0x2464748B))
+            else Triple(Color(0x4799F6E4), Color(0x40BAE6FD), Color(0x3DD1FAE5))
+        else -> if (dark) Triple(Color(0x3D14B8A6), Color(0x333B82F6), Color(0x2BF59E0B))
+            else Triple(Color(0x525EEAD4), Color(0x4793C5FD), Color(0x3DFDE68A))
+    }
+
+    Box(modifier.fillMaxSize().background(baseBrush)) {
+        Canvas(Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb1, Color.Transparent),
+                    center = Offset(w * 0.14f, h * 0.12f),
+                    radius = w * 0.78f
+                ),
+                radius = w * 0.78f,
+                center = Offset(w * 0.14f, h * 0.12f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb2, Color.Transparent),
+                    center = Offset(w * 0.88f, h * 0.34f),
+                    radius = w * 0.72f
+                ),
+                radius = w * 0.72f,
+                center = Offset(w * 0.88f, h * 0.34f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(orb3, Color.Transparent),
+                    center = Offset(w * 0.25f, h * 0.82f),
+                    radius = w * 0.68f
+                ),
+                radius = w * 0.68f,
+                center = Offset(w * 0.25f, h * 0.82f)
+            )
+        }
+        content()
     }
 }

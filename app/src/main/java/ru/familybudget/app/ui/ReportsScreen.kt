@@ -138,9 +138,24 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 if (stats.isEmpty()) {
                     EmptyHint("Пока пусто")
                 } else {
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
                         DonutChart(stats.map { it.sum.toFloat() }, AppColors.chart)
-                        Text(money(total), fontWeight = FontWeight.Bold)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                when {
+                                    showIncome -> "Доходы"
+                                    hideMandatory -> "Свободные"
+                                    else -> "Всего"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                money(total),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     stats.forEachIndexed { i, s ->
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +201,7 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             val fraction = (spent.toFloat() / limit).coerceIn(0f, 1f)
                             val over = left < 0
                             val warn = !over && fraction >= 0.85f
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(
                                         Fmt.emoji(name) + " " + name,
@@ -195,13 +210,13 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f).padding(end = 8.dp)
                                     )
-                                    Text(money(spent) + " / " + money(limit), fontSize = 13.sp)
+                                    Text(money(spent) + " / " + money(limit), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                                 }
-                                LinearProgressIndicator(
-                                    progress = { fraction },
-                                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                                GlowProgressBar(
+                                    progress = fraction,
                                     color = if (over) expenseColor else if (warn) AppColors.warning() else MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                    trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    height = 8.dp
                                 )
                                 if (isCurrentMonth && elapsed >= 5 && !over && !Fmt.isBill(name)) {
                                     val projected = Stats.projectCategory(spent, elapsed, ym.lengthOfMonth())

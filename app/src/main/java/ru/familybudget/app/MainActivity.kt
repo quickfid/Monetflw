@@ -388,20 +388,13 @@ private fun BudgetApp() {
             1 -> planMonth?.let { PlanEditor(vm, it) }
             2 -> editing?.let { OperationEditor(vm, it) }
             else -> {
-    val bgModifier = if (settings.wallpaperBackground) {
-        Modifier.fillMaxSize().background(
-            if (isDarkTheme) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.28f)
-        )
-    } else {
-        Modifier.fillMaxSize().background(AppColors.ambientBackground())
-    }
     androidx.compose.runtime.CompositionLocalProvider(
         ru.familybudget.app.ui.LocalGlassAlpha provides settings.glassOpacity,
         ru.familybudget.app.ui.LocalAccentTheme provides settings.accentTheme,
         ru.familybudget.app.ui.LocalUiStyle provides settings.uiStyle,
         androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground
     ) {
-        Box(bgModifier) {
+        val shellContent: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {
                     Scaffold(
                         containerColor = Color.Transparent,
                         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -413,61 +406,63 @@ private fun BudgetApp() {
                                         androidx.compose.ui.graphics.Brush.verticalGradient(
                                             colors = listOf(
                                                 Color.Transparent,
-                                                MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
-                                                MaterialTheme.colorScheme.background.copy(alpha = 0.94f)
+                                                MaterialTheme.colorScheme.background.copy(alpha = 0.65f),
+                                                MaterialTheme.colorScheme.background.copy(alpha = 0.92f)
                                             )
                                         )
                                     )
                             ) {
                                 Surface(
-                                    shape = RoundedCornerShape(32.dp),
+                                    shape = RoundedCornerShape(30.dp),
                                     color = Sheet.glass(),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     border = BorderStroke(1.3.dp, Sheet.glassBorderBrush()),
+                                    shadowElevation = 6.dp,
                                     modifier = Modifier
                                         .navigationBarsPadding()
-                                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 8.dp)
+                                        .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
                                 ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                        .padding(horizontal = 8.dp, vertical = 7.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     tabs.forEachIndexed { i, t ->
                                         val selected = tab == i
-                                        val circleBg by androidx.compose.animation.animateColorAsState(
-                                            targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f)
+                                        val pillBg by androidx.compose.animation.animateColorAsState(
+                                            targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = if (isDarkTheme) 0.28f else 0.16f)
                                             else Color.Transparent,
-                                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                            animationSpec = tween(240, easing = FastOutSlowInEasing),
                                             label = "tabBg_$i"
                                         )
                                         val contentTint by androidx.compose.animation.animateColorAsState(
-                                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+                                            targetValue = if (selected) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            animationSpec = tween(260, easing = FastOutSlowInEasing),
+                                            animationSpec = tween(240, easing = FastOutSlowInEasing),
                                             label = "tabTint_$i"
                                         )
                                         Column(
                                             modifier = Modifier
                                                 .weight(1f)
+                                                .clip(RoundedCornerShape(20.dp))
                                                 .bouncyClickable { tab = i }
                                                 .padding(vertical = 2.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(3.dp)
                                         ) {
                                             Surface(
-                                                modifier = Modifier.size(38.dp),
-                                                shape = CircleShape,
-                                                color = circleBg,
-                                                border = if (selected) BorderStroke(1.dp, Sheet.glassBorderBrush()) else null
+                                                modifier = Modifier.width(50.dp).height(32.dp),
+                                                shape = RoundedCornerShape(50),
+                                                color = pillBg,
+                                                border = if (selected) BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)) else null
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         t.icon,
                                                         contentDescription = t.title,
                                                         tint = contentTint,
-                                                        modifier = Modifier.size(21.dp)
+                                                        modifier = Modifier.size(20.dp)
                                                     )
                                                 }
                                             }
@@ -477,21 +472,9 @@ private fun BudgetApp() {
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                            if (settings.uiStyle == "modern") {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .width(22.dp)
-                                                        .height(2.5.dp)
-                                                        .clip(RoundedCornerShape(50))
-                                                        .background(
-                                                            if (selected) MaterialTheme.colorScheme.primary
-                                                            else Color.Transparent
-                                                        )
-                                                )
-                                            }
                                         }
                                     }
                                 }
@@ -504,7 +487,12 @@ private fun BudgetApp() {
                             enter = scaleIn(tween(200)) + fadeIn(tween(200)),
                             exit = scaleOut(tween(160)) + fadeOut(tween(160))
                         ) {
-                            FloatingActionButton(onClick = { vm.startNew() }) {
+                            FloatingActionButton(
+                                onClick = { vm.startNew() },
+                                shape = CircleShape,
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ) {
                                 Icon(AppIcons.Add, contentDescription = "Добавить операцию")
                             }
                         }
@@ -635,6 +623,16 @@ private fun BudgetApp() {
                     }
                 }
                 }
+            if (settings.wallpaperBackground) {
+                Box(
+                    Modifier.fillMaxSize().background(
+                        if (isDarkTheme) Color.Black.copy(alpha = 0.42f) else Color.White.copy(alpha = 0.28f)
+                    ),
+                    content = shellContent
+                )
+            } else {
+                ru.familybudget.app.ui.AmbientAuroraBackground(content = shellContent)
+            }
                 }
             }
         }

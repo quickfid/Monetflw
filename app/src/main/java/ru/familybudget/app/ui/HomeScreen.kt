@@ -277,9 +277,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(28.dp),
                     color = Color.Transparent,
                     border = BorderStroke(1.4.dp, Sheet.glassBorderBrush()),
+                    shadowElevation = 6.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .combinedClickable(
@@ -292,8 +293,36 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             .fillMaxWidth()
                             .background(AppColors.heroBrush())
                     ) {
+                        // Мягкий световой блик «стеклянной банковской карты»
+                        androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+                            drawCircle(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.90f, size.height * 0.08f),
+                                    radius = size.width * 0.62f
+                                ),
+                                radius = size.width * 0.62f,
+                                center = androidx.compose.ui.geometry.Offset(size.width * 0.90f, size.height * 0.08f)
+                            )
+                            drawCircle(
+                                brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                                    colors = listOf(Color(0xFF38BDF8).copy(alpha = 0.16f), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.94f),
+                                    radius = size.width * 0.50f
+                                ),
+                                radius = size.width * 0.50f,
+                                center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.94f)
+                            )
+                        }
+                        if (isModernStyle && f.cumulative.size >= 2) {
+                            HeroSpendingSparkline(
+                                points = f.cumulative,
+                                lineColor = Color.White.copy(alpha = 0.42f),
+                                modifier = Modifier.matchParentSize()
+                            )
+                        }
                         Column(
-                            Modifier.fillMaxWidth().padding(18.dp),
+                            Modifier.fillMaxWidth().padding(20.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
@@ -322,12 +351,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = statusColor.copy(alpha = 0.2f),
-                                    border = BorderStroke(0.8.dp, statusColor.copy(alpha = 0.5f))
+                                    color = statusColor.copy(alpha = 0.22f),
+                                    border = BorderStroke(0.9.dp, statusColor.copy(alpha = 0.55f))
                                 ) {
                                     Text(
                                         snap.status.badge,
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = statusColor
@@ -351,14 +380,14 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 Text(
                                     if (snap.monthlyLimit > 0L) money(animatedLeft.toLong(), false)
                                     else "Потрачено: ${money(animatedLeft.toLong(), false)}",
-                                    style = MaterialTheme.typography.headlineLarge,
+                                    style = MaterialTheme.typography.displaySmall,
                                     fontWeight = FontWeight.Bold,
                                     color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) Color(0xFFFCA5A5) else Color.White
                                 )
                                 Text(
                                     "✏️",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White.copy(alpha = 0.75f)
+                                    color = Color.White.copy(alpha = 0.78f)
                                 )
                             }
 
@@ -379,23 +408,23 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         color = Color.White
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    progress = { progress },
-                                    modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                                GlowProgressBar(
+                                    progress = progress,
                                     color = statusColor,
-                                    trackColor = Color.White.copy(alpha = 0.2f)
+                                    trackColor = Color.White.copy(alpha = 0.22f),
+                                    height = 8.dp
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         "Использовано ${BudgetControl.formatPercent(snap.usedPercent)} · Осталось ${BudgetControl.formatPercent(snap.leftPercent)}",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = Color.White.copy(alpha = 0.82f)
+                                        color = Color.White.copy(alpha = 0.84f)
                                     )
                                     if (snap.mandatoryTotal > 0L) {
                                         Text(
                                             "Обязательные отложены: ${money(snap.mandatoryTotal, false)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = Color.White.copy(alpha = 0.72f)
+                                            color = Color.White.copy(alpha = 0.74f)
                                         )
                                     }
                                 }

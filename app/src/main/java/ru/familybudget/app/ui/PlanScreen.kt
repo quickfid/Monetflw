@@ -169,11 +169,11 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                         if (totalIncome > 0) {
-                            LinearProgressIndicator(
-                                progress = { planRatio },
-                                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
+                            GlowProgressBar(
+                                progress = planRatio,
                                 color = if (free >= 0) incomeColor else expenseColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                height = 8.dp
                             )
                         }
                         Text(
@@ -212,14 +212,14 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                    Modifier.fillMaxWidth().padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -253,24 +253,16 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
                     if (plan > 0) {
-                        val animRatio by androidx.compose.animation.core.animateFloatAsState(
-                            targetValue = ratio.coerceIn(0f, 1f),
-                            animationSpec = androidx.compose.animation.core.tween(
-                                680,
-                                easing = androidx.compose.animation.core.FastOutSlowInEasing
-                            ),
-                            label = "planBar_$name"
-                        )
-                        LinearProgressIndicator(
-                            progress = { animRatio },
-                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                        GlowProgressBar(
+                            progress = ratio.coerceIn(0f, 1f),
                             color = when {
                                 over -> expenseColor
                                 exactDone -> incomeColor
                                 ratio >= 0.85f -> warnColor
                                 else -> MaterialTheme.colorScheme.primary
                             },
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                            height = 8.dp
                         )
                     }
                     Text(
