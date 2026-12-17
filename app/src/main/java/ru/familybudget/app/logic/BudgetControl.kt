@@ -419,13 +419,16 @@ object BudgetControl {
                 it.date in fromEpoch..toEpoch
         }
         val ranked = recent
-            .groupBy { it.category.trim() }
+            .groupBy { it.category.trim().lowercase() }
             .entries
             .sortedWith(
                 compareByDescending<Map.Entry<String, List<Operation>>> { it.value.size }
                     .thenByDescending { e -> e.value.sumOf { it.amountCents } }
             )
-            .map { it.key }
+            .map { e ->
+                e.value.groupingBy { it.category.trim() }.eachCount().maxByOrNull { it.value }?.key
+                    ?: e.value.first().category.trim()
+            }
 
         val out = ArrayList<String>(limit)
         val seenLower = HashSet<String>()
