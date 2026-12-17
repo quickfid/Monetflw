@@ -214,6 +214,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     KeyValueRow("Уже пришло процентов", if (hidden) money(info.received) else "+" + Fmt.money(info.received, cur), incomeColor)
                     OutlinedButton(
                         onClick = { transferPrompt = d },
+                        shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
                     ) {
                         Row(

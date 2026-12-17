@@ -54,19 +54,19 @@ internal fun AppearancePage(vm: BudgetViewModel) {
     val styles = remember { listOf("modern" to "Thermal Atelier", "classic" to "С графиком по дням") }
     val accents = remember {
         listOf(
-            Triple("vermilion", "Вермильон", Color(0xFFE63B2E)),
-            Triple("emerald", "Изумруд", Color(0xFF1E7A4D)),
-            Triple("cobalt", "Кобальт", Color(0xFF1D56B8)),
-            Triple("terracotta", "Терракота", Color(0xFFB85324)),
-            Triple("graphite", "Графит", Color(0xFF1E1E1C))
+            Triple("graphite", "Графит", Color(0xFF1A1A18)),
+            Triple("emerald", "Изумруд", Color(0xFF1B7A4B)),
+            Triple("cobalt", "Кобальт", Color(0xFF1E54A8)),
+            Triple("terracotta", "Терракота", Color(0xFFB35327)),
+            Triple("vermilion", "Вермильон", Color(0xFFD93829))
         )
     }
     val activeAccentKey = when (settings.accentTheme) {
         "emerald" -> "emerald"
         "cobalt", "ocean" -> "cobalt"
         "terracotta", "amber" -> "terracotta"
-        "graphite", "calm_glass" -> "graphite"
-        else -> "vermilion"
+        "vermilion" -> "vermilion"
+        else -> "graphite"
     }
 
     Column(
@@ -187,9 +187,9 @@ internal fun AppearancePage(vm: BudgetViewModel) {
             OutlinedButton(
                 onClick = {
                     vm.setWallpaperBackground(false)
-                    vm.setGlassOpacity(0.45f)
-                    vm.setBlurRadius(48)
-                    vm.setAccentTheme("vermilion")
+                    vm.setGlassOpacity(1f)
+                    vm.setBlurRadius(0)
+                    vm.setAccentTheme("graphite")
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Сбросить оформление к Thermal Atelier") }

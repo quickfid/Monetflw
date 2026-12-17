@@ -1,6 +1,5 @@
 package ru.familybudget.app.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -14,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -22,12 +20,11 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.R
 
-val LocalGlassAlpha = compositionLocalOf { 0.40f }
-val LocalAccentTheme = compositionLocalOf { "atelier" }
+val LocalGlassAlpha = compositionLocalOf { 1f }
+val LocalAccentTheme = compositionLocalOf { "graphite" }
 val LocalUiStyle = compositionLocalOf { "modern" }
 val LocalAdaptiveDark = compositionLocalOf { false }
 val LocalWallpaperMode = compositionLocalOf { false }
@@ -147,86 +144,72 @@ private val BudgetTypography = Typography(
 enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
 
 /**
- * Тактильные бумажные и графитовые поверхности Thermal Atelier:
- * в обычном режиме — 100% матовая бумага/картон с чёткой 1dp hairline-границей;
- * при включённом режиме системных обоев — мягкая полупрозрачность.
+ * 100% плотные матовые поверхности Thermal Atelier (без стекла и полупрозрачности).
  */
 object Sheet {
-    @Composable fun header(): Color {
-        val wp = LocalWallpaperMode.current
-        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.20f, 0.92f) else 1f
-        return if (LocalAdaptiveDark.current) Color(0xFF161614).copy(alpha = a)
-        else Color(0xFFFAF8F3).copy(alpha = a)
-    }
+    @Composable fun header(): Color =
+        if (LocalAdaptiveDark.current) Color(0xFF171715) else Color(0xFFFFFFFF)
 
-    @Composable fun glass(): Color {
-        val wp = LocalWallpaperMode.current
-        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.20f, 0.94f) else 1f
-        return if (LocalAdaptiveDark.current) Color(0xFF161614).copy(alpha = a)
-        else Color(0xFFFAF8F3).copy(alpha = a)
-    }
+    @Composable fun glass(): Color =
+        if (LocalAdaptiveDark.current) Color(0xFF171715) else Color(0xFFFFFFFF)
 
     @Composable fun border(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF2B2A26) else Color(0xFFDEDAD0)
+        if (LocalAdaptiveDark.current) Color(0xFF2B2A26) else Color(0xFFE0DDD5)
 
     @Composable fun glassBorderBrush(): Brush = SolidColor(border())
 
-    @Composable fun tone(t: Tone): Color {
-        val wp = LocalWallpaperMode.current
-        val a = if (wp) LocalGlassAlpha.current.coerceIn(0.25f, 0.94f) else 1f
-        return if (LocalAdaptiveDark.current) {
+    /** Спокойные матовые карточки: без «конфетных» цветных заливок — цвет передаётся только через текст и акцентные маркеры. */
+    @Composable fun tone(t: Tone): Color =
+        if (LocalAdaptiveDark.current) {
             when (t) {
-                Tone.NEUTRAL -> Color(0xFF161614).copy(alpha = a)
-                Tone.INCOME -> Color(0xFF16241D).copy(alpha = a)
-                Tone.EXPENSE -> Color(0xFF2A1615).copy(alpha = a)
-                Tone.WARN -> Color(0xFF282013).copy(alpha = a)
-                Tone.SAVINGS -> Color(0xFF15202B).copy(alpha = a)
+                Tone.NEUTRAL -> Color(0xFF171715)
+                Tone.INCOME -> Color(0xFF171D1A)
+                Tone.EXPENSE -> Color(0xFF1F1717)
+                Tone.WARN -> Color(0xFF1F1C15)
+                Tone.SAVINGS -> Color(0xFF161B21)
             }
         } else {
             when (t) {
-                Tone.NEUTRAL -> Color(0xFFFAF8F3).copy(alpha = a)
-                Tone.INCOME -> Color(0xFFEAF4EE).copy(alpha = a)
-                Tone.EXPENSE -> Color(0xFFFBEDEB).copy(alpha = a)
-                Tone.WARN -> Color(0xFFFBF3E4).copy(alpha = a)
-                Tone.SAVINGS -> Color(0xFFEBF2F8).copy(alpha = a)
+                Tone.NEUTRAL -> Color(0xFFFFFFFF)
+                Tone.INCOME -> Color(0xFFF7FBF8)
+                Tone.EXPENSE -> Color(0xFFFDF8F7)
+                Tone.WARN -> Color(0xFFFDFBF5)
+                Tone.SAVINGS -> Color(0xFFF7FAFD)
             }
         }
-    }
 }
 
 object AppColors {
-    /** Глубокий типографский зелёный для дохода и статуса «В норме». */
-    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF58C18B) else Color(0xFF1E7A4D)
-    /** Сигнальный вермильон — фирменный акцент Thermal Atelier. */
-    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF05A4C) else Color(0xFFE63B2E)
-    /** Типографская охра для предупреждений. */
-    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFE8A348) else Color(0xFFB86A14)
-    /** Стальной чернильно-синий для вкладов и накоплений. */
-    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFF6AB0EB) else Color(0xFF235C8C)
-    @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0xFF22221E) else Color(0xFFEDE9DF)
+    /** Глубокий типографский зелёный — только для доходов, «В норме» и «Оплачено». */
+    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF4EC289) else Color(0xFF1B7A4B)
+    /** Сигнальный вермильон — только для перерасхода, просрочки и фирменной кнопки «+». */
+    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF05E50) else Color(0xFFD93829)
+    /** Сдержанная охра — только для предупреждений (≥85%) и рассрочек. */
+    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFE5A446) else Color(0xFFB56914)
+    /** Стальной чернильно-синий — только для вкладов и накоплений. */
+    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFF6AAEE6) else Color(0xFF215A8A)
+    @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0xFF22221E) else Color(0xFFEDEAE2)
 
-    /** Чистый матовый фон без градиентов (бумага в светлой теме, угольный графит в тёмной). */
     @Composable fun ambientBackground(): Brush = SolidColor(
-        if (LocalAdaptiveDark.current) Color(0xFF0D0D0C) else Color(0xFFE7E4DC)
+        if (LocalAdaptiveDark.current) Color(0xFF0E0E0D) else Color(0xFFECEAE4)
     )
 
-    /** Матовая поверхность главного тикета (без AI-градиента). */
     @Composable fun heroBrush(): Brush = SolidColor(Sheet.glass())
 
-    /** Редакционная палитра графиков без кислотных оттенков, контрастная в светлой и тёмной теме. */
+    /** Благородная редакционная палитра графиков. */
     val chart: List<Color> = listOf(
-        Color(0xFFE63B2E), // Вермильон
-        Color(0xFF3E7C7A), // Минеральный петроль (контрастен и на бумаге, и на графите)
-        Color(0xFF1E7A4D), // Изумруд
+        Color(0xFF1F2421), // Уголь
+        Color(0xFF215A8A), // Стальной синий
+        Color(0xFF1B7A4B), // Изумруд
         Color(0xFFC47A1E), // Охра
-        Color(0xFF235C8C), // Стальной синий
+        Color(0xFFD93829), // Вермильон
+        Color(0xFF5A6B5C), // Шалфей
+        Color(0xFF7D6F5D), // Тауп
+        Color(0xFF4B6478), // Грифель
         Color(0xFFA64B2A), // Терракота
-        Color(0xFF4D6A58), // Шалфей
-        Color(0xFF7A6F5D), // Тёплый тауп
-        Color(0xFF4B6478), // Грифельный
         Color(0xFF8C3B4B), // Бордо
         Color(0xFFB38B3A), // Латунь
-        Color(0xFF6B6961)  // Графит
+        Color(0xFF64625B)  // Графит
     )
 }
 
@@ -235,6 +218,7 @@ private data class AtelierAccentPalette(
     val pcLight: Color,
     val onPcLight: Color,
     val pDark: Color,
+    val onPDark: Color,
     val pcDark: Color,
     val onPcDark: Color
 )
@@ -242,83 +226,84 @@ private data class AtelierAccentPalette(
 @Composable
 fun BudgetTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    accentTheme: String = "vermilion",
+    accentTheme: String = "graphite",
     content: @Composable () -> Unit
 ) {
-    val (pLight, pcLight, onPcLight, pDark, pcDark, onPcDark) = when (accentTheme) {
+    val palette = when (accentTheme) {
         "emerald" -> AtelierAccentPalette(
-            Color(0xFF1E7A4D), Color(0xFFE3F2EA), Color(0xFF0E4027),
-            Color(0xFF4CC48A), Color(0xFF163124), Color(0xFFC8F2DD)
+            pLight = Color(0xFF1B7A4B), pcLight = Color(0xFFE4F2EB), onPcLight = Color(0xFF0E4027),
+            pDark = Color(0xFF4EC289), onPDark = Color(0xFF0A2115), pcDark = Color(0xFF163124), onPcDark = Color(0xFFC8F2DD)
         )
         "cobalt", "ocean" -> AtelierAccentPalette(
-            Color(0xFF1D56B8), Color(0xFFE3ECFA), Color(0xFF0F2D63),
-            Color(0xFF5692F5), Color(0xFF162540), Color(0xFFD1E3FF)
+            pLight = Color(0xFF1E54A8), pcLight = Color(0xFFE5EDF9), onPcLight = Color(0xFF0F2D63),
+            pDark = Color(0xFF629AF5), onPDark = Color(0xFF0B1C3A), pcDark = Color(0xFF162540), onPcDark = Color(0xFFD1E3FF)
         )
         "terracotta", "amber" -> AtelierAccentPalette(
-            Color(0xFFB85324), Color(0xFFF7E8DF), Color(0xFF5D260C),
-            Color(0xFFE47D4B), Color(0xFF361F14), Color(0xFFFAD8C7)
+            pLight = Color(0xFFB35327), pcLight = Color(0xFFF6E9E2), onPcLight = Color(0xFF5D260C),
+            pDark = Color(0xFFE28152), onPDark = Color(0xFF281207), pcDark = Color(0xFF361F14), onPcDark = Color(0xFFFAD8C7)
         )
-        "graphite", "calm_glass" -> AtelierAccentPalette(
-            Color(0xFF1E1E1C), Color(0xFFE7E4DC), Color(0xFF121211),
-            Color(0xFFDCD9D0), Color(0xFF2B2A26), Color(0xFFF3F1EA)
+        "vermilion" -> AtelierAccentPalette(
+            pLight = Color(0xFFD93829), pcLight = Color(0xFFFAE6E4), onPcLight = Color(0xFF7D1B12),
+            pDark = Color(0xFFF05E50), onPDark = Color.White, pcDark = Color(0xFF3A1A17), onPcDark = Color(0xFFFFDAD6)
         )
-        // По умолчанию ("vermilion" и миграция старых значений): фирменный Вермильон Thermal Atelier
+        // По умолчанию ("graphite" и миграция старых значений): строгий чернильный графит без «кровавой» пестроты
         else -> AtelierAccentPalette(
-            Color(0xFFE63B2E), Color(0xFFFAE5E2), Color(0xFF8C1D14),
-            Color(0xFFF04E40), Color(0xFF3A1A17), Color(0xFFFFDAD6)
+            pLight = Color(0xFF1A1A18), pcLight = Color(0xFFE7E4DC), onPcLight = Color(0xFF121211),
+            pDark = Color(0xFFEAE7DF), onPDark = Color(0xFF121211), pcDark = Color(0xFF2A2925), onPcDark = Color(0xFFF3F1EA)
         )
     }
-    val onPrimaryDark = if (accentTheme == "graphite" || accentTheme == "calm_glass") Color(0xFF121211) else Color.White
 
     val scheme = if (darkTheme) {
-        // Ночной Thermal Atelier: глубокий угольный графит + матовый картон + выбранный печатный акцент
         darkColorScheme(
-            primary = pDark,
-            onPrimary = onPrimaryDark,
-            primaryContainer = pcDark,
-            onPrimaryContainer = onPcDark,
-            secondary = Color(0xFF58C18B),
+            primary = palette.pDark,
+            onPrimary = palette.onPDark,
+            primaryContainer = palette.pcDark,
+            onPrimaryContainer = palette.onPcDark,
+            secondary = Color(0xFF4EC289),
             onSecondary = Color(0xFF0A2115),
             secondaryContainer = Color(0xFF192B22),
             onSecondaryContainer = Color(0xFFCDEEE0),
-            tertiary = Color(0xFFE8A348),
+            tertiary = Color(0xFFE5A446),
             onTertiary = Color(0xFF281804),
             tertiaryContainer = Color(0xFF302413),
             onTertiaryContainer = Color(0xFFFAE4BE),
-            background = Color(0xFF0D0D0C),
+            error = Color(0xFFF05E50),
+            onError = Color.White,
+            background = Color(0xFF0E0E0D),
             onBackground = Color(0xFFF3F1EA),
-            surface = Color(0xFF161614),
+            surface = Color(0xFF171715),
             onSurface = Color(0xFFF3F1EA),
-            surfaceVariant = Color(0xFF21201D),
-            onSurfaceVariant = Color(0xFF969288),
-            surfaceContainer = Color(0xFF131311),
-            outline = Color(0xFF3A3832),
+            surfaceVariant = Color(0xFF22211E),
+            onSurfaceVariant = Color(0xFF98948A),
+            surfaceContainer = Color(0xFF141412),
+            outline = Color(0xFF3B3933),
             outlineVariant = Color(0xFF2B2A26)
         )
     } else {
-        // Дневной Thermal Atelier: тёплая плотная бумага + молочный лист чека + чернила + выбранный акцент
         lightColorScheme(
-            primary = pLight,
+            primary = palette.pLight,
             onPrimary = Color.White,
-            primaryContainer = pcLight,
-            onPrimaryContainer = onPcLight,
-            secondary = Color(0xFF1E7A4D),
+            primaryContainer = palette.pcLight,
+            onPrimaryContainer = palette.onPcLight,
+            secondary = Color(0xFF1B7A4B),
             onSecondary = Color.White,
             secondaryContainer = Color(0xFFE5F3EC),
             onSecondaryContainer = Color(0xFF0F442A),
-            tertiary = Color(0xFFB86A14),
+            tertiary = Color(0xFFB56914),
             onTertiary = Color.White,
-            tertiaryContainer = Color(0xFFF9EFE0),
+            tertiaryContainer = Color(0xFFF8EFE0),
             onTertiaryContainer = Color(0xFF573206),
-            background = Color(0xFFE7E4DC),
+            error = Color(0xFFD93829),
+            onError = Color.White,
+            background = Color(0xFFECEAE4),
             onBackground = Color(0xFF121211),
-            surface = Color(0xFFFAF8F3),
+            surface = Color(0xFFFFFFFF),
             onSurface = Color(0xFF121211),
-            surfaceVariant = Color(0xFFEEEAE0),
-            onSurfaceVariant = Color(0xFF6E6B62),
-            surfaceContainer = Color(0xFFF2EFE7),
-            outline = Color(0xFFC9C4B8),
-            outlineVariant = Color(0xFFDEDAD0)
+            surfaceVariant = Color(0xFFF0EDE6),
+            onSurfaceVariant = Color(0xFF6B6860),
+            surfaceContainer = Color(0xFFF5F3EE),
+            outline = Color(0xFFC8C3B8),
+            outlineVariant = Color(0xFFE0DDD5)
         )
     }
     CompositionLocalProvider(LocalAdaptiveDark provides darkTheme) {
@@ -326,32 +311,13 @@ fun BudgetTheme(
     }
 }
 
-/**
- * Тактильный матовый фон Thermal Atelier (без AI-авроры и цветных пятен):
- * однородный бумажный/графитовый тон с едва заметной миллиметровой точечной сеткой.
- */
+/** Чистый плотный матовый фон Thermal Atelier (без стекла, без градиентов и без ряби). */
 @Composable
 fun AmbientAuroraBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val bgColor = MaterialTheme.colorScheme.background
-    val dotColor = MaterialTheme.colorScheme.onBackground.copy(alpha = if (LocalAdaptiveDark.current) 0.045f else 0.055f)
-
-    Box(modifier.fillMaxSize().background(bgColor)) {
-        Canvas(Modifier.fillMaxSize()) {
-            val step = 22.dp.toPx()
-            val radius = 0.85.dp.toPx()
-            var y = step * 0.5f
-            while (y < size.height) {
-                var x = step * 0.5f
-                while (x < size.width) {
-                    drawCircle(color = dotColor, radius = radius, center = Offset(x, y))
-                    x += step
-                }
-                y += step
-            }
-        }
+    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         content()
     }
 }

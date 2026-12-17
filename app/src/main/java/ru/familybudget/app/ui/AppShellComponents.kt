@@ -89,15 +89,7 @@ internal fun FloatingBottomNavBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color.Transparent,
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.80f),
-                        MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
-                    )
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Row(
             modifier = Modifier
@@ -130,7 +122,7 @@ internal fun FloatingBottomNavBar(
                             label = "tabTint_$i"
                         )
                         val indicatorColor by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.primary
+                            targetValue = if (selected) AppColors.expense()
                             else Color.Transparent,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "tabBar_$i"
@@ -179,15 +171,15 @@ internal fun FloatingBottomNavBar(
                     .clip(RoundedCornerShape(15.dp))
                     .bouncyClickable(onClick = onQuickAdd),
                 shape = RoundedCornerShape(15.dp),
-                color = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
+                color = AppColors.expense(),
+                contentColor = Color.White,
                 shadowElevation = 0.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = AppIcons.Add,
                         contentDescription = "Добавить операцию",
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }

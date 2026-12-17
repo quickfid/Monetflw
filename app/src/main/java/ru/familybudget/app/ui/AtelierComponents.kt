@@ -131,7 +131,7 @@ internal fun DailySpendSpectrogram(
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     val track = Sheet.border()
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = AppColors.expense()
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
 
     val count = daysInMonth.coerceIn(28, 31)

@@ -283,7 +283,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
-                                Text("−", fontWeight = FontWeight.Black, fontSize = 16.sp, color = MaterialTheme.colorScheme.primary)
+                                Text("−", fontWeight = FontWeight.Black, fontSize = 16.sp, color = AppColors.expense())
                                 Text(
                                     "РАСХОД",
                                     fontFamily = AtelierMonoFamily,
@@ -384,16 +384,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 4. Плавно всплывающий совет по стратегиям выхода в плюс (можно закрыть)
-            item(key = "plus_strategy_advice") {
-                PlusStrategyAdviceCard(
-                    budgetSnap = budgetSnap,
-                    settings = settings,
-                    cur = cur
-                )
-            }
-
-            // 5. Обязательные платежи месяца с индикацией срочности (сначала неоплаченные)
+            // 4. Обязательства месяца: регулярные платежи + рассрочки и сплит рядом
             if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
                 item(key = "timeline_and_bills") {
                     TimelineAndBillsCard(
@@ -409,7 +400,21 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 6. Последние операции (чековый реестр с пунктирными разделителями)
+            item(key = "installments") {
+                HomeInstallmentsCard(
+                    vm = vm,
+                    installments = settings.installments,
+                    mandatory = mandatory,
+                    allOps = ops,
+                    ym = ym,
+                    today = today,
+                    iconOverrides = settings.categoryIcons,
+                    cur = cur,
+                    money = { c, dec -> money(c, dec) }
+                )
+            }
+
+            // 5. Последние записи (чековый реестр без дублирования названия категории в комментарии)
             item(key = "recent_operations") {
                 Section("Последние записи") {
                     if (recentOps.isEmpty()) {
@@ -429,6 +434,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                             val opDate = java.time.LocalDate.ofEpochDay(op.date)
                             val shortDate = "${opDate.dayOfMonth.toString().padStart(2, '0')}.${opDate.monthValue.toString().padStart(2, '0')}"
+                            val cleanComment = op.comment.trim()
+                                .takeUnless { op.type != OpType.TRANSFER && it.equals(op.category.trim(), ignoreCase = true) }
+                                .orEmpty()
                             Row(
                                 Modifier.fillMaxWidth().clickable { vm.edit(op) }.padding(vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -454,9 +462,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
-                                    if (op.comment.isNotBlank()) {
+                                    if (cleanComment.isNotBlank()) {
                                         Text(
-                                            op.comment,
+                                            cleanComment,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
@@ -478,21 +486,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 7. Мои деньги (карты, наличные, вклады, накопительные, подушка безопасности)
-            item(key = "accounts_and_savings_card") {
-                AccountsAndSavingsCard(
-                    vm = vm,
-                    accounts = accounts,
-                    ops = ops,
-                    depositInfos = depositInfos,
-                    savings = savings,
-                    cushionCents = settings.cushionCents,
-                    cur = cur,
-                    money = { c, dec -> money(c, dec) }
-                )
-            }
-
-            // 8. Структура расходов и единый прогноз до конца месяца
+            // 6. Аналитика месяца: структура расходов, сводка и график по дням
             item(key = "spending_structure_and_forecast") {
                 SpendingStructureCard(
                     md = md,
@@ -506,33 +500,14 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
-            // 9. Рассрочки и сплит (с помесячной шкалой прогресса и защитой от двойной оплаты)
-            item(key = "installments") {
-                HomeInstallmentsCard(
-                    vm = vm,
-                    installments = settings.installments,
-                    mandatory = mandatory,
-                    allOps = ops,
-                    ym = ym,
-                    today = today,
-                    iconOverrides = settings.categoryIcons,
-                    cur = cur,
-                    money = { c, dec -> money(c, dec) }
-                )
-            }
-
-            // 10. Сводка за месяц (Доходы / Расходы / Итог месяца)
             item(key = "month_summary") {
                 val summaryIncome = if (budgetSnap.effectiveIncome > 0L) budgetSnap.effectiveIncome else md.summary.income
                 val monthNet = summaryIncome - md.summary.expense
                 val netText = if (hidden) money(monthNet, false)
                 else (if (monthNet > 0L) "+" else "") + Fmt.money(monthNet, cur, false)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        "Сводка за ${Fmt.monthTitle(ym).lowercase()}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                    AtelierMonoCaption(
+                        "Сводка · ${Fmt.monthTitle(ym)}",
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -549,7 +524,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 11. График трат по дням (для классического стиля)
             if (!isModernStyle && (f.isCurrent || f.isPast) && f.spent > 0) {
                 item(key = "burn_chart") {
                     Section("Как тратим по дням") {
@@ -571,7 +545,28 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 12. Единая сворачиваемая секция: задания дня, «День без трат» и трофеи
+            // 7. Капитал, совет по выходу в плюс и задания
+            item(key = "accounts_and_savings_card") {
+                AccountsAndSavingsCard(
+                    vm = vm,
+                    accounts = accounts,
+                    ops = ops,
+                    depositInfos = depositInfos,
+                    savings = savings,
+                    cushionCents = settings.cushionCents,
+                    cur = cur,
+                    money = { c, dec -> money(c, dec) }
+                )
+            }
+
+            item(key = "plus_strategy_advice") {
+                PlusStrategyAdviceCard(
+                    budgetSnap = budgetSnap,
+                    settings = settings,
+                    cur = cur
+                )
+            }
+
             item(key = "gamification") {
                 val hasOpToday = todayOps.isNotEmpty() || markedNoSpend
                 val withinDailyLimit = hasOpToday && (budgetSnap.dailyLimit <= 0L || budgetSnap.spentToday <= budgetSnap.dailyLimit)

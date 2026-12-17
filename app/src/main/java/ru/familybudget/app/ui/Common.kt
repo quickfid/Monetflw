@@ -182,17 +182,17 @@ fun StatCard(
     tone: Tone = Tone.NEUTRAL,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null
 ) {
-    val tintColor = when (tone) {
+    val valueColor = when (tone) {
         Tone.INCOME -> AppColors.income()
         Tone.EXPENSE -> AppColors.expense()
         Tone.WARN -> AppColors.warning()
         Tone.SAVINGS -> AppColors.savings()
-        Tone.NEUTRAL -> MaterialTheme.colorScheme.primary
+        Tone.NEUTRAL -> MaterialTheme.colorScheme.onSurface
     }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = Sheet.tone(tone),
+        color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = BorderStroke(1.dp, Sheet.border())
     ) {
@@ -209,7 +209,7 @@ fun StatCard(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = tintColor,
+                        tint = valueColor,
                         modifier = Modifier.height(13.dp).width(13.dp)
                     )
                 }
@@ -230,7 +230,7 @@ fun StatCard(
                     fontSize = if (value.length > 13) 14.sp else 16.5.sp,
                     letterSpacing = (-0.25).sp
                 ),
-                color = MaterialTheme.colorScheme.onSurface,
+                color = valueColor,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false

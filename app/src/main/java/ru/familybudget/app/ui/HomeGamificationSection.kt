@@ -139,10 +139,10 @@ internal fun HomeGamificationSection(
                     color = MaterialTheme.colorScheme.primary
                 )
             }
-            LinearProgressIndicator(
-                progress = { animatedXp },
-                modifier = Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(4.dp)),
-                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+            GlowProgressBar(
+                progress = animatedXp,
+                color = MaterialTheme.colorScheme.primary,
+                height = 6.dp
             )
             AnimatedVisibility(visible = expanded) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {

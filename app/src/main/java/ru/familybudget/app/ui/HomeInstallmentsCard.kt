@@ -288,10 +288,10 @@ internal fun HomeInstallmentsCard(
                                     val payNowAmount = minOf(inst.monthlyPaymentCents, rem)
                                     Button(
                                         onClick = { vm.payInstallment(inst.id, payNowAmount, ym) },
-                                        shape = RoundedCornerShape(50),
+                                        shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = Color(0xFFD97706),
-                                            contentColor = Color.White
+                                            containerColor = MaterialTheme.colorScheme.onSurface,
+                                            contentColor = MaterialTheme.colorScheme.surface
                                         ),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
                                     ) {

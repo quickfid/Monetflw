@@ -186,7 +186,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 modifier = Modifier.size(18.dp)
                             )
                         },
-                        placeholder = { Text("Категория, счёт, сумма или комментарий") },
+                        placeholder = { Text("Поиск по операциям", maxLines = 1) },
                         singleLine = true,
                         shape = RoundedCornerShape(14.dp),
                         trailingIcon = if (query.isNotEmpty()) {
