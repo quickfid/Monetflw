@@ -12,7 +12,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.math.BigDecimal
 import java.math.RoundingMode
-import java.net.URLEncoder
 import java.time.LocalDate
 import java.util.concurrent.TimeUnit
 
@@ -327,9 +326,12 @@ object SheetsSync {
             return@withContext "Укажите URL и токен."
         }
         try {
-            val sep = if (settings.apiUrl.contains("?")) "&" else "?"
-            val url = settings.apiUrl + sep + "token=" + URLEncoder.encode(settings.token, "UTF-8")
-            client.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+            // Токен передаём в теле POST, а не в URL: адреса попадают в логи и историю.
+            val payload = JSONObject().put("token", settings.token).put("action", "getSummary")
+            val request = Request.Builder().url(settings.apiUrl)
+                .post(payload.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            client.newCall(request).execute().use { resp ->
                 val body = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) return@withContext "Ошибка HTTP ${resp.code}."
                 val json = try { JSONObject(body) } catch (e: Exception) {
@@ -396,7 +398,7 @@ object SheetsSync {
             put("requestId", op.uid)
             put("uid", op.uid)
             put("date", LocalDate.ofEpochDay(op.date).toString())
-            put("amount", op.amountCents / 100.0)
+            put("amount", BigDecimal.valueOf(op.amountCents, 2).toPlainString())
             put("category", op.category)
         }
         return executePost(payload, settings)
@@ -409,7 +411,7 @@ object SheetsSync {
                 put("requestId", op.uid)
                 put("uid", op.uid)
                 put("date", LocalDate.ofEpochDay(op.date).toString())
-                put("amount", op.amountCents / 100.0)
+                put("amount", BigDecimal.valueOf(op.amountCents, 2).toPlainString())
                 put("category", op.category)
             })
         }

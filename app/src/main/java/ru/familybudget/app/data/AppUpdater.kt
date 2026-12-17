@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -78,6 +79,7 @@ object AppUpdater {
                 }
             }
             if (apkUrl.isBlank()) return null
+            if (!isTrustedApkUrl(apkUrl)) return null
 
             val title = json.optString("name").ifBlank { "Версия $tag" }
             val notes = json.optString("body").trim().take(400)
@@ -86,6 +88,7 @@ object AppUpdater {
     }
 
     fun downloadAndInstall(context: Context, apkUrl: String, onProgress: (Int) -> Unit) {
+        require(isTrustedApkUrl(apkUrl)) { "Недоверенный адрес обновления" }
         val req = Request.Builder()
             .url(apkUrl)
             .header("User-Agent", "FamilyBudget-Android")
@@ -144,6 +147,12 @@ object AppUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+    }
+
+    /** Качаем APK только по https с GitHub: обновление не должно уметь вести на сторонний хост. */
+    internal fun isTrustedApkUrl(url: String): Boolean {
+        val u = url.toHttpUrlOrNull() ?: return false
+        return u.isHttps && (u.host == "github.com" || u.host.endsWith(".githubusercontent.com"))
     }
 
     internal fun isNewer(remote: String, local: String): Boolean {

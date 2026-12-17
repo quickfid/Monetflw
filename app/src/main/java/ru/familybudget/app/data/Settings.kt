@@ -131,7 +131,19 @@ data class AppSettings(
 /** Простое хранилище настроек. URL и токен вводятся в приложении, пересобирать APK не нужно. */
 class SettingsStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val secrets = SecretStore(context)
     private val state = MutableStateFlow(load())
+
+    /** Токен хранится зашифрованным; значение из старых открытых prefs переносится один раз. */
+    private fun loadToken(): String {
+        secrets.get("token")?.let { return it }
+        val legacy = prefs.getString("token", null).orEmpty()
+        if (legacy.isNotBlank()) {
+            secrets.put("token", legacy)
+            if (secrets.get("token") == legacy) prefs.edit().remove("token").apply()
+        }
+        return legacy
+    }
     val flow: StateFlow<AppSettings> = state
 
     private fun load(): AppSettings {
@@ -140,7 +152,7 @@ class SettingsStore(context: Context) {
             ?.ifEmpty { null } ?: listOf("Я")
         return AppSettings(
             apiUrl = prefs.getString("apiUrl", null).orEmpty().ifBlank { DEFAULT_API_URL },
-            token = prefs.getString("token", null).orEmpty().ifBlank { DEFAULT_API_TOKEN },
+            token = loadToken().ifBlank { DEFAULT_API_TOKEN },
             persons = persons,
             currency = prefs.getString("currency", "₽").orEmpty().ifBlank { "₽" },
             autoSync = prefs.getBoolean("autoSync", false),
@@ -304,9 +316,9 @@ class SettingsStore(context: Context) {
 
     fun update(change: (AppSettings) -> AppSettings) {
         val next = change(state.value)
+        secrets.put("token", next.token)
         prefs.edit()
             .putString("apiUrl", next.apiUrl)
-            .putString("token", next.token)
             .putString("persons", next.persons.joinToString("\n"))
             .putString("currency", next.currency)
             .putBoolean("autoSync", next.autoSync)

@@ -108,6 +108,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
+            // Если суммы скрыты, закрываем окно от скриншотов и превью в списке последних приложений.
+            val appSettings by FamilyBudgetApp.settingsStore(applicationContext).flow.collectAsState()
+            val hideAmounts = appSettings.hideAmounts
+            androidx.compose.runtime.LaunchedEffect(hideAmounts) {
+                if (hideAmounts) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
             BudgetApp()
         }
     }
