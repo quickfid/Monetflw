@@ -172,7 +172,6 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             GlowProgressBar(
                                 progress = planRatio,
                                 color = if (free >= 0) incomeColor else expenseColor,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                                 height = 8.dp
                             )
                         }
@@ -205,10 +204,10 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val status = when {
                 plan <= 0 -> "➕ вне плана"
                 over -> "🔥 $pct% · перерасход лимита"
-                exactDone -> "✅ 100% · оплачено полностью"
+                exactDone -> "✓ 100% · оплачено полностью"
                 ratio >= 0.85f -> "⚠️ $pct% · близко к лимиту"
                 spent == 0L -> "0% · трат пока нет"
-                else -> "✅ $pct% · в рамках плана"
+                else -> "✓ $pct% · в рамках плана"
             }
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -261,7 +260,6 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 ratio >= 0.85f -> warnColor
                                 else -> MaterialTheme.colorScheme.primary
                             },
-                            trackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                             height = 8.dp
                         )
                     }

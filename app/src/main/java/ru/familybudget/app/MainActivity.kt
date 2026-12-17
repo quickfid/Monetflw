@@ -480,23 +480,7 @@ private fun BudgetApp() {
                                 }
                             }
                             }
-                        },
-                    floatingActionButton = {
-                        AnimatedVisibility(
-                            visible = tab == 2,
-                            enter = scaleIn(tween(200)) + fadeIn(tween(200)),
-                            exit = scaleOut(tween(160)) + fadeOut(tween(160))
-                        ) {
-                            FloatingActionButton(
-                                onClick = { vm.startNew() },
-                                shape = CircleShape,
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary
-                            ) {
-                                Icon(AppIcons.Add, contentDescription = "Добавить операцию")
-                            }
                         }
-                    }
                 ) { padding ->
                     AnimatedContent(
                         targetState = tab,

@@ -59,7 +59,7 @@ object CategoryIcons {
                         moveTo(12f, 10.5f); lineTo(12f, 19f)
                     }
                 },
-                Color(0xFFE4F0EC), Color(0xFF2D6A5E), Color(0xFF1A2D2A), Color(0xFF8CCFB8)
+                Color(0xFFE6EEFA), Color(0xFF335B96), Color(0xFF1A253B), Color(0xFF93C5FD)
             ),
             CategoryIconSpec(
                 "home", "Жильё",

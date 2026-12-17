@@ -3,21 +3,24 @@ package ru.familybudget.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -49,6 +52,7 @@ import ru.familybudget.app.logic.Stats
 
 private const val ALL = "Все"
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
@@ -123,126 +127,178 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val grouped = remember(list) { list.groupBy { it.date } }
 
     Box(Modifier.fillMaxSize().padding(padding)) {
+    Column(Modifier.fillMaxSize()) {
+        // Закреплённая шапка: переключатель месяца + кнопка «+» (всегда под рукой и не перекрывает суммы)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            MonthSwitcher(
+                title = Fmt.monthTitle(ym),
+                onPrev = { vm.shiftMonth(-1) },
+                onNext = { vm.shiftMonth(1) },
+                modifier = Modifier.weight(1f)
+            )
+            Surface(
+                modifier = Modifier
+                    .size(46.dp)
+                    .clip(CircleShape)
+                    .clickable { vm.startNew() },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = 4.dp
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        AppIcons.Add,
+                        contentDescription = "Добавить операцию"
+                    )
+                }
+            }
+        }
     LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 92.dp),
+        Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item(key = "ops_header") {
             val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
             val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MonthSwitcher(Fmt.monthTitle(ym), onPrev = { vm.shiftMonth(-1) }, onNext = { vm.shiftMonth(1) })
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = Sheet.glass(),
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    if (hideMandatory) "Свободные траты" else "Расходы",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(money(filteredExp, false), fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AppColors.expense())
-                            }
-                            if (filteredInc > 0L) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Доходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = AppColors.income())
-                                }
-                            }
-                            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = Sheet.glass(),
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                if (hideMandatory) "Свободные траты" else "Расходы",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(money(filteredExp, false), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = AppColors.expense())
+                        }
+                        if (filteredInc > 0L) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Доходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = AppColors.income())
                             }
                         }
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text("🔍 Категория, счёт, сумма или комментарий") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            trailingIcon = if (query.isNotEmpty()) {
-                                {
-                                    androidx.compose.material3.TextButton(onClick = { query = "" }) { Text("✕") }
-                                }
-                            } else null,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                        }
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = { Text("🔍 Категория, счёт, сумма или комментарий") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                androidx.compose.material3.TextButton(onClick = { query = "" }) { Text("✕") }
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    // 1. Полная ширина без обрезания: единый сегментированный переключатель типа
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            modifier = Modifier.fillMaxWidth().padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             (listOf(ALL) + OpType.all).forEach { t ->
                                 val sel = filter == t && !onlyDuplicates
-                                FilterChip(
-                                    selected = sel,
-                                    onClick = {
-                                        onlyDuplicates = false
-                                        filter = t
-                                    },
-                                    label = { Text(t) },
-                                    border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = sel,
-                                        borderColor = MaterialTheme.colorScheme.outlineVariant
-                                    )
-                                )
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            onlyDuplicates = false
+                                            filter = t
+                                        },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                ) {
+                                    Box(
+                                        Modifier.padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            t,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
-                            FilterChip(
+                        }
+                    }
+                    // 2. Всегда видимый переключатель «Без обязательных», дубли и фильтр по людям (без обрезания!)
+                    androidx.compose.foundation.layout.FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = hideMandatory,
+                            onClick = { hideMandatory = !hideMandatory },
+                            label = {
+                                Text(
+                                    if (mandatoryOpIds.isNotEmpty()) "Без обязательных (${mandatoryOpIds.size})"
+                                    else "Без обязательных"
+                                )
+                            },
+                            border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                enabled = true,
                                 selected = hideMandatory,
-                                onClick = { hideMandatory = !hideMandatory },
-                                label = {
-                                    Text(
-                                        if (mandatoryOpIds.isNotEmpty()) "Без обязательных (${mandatoryOpIds.size})"
-                                        else "Без обязательных"
-                                    )
-                                },
+                                borderColor = MaterialTheme.colorScheme.outlineVariant
+                            )
+                        )
+                        if (duplicateIds.isNotEmpty()) {
+                            FilterChip(
+                                selected = onlyDuplicates,
+                                onClick = { onlyDuplicates = !onlyDuplicates },
+                                label = { Text("⚠️ Дубли (${duplicateIds.size})") },
                                 border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                     enabled = true,
-                                    selected = hideMandatory,
+                                    selected = onlyDuplicates,
                                     borderColor = MaterialTheme.colorScheme.outlineVariant
                                 )
                             )
-                            if (duplicateIds.isNotEmpty()) {
+                        }
+                        if (settings.persons.size > 1) {
+                            (listOf(ALL) + settings.persons).forEach { p ->
+                                val sel = personFilter == p
                                 FilterChip(
-                                    selected = onlyDuplicates,
-                                    onClick = { onlyDuplicates = !onlyDuplicates },
-                                    label = { Text("⚠️ Дубли (${duplicateIds.size})") },
+                                    selected = sel,
+                                    onClick = { personFilter = p },
+                                    label = { Text(if (p == ALL) "Все люди" else p) },
                                     border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                         enabled = true,
-                                        selected = onlyDuplicates,
+                                        selected = sel,
                                         borderColor = MaterialTheme.colorScheme.outlineVariant
                                     )
                                 )
-                            }
-                        }
-                        if (settings.persons.size > 1) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                (listOf(ALL) + settings.persons).forEach { p ->
-                                    val sel = personFilter == p
-                                    FilterChip(
-                                        selected = sel,
-                                        onClick = { personFilter = p },
-                                        label = { Text(p) },
-                                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-                                            enabled = true,
-                                            selected = sel,
-                                            borderColor = MaterialTheme.colorScheme.outlineVariant
-                                        )
-                                    )
-                                }
                             }
                         }
                     }
@@ -349,6 +405,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
         }
+    }
     }
     lastDeleted?.let { del ->
         Surface(
@@ -479,9 +536,10 @@ private fun OperationRow(
 ) {
     val transfer = op.type == OpType.TRANSFER
     val title = if (transfer) "Перевод: ${op.account} → ${op.destAccount}" else op.category.ifBlank { "Без категории" }
+    val cleanComment = op.comment.trim().takeUnless { !transfer && it.equals(op.category.trim(), ignoreCase = true) }.orEmpty()
     val subtitle = listOf(
         if (isMandatory) "📌 Обязательный" else "",
-        op.comment,
+        cleanComment,
         op.person,
         if (transfer) "" else op.account
     ).filter { it.isNotBlank() }.joinToString(" · ")

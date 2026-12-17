@@ -212,7 +212,8 @@ fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecif
 fun GlowProgressBar(
     progress: Float,
     color: Color,
-    trackColor: Color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+    trackColor: Color = if (LocalAdaptiveDark.current) Color.White.copy(alpha = 0.16f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
     modifier: Modifier = Modifier.fillMaxWidth(),
     height: androidx.compose.ui.unit.Dp = 8.dp
 ) {

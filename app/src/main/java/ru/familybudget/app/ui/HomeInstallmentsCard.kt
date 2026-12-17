@@ -203,7 +203,7 @@ internal fun HomeInstallmentsCard(
                         Text("Рассрочки и сплит", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             if (installments.isEmpty()) "Добавьте рассрочку или сплит"
-                            else if (totalRemaining == 0L) "Все рассрочки погашены ✅"
+                            else if (totalRemaining == 0L) "Все рассрочки погашены ✓"
                             else "Остаток долга: ${money(totalRemaining, false)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (installments.isNotEmpty() && totalRemaining == 0L) incomeColor else MaterialTheme.colorScheme.onSurfaceVariant
@@ -239,7 +239,7 @@ internal fun HomeInstallmentsCard(
                             )
                             val sub = buildString {
                                 if (rem == 0L) {
-                                    append("Погашено ✅")
+                                    append("Погашено ✓")
                                 } else {
                                     append("до ${inst.paymentDay} числа")
                                     if (inst.monthlyPaymentCents > 0L) append(" · ${money(inst.monthlyPaymentCents, false)}/мес")
@@ -269,7 +269,7 @@ internal fun HomeInstallmentsCard(
                                         color = incomeColor.copy(alpha = 0.16f)
                                     ) {
                                         Text(
-                                            "✅ Оплачено",
+                                            "✓ Оплачено",
                                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,

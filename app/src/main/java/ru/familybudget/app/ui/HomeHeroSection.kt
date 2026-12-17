@@ -134,16 +134,9 @@ internal fun HomeHeroBudgetCard(
                     center = androidx.compose.ui.geometry.Offset(size.width * 0.08f, size.height * 0.94f)
                 )
             }
-            if (isModernStyle && f.cumulative.size >= 2) {
-                HeroSpendingSparkline(
-                    points = f.cumulative,
-                    lineColor = Color.White.copy(alpha = 0.42f),
-                    modifier = Modifier.matchParentSize()
-                )
-            }
             Column(
-                Modifier.fillMaxWidth().padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     Modifier.fillMaxWidth(),

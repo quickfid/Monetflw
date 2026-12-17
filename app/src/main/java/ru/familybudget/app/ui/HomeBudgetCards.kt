@@ -296,7 +296,7 @@ internal fun TimelineAndBillsCard(
                     if (mandatory.isNotEmpty()) {
                         Text(
                             if (md.summary.mandatoryUnpaid > 0) "Осталось оплатить: ${money(md.summary.mandatoryUnpaid, false)}"
-                            else "Все платежи оплачены ✅",
+                            else "Все платежи оплачены ✓",
                             style = MaterialTheme.typography.bodySmall,
                             color = if (md.summary.mandatoryUnpaid > 0) warnColor else incomeColor
                         )

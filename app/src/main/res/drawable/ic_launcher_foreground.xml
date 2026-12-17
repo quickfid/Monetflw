@@ -1,12 +1,48 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp"
-    android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#4FB3A9"
-        android:pathData="M32,30 h30 a4,4 0 0 1 4,4 v4 h-38 v-4 a4,4 0 0 1 4,-4 z" />
-    <path android:fillColor="#1B7F79"
-        android:pathData="M30,38 h42 a6,6 0 0 1 6,6 v26 a6,6 0 0 1 -6,6 h-42 a6,6 0 0 1 -6,-6 v-26 a6,6 0 0 1 6,-6 z" />
-    <path android:fillColor="#E6F7F4"
-        android:pathData="M60,52 h18 v14 h-18 a7,7 0 0 1 0,-14 z" />
-    <path android:fillColor="#1B7F79"
-        android:pathData="M64,59 a3,3 0 1 0 6,0 a3,3 0 1 0 -6,0 z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Вторая полупрозрачная стеклянная волна потока (safe-zone 66dp) -->
+    <path
+        android:pathData="M28,68 C28,42 40,35 54,54 C68,73 80,66 80,40"
+        android:strokeWidth="9.2"
+        android:strokeLineCap="round"
+        android:strokeAlpha="0.48">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="28"
+                android:startY="68"
+                android:endX="80"
+                android:endY="40"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#38BDF8" />
+                <item android:offset="1.0" android:color="#C084FC" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Основная плавная лента-монограмма M -->
+    <path
+        android:pathData="M28,68 C28,40 42,34 54,54 C66,34 80,40 80,68"
+        android:strokeWidth="9.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient
+                android:startX="28"
+                android:startY="36"
+                android:endX="80"
+                android:endY="68"
+                android:type="linear">
+                <item android:offset="0.0" android:color="#E0E7FF" />
+                <item android:offset="0.52" android:color="#818CF8" />
+                <item android:offset="1.0" android:color="#4F46E5" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Светящаяся жемчужная точка на пике потока -->
+    <path
+        android:fillColor="#E0E7FF"
+        android:pathData="M80,35.8 a4.2,4.2 0 1,0 0,8.4 a4.2,4.2 0 1,0 0,-8.4 Z" />
 </vector>
