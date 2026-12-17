@@ -563,10 +563,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         )
                                         Surface(
                                             shape = RoundedCornerShape(50),
-                                            color = if (today.dayOfMonth >= 15) Color(0xFF22C55E).copy(alpha = 0.32f) else Color.White.copy(alpha = 0.16f),
+                                            color = if (today.dayOfMonth >= 15) Color(0xFF818CF8).copy(alpha = 0.36f) else Color.White.copy(alpha = 0.16f),
                                             border = BorderStroke(
                                                 0.8.dp,
-                                                if (today.dayOfMonth >= 15) Color(0xFF86EFAC) else Color.White.copy(alpha = 0.35f)
+                                                if (today.dayOfMonth >= 15) Color(0xFFC7D2FE) else Color.White.copy(alpha = 0.35f)
                                             ),
                                             modifier = Modifier.bouncyClickable { vm.confirmExpectedBonus() }
                                         ) {
@@ -594,7 +594,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         Text(
                                             "+${money(expectedInterest, false)}/мес",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color(0xFFA7F3D0),
+                                            color = Color(0xFFC7D2FE),
                                             fontWeight = FontWeight.Medium
                                         )
                                     }

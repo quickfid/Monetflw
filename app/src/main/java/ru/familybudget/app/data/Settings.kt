@@ -72,8 +72,8 @@ data class AppSettings(
     val glassOpacity: Float = 0.40f,
     /** Сила размытия обоев рабочего стола на Android 12+ (0 .. 120). */
     val blurRadius: Int = 48,
-    /** Акцентная цветовая тема: teal, emerald, indigo, graphite. */
-    val accentTheme: String = "teal",
+    /** Акцентная цветовая тема: indigo, violet, ocean, calm_glass, amber. */
+    val accentTheme: String = "indigo",
     /** Стиль интерфейса: classic (исходный) или modern (новое матовое стекло). */
     val uiStyle: String = "modern",
     /** Отдельная сумма финансовой подушки безопасности (в копейках, не зависит от вкладов). */
@@ -179,7 +179,7 @@ class SettingsStore(context: Context) {
             hideAmounts = prefs.getBoolean("hideAmounts", false),
             glassOpacity = prefs.getFloat("glassOpacity", 0.40f).coerceIn(0.20f, 0.85f),
             blurRadius = prefs.getInt("blurRadius", 48).coerceIn(0, 120),
-            accentTheme = prefs.getString("accentTheme", "teal").orEmpty().ifBlank { "teal" },
+            accentTheme = prefs.getString("accentTheme", "indigo").orEmpty().ifBlank { "indigo" },
             uiStyle = prefs.getString("uiStyle", "modern").orEmpty().ifBlank { "modern" },
             cushionCents = prefs.getLong("cushionCents", 0L).coerceAtLeast(0L),
             notifMorningEnabled = prefs.getBoolean("notifMorningEnabled", false),

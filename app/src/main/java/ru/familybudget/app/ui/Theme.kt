@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 val LocalGlassAlpha = compositionLocalOf { 0.40f }
-val LocalAccentTheme = compositionLocalOf { "teal" }
+val LocalAccentTheme = compositionLocalOf { "indigo" }
 val LocalUiStyle = compositionLocalOf { "modern" }
 val LocalAdaptiveDark = compositionLocalOf { false }
 
@@ -132,85 +132,88 @@ enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
 object Sheet {
     @Composable fun header(): Color {
         val a = LocalGlassAlpha.current
-        return if (LocalAdaptiveDark.current) Color(0xFF223631).copy(alpha = (a * 0.75f).coerceIn(0.18f, 0.75f))
+        return if (LocalAdaptiveDark.current) Color(0xFF1A1E36).copy(alpha = (a * 0.78f).coerceIn(0.20f, 0.78f))
         else Color.White.copy(alpha = a)
     }
-    /** Настоящее полупрозрачное «жидкое стекло» (Apple Liquid Glass) с повышенным контрастом текста на фото-обоях. */
+    /** Полупрозрачное «жидкое стекло» (Liquid Glass) в спокойной индиго-лавандовой базе. */
     @Composable fun glass(): Color {
         val a = LocalGlassAlpha.current
-        return if (LocalAdaptiveDark.current) Color(0xFF101C24).copy(alpha = (a * 0.88f).coerceIn(0.50f, 0.88f))
-        else Color.White.copy(alpha = a.coerceIn(0.68f, 0.92f))
+        return if (LocalAdaptiveDark.current) Color(0xFF141729).copy(alpha = (a * 0.88f).coerceIn(0.52f, 0.88f))
+        else Color.White.copy(alpha = a.coerceIn(0.70f, 0.92f))
     }
-    @Composable fun border(): Color = if (LocalAdaptiveDark.current) Color(0x4DFFFFFF) else Color(0xD9FFFFFF)
+    @Composable fun border(): Color = if (LocalAdaptiveDark.current) Color(0x4DE0E7FF) else Color(0xD9FFFFFF)
     @Composable fun glassBorderBrush(): Brush {
         val calm = LocalUiStyle.current == "modern"
         return if (LocalAdaptiveDark.current) {
-            if (calm) Brush.linearGradient(listOf(Color(0x40FFFFFF), Color(0x14FFFFFF), Color(0x2BFFFFFF)))
-            else Brush.linearGradient(listOf(Color(0x73FFFFFF), Color(0x1AFFFFFF), Color(0x45FFFFFF)))
+            if (calm) Brush.linearGradient(listOf(Color(0x45C7D2FE), Color(0x14A5B4FC), Color(0x2EE0E7FF)))
+            else Brush.linearGradient(listOf(Color(0x73E0E7FF), Color(0x1AC7D2FE), Color(0x45A5B4FC)))
         } else {
-            if (calm) Brush.linearGradient(listOf(Color(0xD9FFFFFF), Color(0x47FFFFFF), Color(0xA6FFFFFF)))
-            else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0x59FFFFFF), Color(0xCCFFFFFF)))
+            if (calm) Brush.linearGradient(listOf(Color(0xD9FFFFFF), Color(0x47C7D2FE), Color(0xA6FFFFFF)))
+            else Brush.linearGradient(listOf(Color(0xFAFFFFFF), Color(0x59C7D2FE), Color(0xCCFFFFFF)))
         }
     }
     @Composable fun tone(t: Tone): Color {
         val a = LocalGlassAlpha.current
         return if (LocalAdaptiveDark.current) {
-            val da = (a * 0.80f).coerceIn(0.22f, 0.80f)
+            val da = (a * 0.82f).coerceIn(0.24f, 0.82f)
             when (t) {
-                Tone.NEUTRAL -> Color(0xFF14222A).copy(alpha = da)
-                Tone.INCOME -> Color(0xFF124735).copy(alpha = da)
-                Tone.EXPENSE -> Color(0xFF5C2229).copy(alpha = da)
-                Tone.WARN -> Color(0xFF594316).copy(alpha = da)
-                Tone.SAVINGS -> Color(0xFF543D14).copy(alpha = da)
+                Tone.NEUTRAL -> Color(0xFF171A2E).copy(alpha = da)
+                Tone.INCOME -> Color(0xFF28285C).copy(alpha = da)
+                Tone.EXPENSE -> Color(0xFF542032).copy(alpha = da)
+                Tone.WARN -> Color(0xFF523C18).copy(alpha = da)
+                Tone.SAVINGS -> Color(0xFF4A361A).copy(alpha = da)
             }
         } else {
-            val la = a.coerceIn(0.58f, 0.90f)
+            val la = a.coerceIn(0.60f, 0.90f)
             when (t) {
                 Tone.NEUTRAL -> Color.White.copy(alpha = la)
-                Tone.INCOME -> Color(0xFFC2F5DC).copy(alpha = la)
-                Tone.EXPENSE -> Color(0xFFFCD2D2).copy(alpha = la)
-                Tone.WARN -> Color(0xFFFEE9B5).copy(alpha = la)
-                Tone.SAVINGS -> Color(0xFFFDE9BA).copy(alpha = la)
+                Tone.INCOME -> Color(0xFFDCE1FF).copy(alpha = la)
+                Tone.EXPENSE -> Color(0xFFFCD6DF).copy(alpha = la)
+                Tone.WARN -> Color(0xFFFEE9BE).copy(alpha = la)
+                Tone.SAVINGS -> Color(0xFFFCE8C4).copy(alpha = la)
             }
         }
     }
 }
 
 object AppColors {
-    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF34D399) else Color(0xFF0A7547)
-    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF87171) else Color(0xFFC93D3B)
-    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFB46909)
-    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF59E0B) else Color(0xFFA86F0D)
-    @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0x471B3B4D) else Color(0x66CBE8FA)
+    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFFA5B4FC) else Color(0xFF4F46E5)
+    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFFB7185) else Color(0xFFD63E5B)
+    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFFBBF24) else Color(0xFFC4730A)
+    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFFF5B74F) else Color(0xFFB36D0E)
+    @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0x47282A52) else Color(0x66DCE1FF)
 
-    /** Насыщенный атмосферный градиент фона, сквозь который ярко просвечивают прозрачные стеклянные карточки. */
+    /** Спокойный атмосферный индиго-лавандовый градиент фона. */
     @Composable fun ambientBackground(): Brush = if (LocalAdaptiveDark.current) {
-        Brush.verticalGradient(listOf(Color(0xFF0A2433), Color(0xFF0D2824), Color(0xFF0B1C2B)))
+        Brush.verticalGradient(listOf(Color(0xFF0E1024), Color(0xFF15122B), Color(0xFF0B0F1F)))
     } else {
-        Brush.verticalGradient(listOf(Color(0xFFAADDFB), Color(0xFFC8EFE9), Color(0xFFBADAFB)))
+        Brush.verticalGradient(listOf(Color(0xFFDDE3FF), Color(0xFFECE4FF), Color(0xFFDCEBFF)))
     }
 
     @Composable fun heroBrush(): Brush {
         val accent = LocalAccentTheme.current
         val dark = LocalAdaptiveDark.current
         return when (accent) {
-            "calm_glass" -> if (dark) Brush.linearGradient(listOf(Color(0xC218232A), Color(0xC2121B21)))
-                else Brush.linearGradient(listOf(Color(0xD4253842), Color(0xD41B2B33)))
-            "emerald" -> if (dark) Brush.linearGradient(listOf(Color(0xB30E4D36), Color(0xB30A3828)))
-                else Brush.linearGradient(listOf(Color(0xCC0F724C), Color(0xCC0B563B)))
-            "indigo" -> if (dark) Brush.linearGradient(listOf(Color(0xB32A2D6B), Color(0xB31D2252)))
-                else Brush.linearGradient(listOf(Color(0xCC3B41A4), Color(0xCC2A2F82)))
-            "graphite" -> if (dark) Brush.linearGradient(listOf(Color(0xBD222A33), Color(0xBD161C24)))
-                else Brush.linearGradient(listOf(Color(0xCC2A3642), Color(0xCC1B2430)))
-            else -> if (dark) Brush.linearGradient(listOf(Color(0xB31B4D42), Color(0xB312394A)))
-                else Brush.linearGradient(listOf(Color(0xCC166373), Color(0xCC0F506B)))
+            "calm_glass", "graphite" -> if (dark) Brush.linearGradient(listOf(Color(0xC71D2333), Color(0xC7131724)))
+                else Brush.linearGradient(listOf(Color(0xD42E384D), Color(0xD41F2738)))
+            "violet" -> if (dark) Brush.linearGradient(listOf(Color(0xBD4C1D95), Color(0xBD2E1065)))
+                else Brush.linearGradient(listOf(Color(0xCC6D28D9), Color(0xCC4C1D95)))
+            "ocean" -> if (dark) Brush.linearGradient(listOf(Color(0xBD1E3A8A), Color(0xBD172554)))
+                else Brush.linearGradient(listOf(Color(0xCC2563EB), Color(0xCC1D4ED8)))
+            "rose" -> if (dark) Brush.linearGradient(listOf(Color(0xBD701A4F), Color(0xBD4A1138)))
+                else Brush.linearGradient(listOf(Color(0xCCBE185D), Color(0xCC831843)))
+            "amber" -> if (dark) Brush.linearGradient(listOf(Color(0xBD6B3A10), Color(0xBD45230A)))
+                else Brush.linearGradient(listOf(Color(0xCCB45309), Color(0xCC78350F)))
+            // По умолчанию ("indigo", а также устаревшие "teal"/"emerald"): фирменный Индиго и лаванда
+            else -> if (dark) Brush.linearGradient(listOf(Color(0xBD3730A3), Color(0xBD1E1B4B)))
+                else Brush.linearGradient(listOf(Color(0xCC4F46E5), Color(0xCC312E81)))
         }
     }
 
     val chart: List<Color> = listOf(
-        Color(0xFF1B6B7A), Color(0xFFDC5B57), Color(0xFFF59E0B), Color(0xFF34D399),
-        Color(0xFF7C6EE6), Color(0xFF3B82F6), Color(0xFFEC4899), Color(0xFF14B8A6),
-        Color(0xFFF97316), Color(0xFF6366F1), Color(0xFF84CC16), Color(0xFF64748B)
+        Color(0xFF6366F1), Color(0xFFE15B78), Color(0xFFF59E0B), Color(0xFFA78BFA),
+        Color(0xFF38BDF8), Color(0xFFEC4899), Color(0xFF818CF8), Color(0xFFF97316),
+        Color(0xFF60A5FA), Color(0xFFC084FC), Color(0xFFFB7185), Color(0xFF64748B)
     )
 }
 
@@ -220,54 +223,54 @@ fun BudgetTheme(
     content: @Composable () -> Unit
 ) {
     val scheme = if (darkTheme) {
-        // Премиальный тёмный (высокий контраст, мягкий вторичный текст Slate-300)
+        // Премиальный ночной индиго-графит (в стиле Linear / Arc)
         darkColorScheme(
-            primary = Color(0xFF199464),
+            primary = Color(0xFF7C83FF),
             onPrimary = Color.White,
-            primaryContainer = Color(0xFF16382C),
-            onPrimaryContainer = Color.White,
-            secondary = Color(0xFF3B82F6),
-            onSecondary = Color.White,
-            secondaryContainer = Color(0xFF1A2B3D),
-            onSecondaryContainer = Color.White,
-            tertiary = Color(0xFFF59E0B),
-            onTertiary = Color.White,
-            tertiaryContainer = Color(0xFF382910),
-            onTertiaryContainer = Color.White,
-            background = Color(0xFF0E1412),
+            primaryContainer = Color(0xFF252652),
+            onPrimaryContainer = Color(0xFFE0E7FF),
+            secondary = Color(0xFFA78BFA),
+            onSecondary = Color(0xFF1A1033),
+            secondaryContainer = Color(0xFF2B214A),
+            onSecondaryContainer = Color(0xFFEDE9FE),
+            tertiary = Color(0xFFF5B74F),
+            onTertiary = Color(0xFF261704),
+            tertiaryContainer = Color(0xFF3A2B12),
+            onTertiaryContainer = Color(0xFFFEF3C7),
+            background = Color(0xFF0C0E18),
             onBackground = Color(0xFFF8FAFC),
-            surface = Color(0xFF17201D),
+            surface = Color(0xFF141726),
             onSurface = Color(0xFFF8FAFC),
-            surfaceVariant = Color(0xFF212E2A),
-            onSurfaceVariant = Color(0xFFCBD5E1),
-            surfaceContainer = Color(0xFF151E1B),
-            outline = Color(0xFF334740),
-            outlineVariant = Color(0xFF263630)
+            surfaceVariant = Color(0xFF1E2236),
+            onSurfaceVariant = Color(0xFFC7CEEA),
+            surfaceContainer = Color(0xFF111422),
+            outline = Color(0xFF313754),
+            outlineVariant = Color(0xFF232842)
         )
     } else {
-        // Современный финтех (чистый светлый + высокий WCAG AA контраст)
+        // Воздушный жемчужно-лавандовый финтех с высоким контрастом
         lightColorScheme(
-            primary = Color(0xFF0E4D5D),
+            primary = Color(0xFF4F46E5),
             onPrimary = Color.White,
-            primaryContainer = Color(0xFFE2F1F4),
-            onPrimaryContainer = Color(0xFF0E3C46),
-            secondary = Color(0xFF0A6E43),
+            primaryContainer = Color(0xFFE6E8FF),
+            onPrimaryContainer = Color(0xFF2E2785),
+            secondary = Color(0xFF7C3AED),
             onSecondary = Color.White,
-            secondaryContainer = Color(0xFFE6F6EE),
-            onSecondaryContainer = Color(0xFF0D4A2E),
-            tertiary = Color(0xFFB47409),
+            secondaryContainer = Color(0xFFF0E9FF),
+            onSecondaryContainer = Color(0xFF4C1D95),
+            tertiary = Color(0xFFC4730A),
             onTertiary = Color.White,
-            tertiaryContainer = Color(0xFFFEF6E4),
-            onTertiaryContainer = Color(0xFF523605),
-            background = Color(0xFFECF1F7),
-            onBackground = Color(0xFF0B141C),
+            tertiaryContainer = Color(0xFFFEF5E2),
+            onTertiaryContainer = Color(0xFF523205),
+            background = Color(0xFFF2F3FA),
+            onBackground = Color(0xFF0E1124),
             surface = Color(0xFFFFFFFF),
-            onSurface = Color(0xFF0B141C),
-            surfaceVariant = Color(0xFFEDF1F7),
-            onSurfaceVariant = Color(0xFF334155),
-            surfaceContainer = Color(0xFFF1F5F9),
-            outline = Color(0xFFCBD5E1),
-            outlineVariant = Color(0xFFE2E8F0)
+            onSurface = Color(0xFF0E1124),
+            surfaceVariant = Color(0xFFECEEF8),
+            onSurfaceVariant = Color(0xFF3B4160),
+            surfaceContainer = Color(0xFFF4F5FC),
+            outline = Color(0xFFC8CDE2),
+            outlineVariant = Color(0xFFE0E4F2)
         )
     }
     CompositionLocalProvider(LocalAdaptiveDark provides darkTheme) {
@@ -288,16 +291,19 @@ fun AmbientAuroraBackground(
     val accent = LocalAccentTheme.current
     val baseBrush = AppColors.ambientBackground()
     val (orb1, orb2, orb3) = when (accent) {
-        "emerald" -> if (dark) Triple(Color(0x3D10B981), Color(0x330EA5E9), Color(0x2B34D399))
-            else Triple(Color(0x526EE7B7), Color(0x477DD3FC), Color(0x40A7F3D0))
-        "indigo" -> if (dark) Triple(Color(0x426366F1), Color(0x33EC4899), Color(0x2B38BDF8))
-            else Triple(Color(0x4CA5B4FC), Color(0x40F9A8D4), Color(0x4293C5FD))
-        "graphite" -> if (dark) Triple(Color(0x3364748B), Color(0x2938BDF8), Color(0x2494A3B8))
-            else Triple(Color(0x47CBD5E1), Color(0x3DBAE6FD), Color(0x3DE2E8F0))
-        "calm_glass" -> if (dark) Triple(Color(0x332DD4BF), Color(0x293B82F6), Color(0x2464748B))
-            else Triple(Color(0x4799F6E4), Color(0x40BAE6FD), Color(0x3DD1FAE5))
-        else -> if (dark) Triple(Color(0x3D14B8A6), Color(0x333B82F6), Color(0x2BF59E0B))
-            else Triple(Color(0x525EEAD4), Color(0x4793C5FD), Color(0x3DFDE68A))
+        "violet" -> if (dark) Triple(Color(0x478B5CF6), Color(0x38EC4899), Color(0x2E6366F1))
+            else Triple(Color(0x52C4B5FD), Color(0x42F9A8D4), Color(0x42A5B4FC))
+        "ocean" -> if (dark) Triple(Color(0x423B82F6), Color(0x336366F1), Color(0x2E38BDF8))
+            else Triple(Color(0x5293C5FD), Color(0x42A5B4FC), Color(0x42BAE6FD))
+        "calm_glass", "graphite" -> if (dark) Triple(Color(0x3664748B), Color(0x2E6366F1), Color(0x2494A3B8))
+            else Triple(Color(0x47CBD5E1), Color(0x3DC7D2FE), Color(0x3DE2E8F0))
+        "rose" -> if (dark) Triple(Color(0x42EC4899), Color(0x33A855F7), Color(0x2BF472B6))
+            else Triple(Color(0x4CF9A8D4), Color(0x42D8B4FE), Color(0x40FBCFE8))
+        "amber" -> if (dark) Triple(Color(0x3DF59E0B), Color(0x33A855F7), Color(0x2B6366F1))
+            else Triple(Color(0x4CFDE68A), Color(0x40DDD6FE), Color(0x40C7D2FE))
+        // Фирменная палитра Индиго и лаванда (Linear / Arc)
+        else -> if (dark) Triple(Color(0x456366F1), Color(0x38A855F7), Color(0x2B38BDF8))
+            else Triple(Color(0x52A5B4FC), Color(0x47D8B4FE), Color(0x40BAE6FD))
     }
 
     Box(modifier.fillMaxSize().background(baseBrush)) {

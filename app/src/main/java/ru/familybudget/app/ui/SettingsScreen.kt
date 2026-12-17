@@ -337,11 +337,11 @@ private fun AppearancePage(vm: BudgetViewModel) {
     val styles = remember { listOf("modern" to "Матовое стекло", "classic" to "Классика") }
     val accents = remember {
         listOf(
-            Triple("teal", "Бирюза", Color(0xFF158055)),
-            Triple("calm_glass", "Графит", Color(0xFF293D47)),
-            Triple("emerald", "Изумруд", Color(0xFF127A52)),
-            Triple("ocean", "Океан", Color(0xFF1D4ED8)),
-            Triple("violet", "Фиолет", Color(0xFF6D28D9)),
+            Triple("indigo", "Индиго", Color(0xFF4F46E5)),
+            Triple("violet", "Лаванда", Color(0xFF7C3AED)),
+            Triple("ocean", "Океан", Color(0xFF2563EB)),
+            Triple("calm_glass", "Графит", Color(0xFF334155)),
+            Triple("rose", "Кварц", Color(0xFFBE185D)),
             Triple("amber", "Янтарь", Color(0xFFB45309))
         )
     }
