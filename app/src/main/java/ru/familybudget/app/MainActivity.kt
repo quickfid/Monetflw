@@ -134,7 +134,7 @@ private val tabs = listOf(
 @Composable
 private fun BudgetApp() {
     val vm: BudgetViewModel = viewModel()
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val tab = vm.selectedTab
     val snackbarHostState = remember { SnackbarHostState() }
     val editing = vm.editing
     val settings by vm.settings.collectAsState()
@@ -425,7 +425,7 @@ private fun BudgetApp() {
                                     color = Sheet.glass(),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     border = BorderStroke(1.3.dp, Sheet.glassBorderBrush()),
-                                    shadowElevation = 6.dp,
+                                    shadowElevation = 0.dp,
                                     modifier = Modifier
                                         .navigationBarsPadding()
                                         .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 10.dp)
@@ -454,7 +454,7 @@ private fun BudgetApp() {
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .clip(RoundedCornerShape(20.dp))
-                                                .bouncyClickable { tab = i }
+                                                .bouncyClickable { vm.selectTab(i) }
                                                 .padding(vertical = 2.dp),
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                             verticalArrangement = Arrangement.spacedBy(3.dp)

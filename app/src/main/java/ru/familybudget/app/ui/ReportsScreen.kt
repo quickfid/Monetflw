@@ -1,6 +1,8 @@
 package ru.familybudget.app.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -38,9 +41,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.data.OpType
+import ru.familybudget.app.logic.BudgetControl
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.logic.Stats
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Вкладка «Отчёты»: переключатель Месяц / Год и кнопка выгрузки красивого отчёта в таблицу. */
 @Composable
@@ -110,6 +116,10 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         limits.filter { it.value > 0 }.toList().sortedBy { Fmt.planRank(it.first) }
     }
     val today by vm.today.collectAsState()
+    val paceComparison = remember(ops, ym, today, rawMandatory, settings, hideMandatory, showIncome) {
+        if (showIncome) null
+        else BudgetControl.compareWithPreviousMonth(ops, ym, today, rawMandatory, settings, freeOnly = hideMandatory)
+    }
     val elapsed = Stats.elapsedDays(ym, today)
     val isCurrentMonth = ym == java.time.YearMonth.from(today)
     val expenseColor = AppColors.expense()
@@ -132,6 +142,58 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             onClick = { hideMandatory = !hideMandatory },
                             label = { Text("Без обязательных") }
                         )
+                    }
+                }
+            }
+        }
+        if (paceComparison != null) {
+            item(key = "reports_pace_comparison") {
+                val isBetter = paceComparison.deltaCents <= 0L
+                val toneColor = if (isBetter) incomeColor else expenseColor
+                val pctInt = paceComparison.deltaPercent.roundToInt()
+                val pctText = if (pctInt == 0) "" else " (${if (pctInt > 0) "+" else ""}$pctInt%)"
+                val prevLabel = Fmt.shortMonth(paceComparison.prevYm.monthValue)
+                val summaryLine = if (paceComparison.deltaCents == 0L) {
+                    "На уровне прошлого месяца ($prevLabel)"
+                } else {
+                    val dir = if (isBetter) "меньше" else "больше"
+                    "На ${money(abs(paceComparison.deltaCents))} $dir$pctText, чем в $prevLabel к ${paceComparison.comparedDay}-му"
+                }
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = toneColor.copy(alpha = 0.11f),
+                    border = BorderStroke(1.dp, toneColor.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isBetter) AppIcons.CheckBadge else AppIcons.ChartUp,
+                            contentDescription = null,
+                            tint = toneColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                "Темп трат к ${paceComparison.comparedDay}-му числу",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                summaryLine,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "Сейчас ${money(paceComparison.currentSpent)} · было ${money(paceComparison.previousSpent)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
             }
@@ -168,7 +230,14 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
                     stats.forEachIndexed { i, s ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { vm.openCategoryOperations(s.name) }
+                                .padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Box(Modifier.size(10.dp).background(AppColors.chart[i % AppColors.chart.size], CircleShape))
                             Spacer(Modifier.width(8.dp))
                             CategoryBadge(s.name, settings.categoryIcons, size = 28.dp)
@@ -182,6 +251,8 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 )
                             }
                             Text(money(s.sum), fontWeight = FontWeight.SemiBold, color = if (showIncome) incomeColor else expenseColor)
+                            Spacer(Modifier.width(4.dp))
+                            Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                         }
                     }
                 }
@@ -213,7 +284,14 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             val fraction = (spent.toFloat() / limit).coerceIn(0f, 1f)
                             val over = left < 0
                             val warn = !over && fraction >= 0.85f
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { vm.openCategoryOperations(name) }
+                                    .padding(vertical = 2.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Row(
                                         modifier = Modifier.weight(1f).padding(end = 8.dp),
@@ -228,7 +306,10 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Text(money(spent) + " / " + money(limit), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(money(spent) + " / " + money(limit), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                        Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
+                                    }
                                 }
                                 GlowProgressBar(
                                     progress = fraction,

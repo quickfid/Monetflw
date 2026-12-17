@@ -72,15 +72,11 @@ import ru.familybudget.app.logic.Plans
 fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
     val accounts by vm.accounts.collectAsState()
-    val rawMandatory by vm.mandatory.collectAsState()
     val categories by vm.categories.collectAsState()
-    val plans by vm.plans.collectAsState()
-    val deposits by vm.deposits.collectAsState()
-    val interest by vm.interest.collectAsState()
     val settings by vm.settings.collectAsState()
-    val mandatory = remember(rawMandatory, settings.mandatoryEndMonths, vm.month) {
-        rawMandatory.filter { settings.isMandatoryActive(it.name, vm.month) }
-    }
+    val monthState by vm.monthState.collectAsState()
+    val topCats by vm.topQuickCategories.collectAsState()
+    val mandatory = monthState.activeMandatory
     val unsynced by vm.unsyncedCount.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
@@ -103,9 +99,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     }
     val expenseCats = remember(categories) { Plans.orderedExpenseCategories(categories) }
     val accountNames = remember(accounts) { accounts.map { it.name } }
-    val topCats = remember {
-        listOf("Продукты", "Транспорт", "Прочие расходы", "Покупки", "Сплит и рассрочки")
-    }
     if (showQuickExpense) {
         QuickExpenseSheet(
             vm = vm,
@@ -121,14 +114,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val today by vm.today.collectAsState()
     val game by vm.gameState.collectAsState()
 
-    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym, today, interest) {
-        Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today, interest)
-    }
-    val depositInfos = remember(deposits, interest) { deposits.map { Deposits.info(it, interest) } }
-    val savings = remember(depositInfos) { depositInfos.sumOf { it.balance } }
-    val expectedInterest = remember(depositInfos) {
-        depositInfos.sumOf { it.expectedMonthly }
-    }
+    val md = monthState.md
+    val depositInfos = monthState.depositInfos
+    val savings = monthState.savings
+    val expectedInterest = monthState.expectedInterest
     val recentOps = remember(md.ops) {
         md.ops.sortedWith(compareByDescending<ru.familybudget.app.data.Operation> { it.date }.thenByDescending { it.id }).take(5)
     }
@@ -147,8 +136,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val isEvening = remember { java.time.LocalTime.now().hour >= 18 }
     val paidCount = mandatory.count { it.id in md.paid }
     val canPlan = !f.isPast
-    // Единый снимок контроля бюджета на весь экран (вместо 4 повторных вычислений при рекомпозе)
-    val budgetSnap = remember(md, settings, today) { BudgetControl.compute(md, settings, today) }
+    val budgetSnap = monthState.snap
 
     PullToRefreshBox(
         isRefreshing = vm.manualRefreshing,
@@ -515,7 +503,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     snap = budgetSnap,
                     today = today,
                     iconOverrides = settings.categoryIcons,
-                    money = { c, dec -> money(c, dec) }
+                    money = { c, dec -> money(c, dec) },
+                    paceComparison = monthState.paceComparison,
+                    onCategoryClick = { vm.openCategoryOperations(it) }
                 )
             }
 

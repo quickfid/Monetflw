@@ -45,9 +45,12 @@ import ru.familybudget.app.logic.BudgetSnapshot
 import ru.familybudget.app.logic.DepositInfo
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.MonthData
+import ru.familybudget.app.logic.PaceComparison
 import ru.familybudget.app.logic.Stats
 import java.time.LocalDate
 import java.time.YearMonth
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Сворачиваемая карточка структуры расходов (с иконками категорий и переключением периода) + прогноз.
@@ -58,7 +61,9 @@ internal fun SpendingStructureCard(
     snap: BudgetSnapshot,
     today: LocalDate,
     iconOverrides: Map<String, String>,
-    money: (Long, Boolean) -> String
+    money: (Long, Boolean) -> String,
+    paceComparison: PaceComparison? = null,
+    onCategoryClick: (String) -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
     var selectedPeriod by remember { mutableStateOf(BudgetPeriod.MONTH) }
@@ -147,10 +152,14 @@ internal fun SpendingStructureCard(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             shares.forEach { cat ->
                                 Row(
-                                    Modifier.fillMaxWidth(),
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onCategoryClick(cat.name) }
+                                        .padding(vertical = 2.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -169,13 +178,23 @@ internal fun SpendingStructureCard(
                                                 overflow = TextOverflow.Ellipsis,
                                                 modifier = Modifier.weight(1f).padding(end = 8.dp)
                                             )
-                                            Text(
-                                                "${money(cat.spentCents, false)} · ${BudgetControl.formatPercent(cat.percent)}",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1
-                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    "${money(cat.spentCents, false)} · ${BudgetControl.formatPercent(cat.percent)}",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    "›",
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                )
+                                            }
                                         }
                                         LinearProgressIndicator(
                                             progress = { (cat.percent / 100.0).toFloat().coerceIn(0f, 1f) },
@@ -191,7 +210,7 @@ internal fun SpendingStructureCard(
 
                     HorizontalDivider(color = Sheet.border().copy(alpha = 0.5f))
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Прогноз до конца месяца", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         if (!snap.hasEnoughDataForForecast) {
                             Text(
@@ -238,6 +257,44 @@ internal fun SpendingStructureCard(
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                             )
+                        }
+                        if (paceComparison != null) {
+                            val isBetter = paceComparison.deltaCents <= 0L
+                            val toneColor = if (isBetter) AppColors.income() else AppColors.expense()
+                            val pctInt = paceComparison.deltaPercent.roundToInt()
+                            val pctText = if (pctInt == 0) "" else " (${if (pctInt > 0) "+" else ""}$pctInt%)"
+                            val prevLabel = Fmt.shortMonth(paceComparison.prevYm.monthValue)
+                            val desc = if (paceComparison.deltaCents == 0L) {
+                                "К ${paceComparison.comparedDay}-му числу: на уровне прошлого месяца ($prevLabel)"
+                            } else {
+                                val dir = if (isBetter) "меньше" else "больше"
+                                "К ${paceComparison.comparedDay}-му числу: на ${money(abs(paceComparison.deltaCents), false)} $dir$pctText, чем за тот же срок ($prevLabel)"
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = toneColor.copy(alpha = 0.11f),
+                                border = BorderStroke(0.8.dp, toneColor.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isBetter) AppIcons.CheckBadge else AppIcons.ChartUp,
+                                        contentDescription = null,
+                                        tint = toneColor,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        desc,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
+                            }
                         }
                     }
                 }

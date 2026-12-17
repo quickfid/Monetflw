@@ -55,17 +55,14 @@ private const val ALL = "Все"
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
-    val ops by vm.operations.collectAsState()
-    val rawMandatory by vm.mandatory.collectAsState()
     val settings by vm.settings.collectAsState()
+    val monthState by vm.monthState.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
     fun money(cents: Long, decimals: Boolean = true): String =
         if (hidden) "•••• $cur" else Fmt.money(cents, cur, decimals)
     val ym = vm.month
-    val activeMandatory = remember(rawMandatory, settings.mandatoryEndMonths, ym) {
-        rawMandatory.filter { settings.isMandatoryActive(it.name, ym) }
-    }
+    val catFilter = vm.operationsCategoryFilter
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var personFilter by rememberSaveable { mutableStateOf(ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -88,10 +85,8 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
     }
 
-    val monthOps = remember(ops, ym) { Stats.opsInMonth(ops, ym) }
-    val mandatoryOpIds = remember(monthOps, activeMandatory) {
-        Stats.matchedMandatoryOpIds(monthOps, activeMandatory)
-    }
+    val monthOps = monthState.md.ops
+    val mandatoryOpIds = monthState.md.mandatoryOpIds
     // Похожие операции в один день: одинаковые дата + сумма + тип + категория
     val duplicateIds = remember(monthOps) {
         monthOps
@@ -107,11 +102,12 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             onlyDuplicates = false
         }
     }
-    val list = remember(monthOps, filter, personFilter, query, onlyDuplicates, hideMandatory, duplicateIds, mandatoryOpIds) {
+    val list = remember(monthOps, filter, personFilter, catFilter, query, onlyDuplicates, hideMandatory, duplicateIds, mandatoryOpIds) {
         val trimmedQuery = query.trim()
         val numericQuery = trimmedQuery.replace(" ", "").replace("\u00A0", "").replace(',', '.')
         monthOps.filter { o ->
-            (!hideMandatory || o.id !in mandatoryOpIds) &&
+            (catFilter == null || o.category.trim().equals(catFilter.trim(), ignoreCase = true)) &&
+                (!hideMandatory || o.id !in mandatoryOpIds) &&
                 (!onlyDuplicates || o.id in duplicateIds) &&
                 (filter == ALL || o.type == filter) &&
                 (personFilter == ALL || o.person == personFilter) &&
@@ -263,12 +259,31 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                     }
-                    // 2. Всегда видимый переключатель «Без обязательных», дубли и фильтр по людям (без обрезания!)
+                    // 2. Активный фильтр категории (при переходе с Главной/Плана/Отчётов), «Без обязательных», дубли и фильтр по людям
                     androidx.compose.foundation.layout.FlowRow(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        if (catFilter != null) {
+                            FilterChip(
+                                selected = true,
+                                onClick = { vm.clearOperationsCategoryFilter() },
+                                label = { Text("Категория: $catFilter") },
+                                trailingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Close,
+                                        contentDescription = "Сбросить категорию",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                },
+                                border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                    enabled = true,
+                                    selected = true,
+                                    borderColor = MaterialTheme.colorScheme.primary
+                                )
+                            )
+                        }
                         FilterChip(
                             selected = hideMandatory,
                             onClick = { hideMandatory = !hideMandatory },
@@ -344,11 +359,18 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             modifier = Modifier.size(40.dp)
                         )
                         EmptyHint(
-                            if (monthOps.isEmpty()) "Пока пусто. Запишите первую трату!"
-                            else "Ничего не найдено"
+                            when {
+                                monthOps.isEmpty() -> "Пока пусто. Запишите первую трату!"
+                                catFilter != null -> "В категории «$catFilter» за этот месяц записей нет"
+                                else -> "Ничего не найдено"
+                            }
                         )
                         if (monthOps.isEmpty()) {
                             androidx.compose.material3.Button(onClick = { vm.startNew() }) { Text("Добавить операцию") }
+                        } else if (catFilter != null) {
+                            androidx.compose.material3.OutlinedButton(onClick = { vm.clearOperationsCategoryFilter() }) {
+                                Text("Показать все категории")
+                            }
                         }
                     }
                 }

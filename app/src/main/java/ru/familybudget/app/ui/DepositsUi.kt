@@ -5,13 +5,15 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,6 +68,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
     var editing by remember { mutableStateOf<Deposit?>(null) }
     var history by remember { mutableStateOf<Deposit?>(null) }
     var interestPrompt by remember { mutableStateOf<Pair<Deposit, Long>?>(null) }
+    var transferPrompt by remember { mutableStateOf<Deposit?>(null) }
     var editingGoal by remember { mutableStateOf<ru.familybudget.app.data.SavingsGoal?>(null) }
     val incomeColor = AppColors.income()
     val savingsColor = AppColors.savings()
@@ -196,6 +200,18 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     KeyValueRow("Сумма сейчас", money(info.balance))
                     KeyValueRow("Проценты в этом месяце ≈", if (hidden) money(info.expectedMonthly) else "+" + Fmt.money(info.expectedMonthly, cur), incomeColor)
                     KeyValueRow("Уже пришло процентов", if (hidden) money(info.received) else "+" + Fmt.money(info.received, cur), incomeColor)
+                    OutlinedButton(
+                        onClick = { transferPrompt = d },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(AppIcons.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Text("Пополнить / Снять")
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { interestPrompt = d to info.expectedMonthly }) { Text("+ Проценты") }
                         TextButton(onClick = { history = d }) { Text("История") }
@@ -455,6 +471,123 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             },
             dismissButton = {
                 TextButton(onClick = { interestPrompt = null }) { Text("Отмена") }
+            }
+        )
+    }
+
+    transferPrompt?.let { d ->
+        val info = Deposits.info(d, interest)
+        val accountsList by vm.accounts.collectAsState()
+        val accountNames = remember(accountsList) { accountsList.map { it.name } }
+        var isTopUp by remember(d.id) { mutableStateOf(true) }
+        var amountText by remember(d.id) { mutableStateOf("") }
+        var selectedAccount by remember(d.id, accountNames) { mutableStateOf(accountNames.firstOrNull().orEmpty()) }
+        var linkAccount by remember(d.id, accountNames) { mutableStateOf(accountNames.isNotEmpty()) }
+        val parsed = Fmt.parseCents(amountText)
+        AlertDialog(
+            onDismissRequest = { transferPrompt = null },
+            title = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Icon(AppIcons.Savings, contentDescription = null, tint = savingsColor, modifier = Modifier.size(20.dp))
+                    Text(d.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            },
+            text = {
+                Column(
+                    Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(3.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            listOf(true to "Пополнить", false to "Снять").forEach { (topUpOpt, label) ->
+                                val sel = isTopUp == topUpOpt
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { isTopUp = topUpOpt },
+                                    shape = RoundedCornerShape(50),
+                                    color = if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                                ) {
+                                    Box(Modifier.padding(vertical = 7.dp), contentAlignment = Alignment.Center) {
+                                        Text(
+                                            label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                            color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text(
+                        "Сейчас на вкладе: ${money(info.balance)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    MoneyField(
+                        amountText,
+                        { amountText = it },
+                        if (isTopUp) "Сумма пополнения, $cur" else "Сумма снятия, $cur"
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        listOf(5_000L, 10_000L, 25_000L).forEach { v ->
+                            TextButton(onClick = {
+                                val curCents = Fmt.parseCents(amountText) ?: 0L
+                                val next = curCents + v * 100L
+                                amountText = Fmt.plain(if (!isTopUp && info.balance > 0L) minOf(next, info.balance) else next)
+                            }) { Text("+${v / 1000}к") }
+                        }
+                        if (!isTopUp && info.balance > 0L) {
+                            TextButton(onClick = { amountText = Fmt.plain(info.balance) }) { Text("Всё") }
+                        }
+                    }
+                    if (accountNames.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(
+                                checked = linkAccount,
+                                onCheckedChange = { linkAccount = it }
+                            )
+                            Text(
+                                "Отразить переводом по счёту (без учёта в расходах)",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        if (linkAccount) {
+                            ChipPicker(
+                                if (isTopUp) "Списать со счёта" else "Зачислить на счёт",
+                                selectedAccount,
+                                accountNames,
+                                { selectedAccount = it }
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = parsed != null && parsed > 0L && (isTopUp || info.balance > 0L),
+                    onClick = {
+                        if (parsed != null && parsed > 0L) {
+                            vm.transferDeposit(
+                                d = d,
+                                amountCents = parsed,
+                                isTopUp = isTopUp,
+                                accountName = selectedAccount,
+                                linkAccount = linkAccount && accountNames.isNotEmpty()
+                            )
+                            transferPrompt = null
+                        }
+                    }
+                ) { Text(if (isTopUp) "Пополнить" else "Снять") }
+            },
+            dismissButton = {
+                TextButton(onClick = { transferPrompt = null }) { Text("Отмена") }
             }
         )
     }

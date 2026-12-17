@@ -302,4 +302,85 @@ class BudgetControlTest {
         assertEquals(5, snap.weekDaysCount)
         assertEquals(snap.remainingMonth, snap.weeklyLimit)
     }
+
+    @Test
+    fun `compareWithPreviousMonth compares up to same day and excludes mandatory when freeOnly`() {
+        val today = LocalDate.of(2026, 5, 10)
+        val rent = Mandatory(id = 1, name = "Аренда", day = 5, amountCents = 50_000_00L, category = "Аренда")
+        val ops = listOf(
+            // Апрель (до 10 числа): 20k свободные + 50k аренда; после 10 числа: 40k (не должно попасть)
+            Operation(id = 1, date = LocalDate.of(2026, 4, 3).toEpochDay(), amountCents = 20_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта"),
+            Operation(id = 2, date = LocalDate.of(2026, 4, 5).toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Аренда", account = "Карта", mandatoryId = 1L),
+            Operation(id = 3, date = LocalDate.of(2026, 4, 20).toEpochDay(), amountCents = 40_000_00L, type = OpType.EXPENSE, category = "Покупки", account = "Карта"),
+            // Май (до 10 числа): 15k свободные + 50k аренда
+            Operation(id = 4, date = LocalDate.of(2026, 5, 4).toEpochDay(), amountCents = 15_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта"),
+            Operation(id = 5, date = LocalDate.of(2026, 5, 5).toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Аренда", account = "Карта", mandatoryId = 1L)
+        )
+        val settings = AppSettings()
+
+        val freeCmp = BudgetControl.compareWithPreviousMonth(ops, YearMonth.of(2026, 5), today, listOf(rent), settings, freeOnly = true)
+        assertTrue(freeCmp != null)
+        assertEquals(15_000_00L, freeCmp!!.currentSpent)
+        assertEquals(20_000_00L, freeCmp.previousSpent)
+        assertEquals(-5_000_00L, freeCmp.deltaCents)
+        assertEquals(-25.0, freeCmp.deltaPercent, 0.01)
+        assertEquals(10, freeCmp.comparedDay)
+        assertEquals(YearMonth.of(2026, 4), freeCmp.prevYm)
+
+        val totalCmp = BudgetControl.compareWithPreviousMonth(ops, YearMonth.of(2026, 5), today, listOf(rent), settings, freeOnly = false)
+        assertTrue(totalCmp != null)
+        assertEquals(65_000_00L, totalCmp!!.currentSpent)
+        assertEquals(70_000_00L, totalCmp.previousSpent)
+        assertEquals(-5_000_00L, totalCmp.deltaCents)
+
+        // Если в прошлом месяце трат не было — возвращается null
+        val noPrev = BudgetControl.compareWithPreviousMonth(ops, YearMonth.of(2026, 4), today, listOf(rent), settings, freeOnly = true)
+        assertEquals(null, noPrev)
+    }
+
+    @Test
+    fun `compareWithPreviousMonth clamps cutoff day for shorter previous month`() {
+        val today = LocalDate.of(2026, 3, 31) // В феврале 2026 только 28 дней
+        val ops = listOf(
+            Operation(id = 1, date = LocalDate.of(2026, 2, 28).toEpochDay(), amountCents = 10_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта"),
+            Operation(id = 2, date = LocalDate.of(2026, 3, 31).toEpochDay(), amountCents = 12_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
+        )
+        val cmp = BudgetControl.compareWithPreviousMonth(ops, YearMonth.of(2026, 3), today, emptyList(), AppSettings(), freeOnly = true)
+        assertTrue(cmp != null)
+        assertEquals(12_000_00L, cmp!!.currentSpent)
+        assertEquals(10_000_00L, cmp.previousSpent)
+        assertEquals(2_000_00L, cmp.deltaCents)
+        assertEquals(20.0, cmp.deltaPercent, 0.01)
+    }
+
+    @Test
+    fun `topFrequentExpenseCategories ranks by frequency then amount, excludes mandatory and fills fallback`() {
+        val today = LocalDate.of(2026, 5, 15)
+        val ops = listOf(
+            // «Кофе» — 3 раза (самая частая)
+            Operation(id = 1, date = today.minusDays(1).toEpochDay(), amountCents = 300_00L, type = OpType.EXPENSE, category = "Кофе", account = "Карта"),
+            Operation(id = 2, date = today.minusDays(2).toEpochDay(), amountCents = 300_00L, type = OpType.EXPENSE, category = "кофе", account = "Карта"),
+            Operation(id = 3, date = today.minusDays(3).toEpochDay(), amountCents = 300_00L, type = OpType.EXPENSE, category = "Кофе", account = "Карта"),
+            // «Такси» — 2 раза, 2000₽
+            Operation(id = 4, date = today.minusDays(5).toEpochDay(), amountCents = 1_000_00L, type = OpType.EXPENSE, category = "Такси", account = "Карта"),
+            Operation(id = 5, date = today.minusDays(6).toEpochDay(), amountCents = 1_000_00L, type = OpType.EXPENSE, category = "Такси", account = "Карта"),
+            // «Аптека» — 2 раза, 5000₽ (при равной частоте выше Такси по сумме)
+            Operation(id = 6, date = today.minusDays(4).toEpochDay(), amountCents = 2_500_00L, type = OpType.EXPENSE, category = "Аптека", account = "Карта"),
+            Operation(id = 7, date = today.minusDays(7).toEpochDay(), amountCents = 2_500_00L, type = OpType.EXPENSE, category = "Аптека", account = "Карта"),
+            // Обязательный платёж — должен игнорироваться
+            Operation(id = 8, date = today.minusDays(1).toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Аренда", account = "Карта", mandatoryId = 1L),
+            // Старая операция > 60 дней — должна игнорироваться
+            Operation(id = 9, date = today.minusDays(90).toEpochDay(), amountCents = 99_000_00L, type = OpType.EXPENSE, category = "Отпуск", account = "Карта")
+        )
+        val top = BudgetControl.topFrequentExpenseCategories(ops, today, limit = 5)
+        assertEquals(5, top.size)
+        assertEquals("Кофе", top[0])
+        assertEquals("Аптека", top[1])
+        assertEquals("Такси", top[2])
+        assertTrue("Аренда" !in top)
+        assertTrue("Отпуск" !in top)
+        // Оставшиеся 2 слота дополняются из DEFAULT_QUICK_CATEGORIES без дублей
+        assertEquals(BudgetControl.DEFAULT_QUICK_CATEGORIES[0], top[3])
+        assertEquals(BudgetControl.DEFAULT_QUICK_CATEGORIES[1], top[4])
+    }
 }

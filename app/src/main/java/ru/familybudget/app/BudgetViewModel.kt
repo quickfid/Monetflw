@@ -31,9 +31,14 @@ import ru.familybudget.app.data.InterestEntry
 import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.PlanItem
+import ru.familybudget.app.logic.BudgetControl
+import ru.familybudget.app.logic.BudgetSnapshot
+import ru.familybudget.app.logic.DepositInfo
 import ru.familybudget.app.logic.Deposits
 import ru.familybudget.app.logic.Game
 import ru.familybudget.app.logic.GameState
+import ru.familybudget.app.logic.MonthData
+import ru.familybudget.app.logic.PaceComparison
 import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.logic.Stats
 import ru.familybudget.app.data.Operation
@@ -41,6 +46,17 @@ import ru.familybudget.app.data.SheetsSync
 import ru.familybudget.app.logic.Fmt
 import java.time.LocalDate
 import java.time.YearMonth
+
+/** Единый снимок экрана месяца, вычисляемый на фоновом потоке Dispatchers.Default. */
+data class MonthUiState(
+    val md: MonthData,
+    val snap: BudgetSnapshot,
+    val activeMandatory: List<Mandatory>,
+    val depositInfos: List<DepositInfo>,
+    val savings: Long,
+    val expectedInterest: Long,
+    val paceComparison: PaceComparison?
+)
 
 /** Вклад, добавленный на стартовом экране. */
 data class OnboardingDeposit(
@@ -106,6 +122,75 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     /** Актуальная дата: обновляется при возврате приложения на передний план (переживает смену суток и месяца). */
     val today: StateFlow<LocalDate> = _today
 
+    private val _month = MutableStateFlow(YearMonth.now())
+
+    private data class MonthDbBundle(
+        val ops: List<Operation>,
+        val accounts: List<Account>,
+        val mandatory: List<Mandatory>,
+        val plans: List<PlanItem>,
+        val categories: List<Category>
+    )
+
+    private data class MonthAuxBundle(
+        val deposits: List<Deposit>,
+        val interest: List<InterestEntry>,
+        val settings: AppSettings,
+        val ym: YearMonth,
+        val today: LocalDate
+    )
+
+    private fun buildMonthUiState(dbB: MonthDbBundle, aux: MonthAuxBundle): MonthUiState {
+        val activeMand = dbB.mandatory.filter { aux.settings.isMandatoryActive(it.name, aux.ym) }
+        val md = Plans.monthData(
+            ops = dbB.ops,
+            accounts = dbB.accounts,
+            mandatory = activeMand,
+            plans = dbB.plans,
+            categories = dbB.categories,
+            settings = aux.settings,
+            ym = aux.ym,
+            today = aux.today,
+            interest = aux.interest
+        )
+        val snap = BudgetControl.compute(md, aux.settings, aux.today)
+        val depInfos = aux.deposits.map { Deposits.info(it, aux.interest) }
+        val savings = depInfos.sumOf { it.balance }
+        val expectedInterest = depInfos.sumOf { it.expectedMonthly }
+        val paceComparison = BudgetControl.compareWithPreviousMonth(
+            allOps = dbB.ops,
+            ym = aux.ym,
+            today = aux.today,
+            mandatory = dbB.mandatory,
+            settings = aux.settings,
+            freeOnly = true
+        )
+        return MonthUiState(md, snap, activeMand, depInfos, savings, expectedInterest, paceComparison)
+    }
+
+    /** Единый расчёт месяца, бюджета, вкладов и сравнения с прошлым месяцем на Dispatchers.Default. */
+    val monthState: StateFlow<MonthUiState> = combine(
+        combine(operations, accounts, mandatory, plans, categories, ::MonthDbBundle),
+        combine(deposits, interest, settings, _month, _today, ::MonthAuxBundle),
+        ::buildMonthUiState
+    ).flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        shared,
+        buildMonthUiState(
+            MonthDbBundle(emptyList(), emptyList(), emptyList(), emptyList(), emptyList()),
+            MonthAuxBundle(emptyList(), emptyList(), store.flow.value, YearMonth.now(), LocalDate.now())
+        )
+    )
+
+    /** Динамические топ-5 частых категорий расходов за последние 60 дней (считаются на фоне). */
+    val topQuickCategories: StateFlow<List<String>> = combine(operations, _today) { ops, date ->
+        BudgetControl.topFrequentExpenseCategories(ops, date)
+    }.flowOn(Dispatchers.Default).stateIn(
+        viewModelScope,
+        shared,
+        BudgetControl.DEFAULT_QUICK_CATEGORIES
+    )
+
     /** Единое состояние геймификации (считается на Dispatchers.Default, а не повторно на UI-потоке). */
     val gameState: StateFlow<GameState> = combine(operations, plans, mandatory, _today, settings) { ops, pl, mand, date, st ->
         Game.compute(ops, pl, mand, date, st.noSpendDays)
@@ -117,6 +202,12 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
 
     val unsyncedCount: StateFlow<Int> =
         operations.map { list -> list.count { !it.synced } }.flowOn(Dispatchers.Default).stateIn(viewModelScope, shared, 0)
+
+    var selectedTab by mutableIntStateOf(0)
+        private set
+    /** Активный фильтр по категории для быстрого перехода (drill-down) в раздел «Траты». */
+    var operationsCategoryFilter by mutableStateOf<String?>(null)
+        private set
 
     var month by mutableStateOf(YearMonth.now())
         internal set
@@ -205,9 +296,20 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---------- навигация по периодам
-    fun shiftMonth(delta: Int) { month = month.plusMonths(delta.toLong()) }
+    // ---------- навигация по периодам и вкладкам
+    fun shiftMonth(delta: Int) {
+        val next = month.plusMonths(delta.toLong())
+        month = next
+        _month.value = next
+    }
     fun shiftYear(delta: Int) { year += delta }
+    fun selectTab(index: Int) { selectedTab = index.coerceIn(0, 4) }
+    fun openCategoryOperations(category: String) {
+        val clean = category.trim()
+        operationsCategoryFilter = clean.ifBlank { null }
+        selectedTab = 2
+    }
+    fun clearOperationsCategoryFilter() { operationsCategoryFilter = null }
 
     // ---------- редактор операции
     fun startNew(type: String = OpType.EXPENSE) {
@@ -265,13 +367,33 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Синхронизирует связанные рассрочки и подушку безопасности при удалении или восстановлении операции. */
+    /** Синхронизирует связанные рассрочки, вклады и подушку безопасности при удалении или восстановлении операции. */
     private suspend fun syncLinkedStateForOperation(op: Operation, removed: Boolean) {
-        if (op.type == OpType.TRANSFER && op.destAccount.trim().equals("Подушка безопасности", ignoreCase = true)) {
-            store.update { s ->
-                val next = if (removed) (s.cushionCents - op.amountCents).coerceAtLeast(0L)
-                else (s.cushionCents + op.amountCents).coerceAtLeast(0L)
-                s.copy(cushionCents = next)
+        if (op.type == OpType.TRANSFER) {
+            if (op.destAccount.trim().equals("Подушка безопасности", ignoreCase = true)) {
+                store.update { s ->
+                    val next = if (removed) (s.cushionCents - op.amountCents).coerceAtLeast(0L)
+                    else (s.cushionCents + op.amountCents).coerceAtLeast(0L)
+                    s.copy(cushionCents = next)
+                }
+                return
+            }
+            if (op.category.equals("Вклады и накопления", ignoreCase = true)) {
+                val allDeps = dao.depositsOnce()
+                val destDep = allDeps.firstOrNull { it.name.trim().equals(op.destAccount.trim(), ignoreCase = true) }
+                if (destDep != null) {
+                    val nextPrincipal = if (removed) (destDep.principalCents - op.amountCents).coerceAtLeast(0L)
+                    else destDep.principalCents + op.amountCents
+                    dao.updateDeposit(destDep.copy(principalCents = nextPrincipal))
+                    return
+                }
+                val srcDep = allDeps.firstOrNull { it.name.trim().equals(op.account.trim(), ignoreCase = true) }
+                if (srcDep != null) {
+                    val nextPrincipal = if (removed) srcDep.principalCents + op.amountCents
+                    else (srcDep.principalCents - op.amountCents).coerceAtLeast(0L)
+                    dao.updateDeposit(srcDep.copy(principalCents = nextPrincipal))
+                    return
+                }
             }
             return
         }
@@ -430,7 +552,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun completeOnboarding(d: OnboardingData) {
         viewModelScope.launch {
             val nowYm = if (d.forNextMonth) YearMonth.now().plusMonths(1) else YearMonth.now()
-            if (d.forNextMonth) month = nowYm
+            if (d.forNextMonth) {
+                month = nowYm
+                _month.value = nowYm
+            }
             val name = d.name.trim()
             val people = listOf(name, d.partner.trim()).filter { it.isNotEmpty() }.distinct()
             val personName = name.ifEmpty { settings.value.persons.firstOrNull().orEmpty() }
@@ -658,6 +783,63 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             }
             ensureInterest()
             message = "Сохранено"
+        }
+    }
+
+    /** Пополнение или снятие с вклада / накопительного счёта с опциональным переводом по карте. */
+    fun transferDeposit(
+        d: Deposit,
+        amountCents: Long,
+        isTopUp: Boolean,
+        accountName: String,
+        linkAccount: Boolean = true
+    ) {
+        if (amountCents <= 0L) return
+        viewModelScope.launch {
+            val allInterest = dao.interestOnce()
+            val info = Deposits.info(d, allInterest)
+            val actualAmount = if (isTopUp) amountCents else minOf(amountCents, info.balance.coerceAtLeast(0L))
+            if (actualAmount <= 0L) {
+                message = "На вкладе недостаточно средств для снятия"
+                return@launch
+            }
+            val nowYm = YearMonth.now().toString()
+            if (isTopUp) {
+                dao.updateDeposit(d.copy(principalCents = d.principalCents + actualAmount, baselineYm = nowYm))
+            } else {
+                val nextBalance = (info.balance - actualAmount).coerceAtLeast(0L)
+                if (d.compound) {
+                    if (nextBalance >= info.received) {
+                        dao.updateDeposit(d.copy(principalCents = nextBalance - info.received, baselineYm = nowYm))
+                    } else {
+                        dao.updateDeposit(d.copy(principalCents = nextBalance, baselineYm = nowYm))
+                        dao.clearInterest(d.id)
+                    }
+                } else {
+                    dao.updateDeposit(d.copy(principalCents = nextBalance, baselineYm = nowYm))
+                }
+            }
+            if (linkAccount && accountName.isNotBlank()) {
+                val person = settings.value.persons.firstOrNull().orEmpty()
+                saveOperation(
+                    Operation(
+                        date = LocalDate.now().toEpochDay(),
+                        amountCents = actualAmount,
+                        type = OpType.TRANSFER,
+                        category = "Вклады и накопления",
+                        comment = if (isTopUp) "Пополнение: ${d.name}" else "Снятие: ${d.name}",
+                        person = person,
+                        account = if (isTopUp) accountName else d.name,
+                        destAccount = if (isTopUp) d.name else accountName
+                    )
+                )
+            }
+            val cur = settings.value.currency
+            message = if (isTopUp) {
+                "Вклад «${d.name}» пополнен на ${Fmt.money(actualAmount, cur, false)}"
+            } else {
+                "Снято ${Fmt.money(actualAmount, cur, false)} с «${d.name}»"
+            }
         }
     }
 

@@ -53,21 +53,14 @@ import java.time.YearMonth
 /** Вкладка «План»: каждая категория — как задание с полосой прогресса. */
 @Composable
 fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
-    val ops by vm.operations.collectAsState()
-    val accounts by vm.accounts.collectAsState()
-    val mandatory by vm.mandatory.collectAsState()
-    val categories by vm.categories.collectAsState()
     val plans by vm.plans.collectAsState()
-    val interest by vm.interest.collectAsState()
     val settings by vm.settings.collectAsState()
+    val monthState by vm.monthState.collectAsState()
     val cur = settings.currency
     val hidden = settings.hideAmounts
     fun money(cents: Long): String = if (hidden) "•••• $cur" else Fmt.money(cents, cur, false)
     val ym = vm.month
-    val today by vm.today.collectAsState()
-    val md = remember(ops, accounts, mandatory, plans, categories, settings, ym, today, interest) {
-        Plans.monthData(ops, accounts, mandatory, plans, categories, settings, ym, today, interest)
-    }
+    val md = monthState.md
     val rows = remember(md) { (md.limits.keys + md.spentByCategory.keys).toList().sortedBy { Fmt.planRank(it) } }
     val plannedRows = remember(rows, md) { rows.filter { (md.limits[it] ?: 0L) > 0L } }
     val unbudgetedRows = remember(rows, md) { rows.filter { (md.limits[it] ?: 0L) <= 0L } }
@@ -76,14 +69,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         val prevYm = ym.minusMonths(1).toString()
         plans.any { it.ym == prevYm && it.amountCents > 0 }
     }
-    val totalIncome = remember(md, settings, today) {
-        BudgetControl.computeEffectiveIncome(
-            md.ops,
-            settings,
-            md.depositInterestCents,
-            isPastMonth = ym.isBefore(YearMonth.from(today))
-        )
-    }
+    val totalIncome = monthState.snap.effectiveIncome
     val free = totalIncome - md.planTotal
     val expenseColor = AppColors.expense()
     val incomeColor = AppColors.income()
@@ -252,7 +238,10 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 else -> AppIcons.CheckBadge
             }
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .clickable { vm.openCategoryOperations(name) },
                 shape = RoundedCornerShape(22.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
@@ -306,21 +295,32 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         )
                     }
                     Row(
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        if (statusIcon != null) {
-                            Icon(
-                                imageVector = statusIcon,
-                                contentDescription = null,
-                                tint = statusColor,
-                                modifier = Modifier.size(14.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            if (statusIcon != null) {
+                                Icon(
+                                    imageVector = statusIcon,
+                                    contentDescription = null,
+                                    tint = statusColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                statusText,
+                                fontSize = 12.sp,
+                                color = statusColor
                             )
                         }
                         Text(
-                            statusText,
-                            fontSize = 12.sp,
-                            color = statusColor
+                            "Операции ›",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         )
                     }
                 }
@@ -357,7 +357,10 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 items(unbudgetedRows, key = { "unb_$it" }) { name ->
                     val spent = md.spentByCategory[name] ?: 0L
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable { vm.openCategoryOperations(name) },
                         shape = RoundedCornerShape(18.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -380,6 +383,11 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 money(spent),
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                "›",
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                             )
                         }
                     }

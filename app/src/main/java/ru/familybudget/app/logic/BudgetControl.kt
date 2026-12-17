@@ -1,6 +1,7 @@
 package ru.familybudget.app.logic
 
 import ru.familybudget.app.data.AppSettings
+import ru.familybudget.app.data.Mandatory
 import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
 import java.time.LocalDate
@@ -25,6 +26,16 @@ data class CategoryShare(
     val name: String,
     val spentCents: Long,
     val percent: Double
+)
+
+/** Сравнение темпа расходов текущего месяца с прошлым месяцем на ту же дату. */
+data class PaceComparison(
+    val currentSpent: Long,
+    val previousSpent: Long,
+    val deltaCents: Long,
+    val deltaPercent: Double,
+    val comparedDay: Int,
+    val prevYm: YearMonth
 )
 
 data class BudgetSnapshot(
@@ -60,6 +71,9 @@ data class BudgetSnapshot(
  * Обязательные платежи и переводы/накопления НЕ смешиваются со свободными расходами и не вычитаются дважды.
  */
 object BudgetControl {
+    val DEFAULT_QUICK_CATEGORIES = listOf(
+        "Продукты", "Транспорт", "Кафе и рестораны", "Покупки", "Прочие расходы"
+    )
 
     fun isFreeExpense(op: Operation, mandatoryOpIds: Set<Long> = emptySet()): Boolean =
         op.type == OpType.EXPENSE && op.mandatoryId == null && op.id !in mandatoryOpIds
@@ -333,5 +347,96 @@ object BudgetControl {
         )
 
         return list
+    }
+
+    /**
+     * Сравнивает расходы выбранного месяца до текущей даты (или конца месяца для прошлых)
+     * с расходами прошлого месяца за аналогичное число дней.
+     */
+    fun compareWithPreviousMonth(
+        allOps: List<Operation>,
+        ym: YearMonth,
+        today: LocalDate,
+        mandatory: List<Mandatory>,
+        settings: AppSettings,
+        freeOnly: Boolean = true
+    ): PaceComparison? {
+        val currentYm = YearMonth.from(today)
+        if (ym.isAfter(currentYm)) return null
+        val cutoffDay = if (ym == currentYm) today.dayOfMonth else ym.lengthOfMonth()
+        val prevYm = ym.minusMonths(1)
+        val prevCutoff = minOf(cutoffDay, prevYm.lengthOfMonth())
+
+        val curMonthOps = Stats.opsInMonth(allOps, ym)
+        val curMandIds = if (freeOnly) {
+            val active = mandatory.filter { settings.isMandatoryActive(it.name, ym) }
+            Stats.matchedMandatoryOpIds(curMonthOps, active)
+        } else emptySet()
+        val curCutoffEpoch = ym.atDay(cutoffDay).toEpochDay()
+        val curSpent = curMonthOps.filter { op ->
+            op.type == OpType.EXPENSE && op.date <= curCutoffEpoch && (!freeOnly || isFreeExpense(op, curMandIds))
+        }.sumOf { it.amountCents }
+
+        val prevMonthOps = Stats.opsInMonth(allOps, prevYm)
+        val prevMandIds = if (freeOnly) {
+            val activePrev = mandatory.filter { settings.isMandatoryActive(it.name, prevYm) }
+            Stats.matchedMandatoryOpIds(prevMonthOps, activePrev)
+        } else emptySet()
+        val prevCutoffEpoch = prevYm.atDay(prevCutoff).toEpochDay()
+        val prevSpent = prevMonthOps.filter { op ->
+            op.type == OpType.EXPENSE && op.date <= prevCutoffEpoch && (!freeOnly || isFreeExpense(op, prevMandIds))
+        }.sumOf { it.amountCents }
+
+        if (prevSpent <= 0L) return null
+        val delta = curSpent - prevSpent
+        val pct = (delta.toDouble() / prevSpent.toDouble()) * 100.0
+        return PaceComparison(
+            currentSpent = curSpent,
+            previousSpent = prevSpent,
+            deltaCents = delta,
+            deltaPercent = pct,
+            comparedDay = cutoffDay,
+            prevYm = prevYm
+        )
+    }
+
+    /**
+     * Динамический топ частых расходных категорий за последние 60 дней (без обязательных).
+     * Если частых категорий меньше [limit], дополняет из [fallback] без дублей.
+     */
+    fun topFrequentExpenseCategories(
+        ops: List<Operation>,
+        today: LocalDate,
+        fallback: List<String> = DEFAULT_QUICK_CATEGORIES,
+        limit: Int = 5
+    ): List<String> {
+        val fromEpoch = today.minusDays(60).toEpochDay()
+        val toEpoch = today.toEpochDay()
+        val recent = ops.filter {
+            it.type == OpType.EXPENSE &&
+                it.mandatoryId == null &&
+                it.category.isNotBlank() &&
+                it.date in fromEpoch..toEpoch
+        }
+        val ranked = recent
+            .groupBy { it.category.trim() }
+            .entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, List<Operation>>> { it.value.size }
+                    .thenByDescending { e -> e.value.sumOf { it.amountCents } }
+            )
+            .map { it.key }
+
+        val out = ArrayList<String>(limit)
+        val seenLower = HashSet<String>()
+        for (c in ranked) {
+            if (out.size >= limit) break
+            if (seenLower.add(c.lowercase())) out.add(c)
+        }
+        for (fb in fallback) {
+            if (out.size >= limit) break
+            if (seenLower.add(fb.lowercase())) out.add(fb)
+        }
+        return out
     }
 }
