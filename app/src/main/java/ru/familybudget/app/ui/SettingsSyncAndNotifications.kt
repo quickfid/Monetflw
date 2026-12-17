@@ -317,10 +317,10 @@ private fun NotifCard(
     onExtraPlus: (() -> Unit)? = null
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

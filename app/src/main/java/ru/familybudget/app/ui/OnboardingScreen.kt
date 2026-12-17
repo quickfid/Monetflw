@@ -580,7 +580,7 @@ fun OnboardingScreen(vm: BudgetViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Card(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f))
                     ) {
                         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

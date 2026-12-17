@@ -131,9 +131,9 @@ internal fun AccountsAndSavingsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.glass(),
-        border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

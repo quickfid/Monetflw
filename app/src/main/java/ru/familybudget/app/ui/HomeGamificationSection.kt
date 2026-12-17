@@ -98,10 +98,10 @@ internal fun HomeGamificationSection(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -395,7 +395,7 @@ private fun TrophyCard(
                         modifier = Modifier.size(44.dp),
                         shape = CircleShape,
                         color = badgeBg,
-                        border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+                        border = BorderStroke(1.dp, Sheet.border())
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             OrigamiTrophyIcon(

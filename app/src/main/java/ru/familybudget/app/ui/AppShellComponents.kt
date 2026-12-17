@@ -235,7 +235,7 @@ internal fun MonthlyBonusDialog(
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = Sheet.glass(),
-                        border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+                        border = BorderStroke(1.dp, Sheet.border())
                     ) {
                         Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -392,9 +392,9 @@ internal fun BoxScope.TrophyToastBanner(
             }
             Surface(
                 modifier = Modifier.clickable(onClick = onDismiss),
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Color(0xEB101B24),
-                border = BorderStroke(1.3.dp, Sheet.glassBorderBrush())
+                border = BorderStroke(1.dp, Sheet.border())
             ) {
                 Row(
                     Modifier.padding(horizontal = 14.dp, vertical = 10.dp),

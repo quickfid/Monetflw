@@ -130,7 +130,7 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                 Surface(
                     shape = RoundedCornerShape(50),
                     color = Sheet.glass(),
-                    border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+                    border = BorderStroke(1.dp, Sheet.border())
                 ) {
                     IconButton(onClick = { vm.closeEditor() }) {
                         Icon(AppIcons.Close, contentDescription = "Закрыть")
@@ -147,7 +147,7 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = Sheet.glass(),
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                border = BorderStroke(1.dp, Sheet.border()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -196,9 +196,9 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
 
             // Стеклянная карточка суммы с поддержкой мини-калькулятора (450+320)
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Sheet.glass(),
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                border = BorderStroke(1.dp, Sheet.border()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -274,9 +274,9 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
 
             // Детали операции в единой стеклянной карточке
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Sheet.glass(),
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+                border = BorderStroke(1.dp, Sheet.border()),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

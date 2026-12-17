@@ -159,10 +159,10 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             val d = info.deposit
             Surface(
                 modifier = Modifier.fillMaxWidth().clickable { editing = d },
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                border = BorderStroke(1.dp, Sheet.border())
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(14.dp),
@@ -235,7 +235,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             shape = RoundedCornerShape(18.dp),
             color = Sheet.glass(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+            border = BorderStroke(1.dp, Sheet.border())
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),

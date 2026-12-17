@@ -275,7 +275,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(18.dp),
             color = Sheet.tone(Tone.EXPENSE),
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f))
@@ -300,10 +300,10 @@ private fun MenuGroup(title: String, content: @Composable ColumnScope.() -> Unit
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         Surface(
-            shape = RoundedCornerShape(22.dp),
+            shape = RoundedCornerShape(18.dp),
             color = Sheet.glass(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+            border = BorderStroke(1.dp, Sheet.border())
         ) {
             Column(content = content)
         }

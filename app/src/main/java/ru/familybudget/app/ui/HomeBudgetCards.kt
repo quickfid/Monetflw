@@ -65,10 +65,10 @@ internal fun SpendingStructureCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush()),
+        border = BorderStroke(1.dp, Sheet.border()),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -323,9 +323,9 @@ internal fun TimelineAndBillsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(18.dp),
         color = Sheet.glass(),
-        border = BorderStroke(1.dp, Sheet.glassBorderBrush())
+        border = BorderStroke(1.dp, Sheet.border())
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

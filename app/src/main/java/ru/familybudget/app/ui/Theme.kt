@@ -233,15 +233,41 @@ object AppColors {
 @Composable
 fun BudgetTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentTheme: String = "vermilion",
     content: @Composable () -> Unit
 ) {
+    val (pLight, pcLight, onPcLight, pDark, pcDark, onPcDark) = when (accentTheme) {
+        "emerald" -> listOf(
+            Color(0xFF1E7A4D), Color(0xFFE3F2EA), Color(0xFF0E4027),
+            Color(0xFF4CC48A), Color(0xFF163124), Color(0xFFC8F2DD)
+        )
+        "cobalt", "ocean" -> listOf(
+            Color(0xFF1D56B8), Color(0xFFE3ECFA), Color(0xFF0F2D63),
+            Color(0xFF5692F5), Color(0xFF162540), Color(0xFFD1E3FF)
+        )
+        "terracotta", "amber" -> listOf(
+            Color(0xFFB85324), Color(0xFFF7E8DF), Color(0xFF5D260C),
+            Color(0xFFE47D4B), Color(0xFF361F14), Color(0xFFFAD8C7)
+        )
+        "graphite", "calm_glass" -> listOf(
+            Color(0xFF1E1E1C), Color(0xFFE7E4DC), Color(0xFF121211),
+            Color(0xFFDCD9D0), Color(0xFF2B2A26), Color(0xFFF3F1EA)
+        )
+        // По умолчанию ("vermilion" и миграция старых значений): фирменный Вермильон Thermal Atelier
+        else -> listOf(
+            Color(0xFFE63B2E), Color(0xFFFAE5E2), Color(0xFF8C1D14),
+            Color(0xFFF04E40), Color(0xFF3A1A17), Color(0xFFFFDAD6)
+        )
+    }
+    val onPrimaryDark = if (accentTheme == "graphite" || accentTheme == "calm_glass") Color(0xFF121211) else Color.White
+
     val scheme = if (darkTheme) {
-        // Ночной Thermal Atelier: глубокий угольный графит + матовый картон + сигнальный вермильон
+        // Ночной Thermal Atelier: глубокий угольный графит + матовый картон + выбранный печатный акцент
         darkColorScheme(
-            primary = Color(0xFFF04E40),
-            onPrimary = Color.White,
-            primaryContainer = Color(0xFF3A1A17),
-            onPrimaryContainer = Color(0xFFFFDAD6),
+            primary = pDark,
+            onPrimary = onPrimaryDark,
+            primaryContainer = pcDark,
+            onPrimaryContainer = onPcDark,
             secondary = Color(0xFF58C18B),
             onSecondary = Color(0xFF0A2115),
             secondaryContainer = Color(0xFF192B22),
@@ -261,12 +287,12 @@ fun BudgetTheme(
             outlineVariant = Color(0xFF2B2A26)
         )
     } else {
-        // Дневной Thermal Atelier: тёплая плотная бумага + молочный лист чека + чернила + вермильон
+        // Дневной Thermal Atelier: тёплая плотная бумага + молочный лист чека + чернила + выбранный акцент
         lightColorScheme(
-            primary = Color(0xFFE63B2E),
+            primary = pLight,
             onPrimary = Color.White,
-            primaryContainer = Color(0xFFFAE5E2),
-            onPrimaryContainer = Color(0xFF8C1D14),
+            primaryContainer = pcLight,
+            onPrimaryContainer = onPcLight,
             secondary = Color(0xFF1E7A4D),
             onSecondary = Color.White,
             secondaryContainer = Color(0xFFE5F3EC),

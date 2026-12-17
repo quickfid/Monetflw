@@ -110,10 +110,10 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 val spentInPlan = plannedRows.sumOf { md.spentByCategory[it] ?: 0L }
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = Sheet.glass(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                    border = BorderStroke(1.dp, Sheet.border())
                 ) {
                     Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -237,12 +237,12 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable { vm.openCategoryOperations(name) },
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                border = BorderStroke(1.dp, Sheet.border())
             ) {
                 Column(
                     Modifier.fillMaxWidth().padding(15.dp),
@@ -330,7 +330,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     shape = RoundedCornerShape(18.dp),
                     color = Sheet.glass(),
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                    border = BorderStroke(1.dp, Sheet.border())
                 ) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
@@ -361,7 +361,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         shape = RoundedCornerShape(18.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                        border = BorderStroke(1.dp, Sheet.border())
                     ) {
                         Row(
                             Modifier.fillMaxWidth().padding(14.dp),

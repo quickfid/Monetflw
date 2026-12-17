@@ -51,16 +51,22 @@ import ru.familybudget.app.logic.Fmt
 internal fun AppearancePage(vm: BudgetViewModel) {
     val settings by vm.settings.collectAsState()
     val currencies = remember { listOf("₽", "$", "€", "₸", "₴", "Br") }
-    val styles = remember { listOf("modern" to "Матовое стекло", "classic" to "Классика") }
+    val styles = remember { listOf("modern" to "Thermal Atelier", "classic" to "С графиком по дням") }
     val accents = remember {
         listOf(
-            Triple("indigo", "Индиго", Color(0xFF4F46E5)),
-            Triple("violet", "Лаванда", Color(0xFF7C3AED)),
-            Triple("ocean", "Океан", Color(0xFF2563EB)),
-            Triple("calm_glass", "Графит", Color(0xFF334155)),
-            Triple("rose", "Кварц", Color(0xFFBE185D)),
-            Triple("amber", "Янтарь", Color(0xFFB45309))
+            Triple("vermilion", "Вермильон", Color(0xFFE63B2E)),
+            Triple("emerald", "Изумруд", Color(0xFF1E7A4D)),
+            Triple("cobalt", "Кобальт", Color(0xFF1D56B8)),
+            Triple("terracotta", "Терракота", Color(0xFFB85324)),
+            Triple("graphite", "Графит", Color(0xFF1E1E1C))
         )
+    }
+    val activeAccentKey = when (settings.accentTheme) {
+        "emerald" -> "emerald"
+        "cobalt", "ocean" -> "cobalt"
+        "terracotta", "amber" -> "terracotta"
+        "graphite", "calm_glass" -> "graphite"
+        else -> "vermilion"
     }
 
     Column(
@@ -80,10 +86,10 @@ internal fun AppearancePage(vm: BudgetViewModel) {
                 currencies.forEach { cur ->
                     val selected = settings.currency == cur
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else Sheet.glass(),
-                        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else Sheet.border()),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else Sheet.glass(),
+                        contentColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Sheet.border()),
                         modifier = Modifier.clickable { vm.setCurrency(cur) }
                     ) {
                         Text(
@@ -96,21 +102,22 @@ internal fun AppearancePage(vm: BudgetViewModel) {
             }
         }
 
-        Section("Стиль интерфейса") {
+        Section("Макет главной") {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 styles.forEach { (key, label) ->
                     val selected = settings.uiStyle == key
                     Surface(
                         modifier = Modifier.weight(1f).clickable { vm.setUiStyle(key) },
-                        shape = RoundedCornerShape(16.dp),
-                        color = if (selected) MaterialTheme.colorScheme.primary else Sheet.glass(),
-                        contentColor = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.2.dp, if (selected) MaterialTheme.colorScheme.primary else Sheet.border())
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (selected) MaterialTheme.colorScheme.onSurface else Sheet.glass(),
+                        contentColor = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.onSurface else Sheet.border())
                     ) {
                         Text(
                             if (selected) "✓ $label" else label,
-                            modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
+                            modifier = Modifier.padding(vertical = 11.dp, horizontal = 10.dp),
                             textAlign = TextAlign.Center,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -118,15 +125,15 @@ internal fun AppearancePage(vm: BudgetViewModel) {
             }
         }
 
-        Section("Акцентный цвет") {
+        Section("Печатный акцент") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 accents.forEach { (key, label, swatch) ->
-                    val selected = settings.accentTheme == key
+                    val selected = activeAccentKey == key
                     Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (selected) swatch.copy(alpha = 0.28f) else Sheet.glass(),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) swatch.copy(alpha = 0.14f) else Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) swatch else Sheet.border()),
+                        border = BorderStroke(if (selected) 1.6.dp else 1.dp, if (selected) swatch else Sheet.border()),
                         modifier = Modifier.clickable { vm.setAccentTheme(key) }
                     ) {
                         Row(
@@ -137,8 +144,8 @@ internal fun AppearancePage(vm: BudgetViewModel) {
                             Surface(
                                 shape = CircleShape,
                                 color = swatch,
-                                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.85f)),
-                                modifier = Modifier.size(18.dp)
+                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.85f)),
+                                modifier = Modifier.size(17.dp)
                             ) {
                                 if (selected) {
                                     Box(contentAlignment = Alignment.Center) {
@@ -146,43 +153,46 @@ internal fun AppearancePage(vm: BudgetViewModel) {
                                     }
                                 }
                             }
-                            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                         }
                     }
                 }
             }
         }
 
-        Section("Фон и стекло") {
+        Section("Фон и обои") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Обои телефона как фон", style = MaterialTheme.typography.bodyLarge)
-                    Text("Шрифты автоматически подстроятся под яркость обоев", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("В обычном режиме используется матовая бумага Thermal Atelier", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = settings.wallpaperBackground, onCheckedChange = { vm.setWallpaperBackground(it) })
             }
-            Text("Плотность стекла: ${(settings.glassOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-            Slider(
-                value = settings.glassOpacity,
-                onValueChange = { vm.setGlassOpacity(it) },
-                valueRange = 0.25f..0.85f
-            )
-            if (settings.wallpaperBackground && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                Text("Размытие обоев: ${settings.blurRadius} px", style = MaterialTheme.typography.labelLarge)
+            if (settings.wallpaperBackground) {
+                Text("Плотность карточек поверх обоев: ${(settings.glassOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
                 Slider(
-                    value = settings.blurRadius.toFloat(),
-                    onValueChange = { vm.setBlurRadius(it.toInt()) },
-                    valueRange = 0f..120f
+                    value = settings.glassOpacity,
+                    onValueChange = { vm.setGlassOpacity(it) },
+                    valueRange = 0.25f..0.85f
                 )
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    Text("Размытие обоев: ${settings.blurRadius} px", style = MaterialTheme.typography.labelLarge)
+                    Slider(
+                        value = settings.blurRadius.toFloat(),
+                        onValueChange = { vm.setBlurRadius(it.toInt()) },
+                        valueRange = 0f..120f
+                    )
+                }
             }
             OutlinedButton(
                 onClick = {
+                    vm.setWallpaperBackground(false)
                     vm.setGlassOpacity(0.45f)
                     vm.setBlurRadius(48)
-                    vm.setAccentTheme("teal")
+                    vm.setAccentTheme("vermilion")
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Сбросить оформление к стандарту") }
+            ) { Text("Сбросить оформление к Thermal Atelier") }
         }
     }
 }

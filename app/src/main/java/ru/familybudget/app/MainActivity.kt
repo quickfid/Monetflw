@@ -190,7 +190,7 @@ private fun BudgetApp() {
         }
     }
 
-    BudgetTheme(darkTheme = isDarkTheme) {
+    BudgetTheme(darkTheme = isDarkTheme, accentTheme = settings.accentTheme) {
         val planMonth = vm.planEditing
         val opsNow by vm.operations.collectAsState()
         val categoriesNow by vm.categories.collectAsState()
