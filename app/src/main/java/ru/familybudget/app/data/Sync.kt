@@ -214,7 +214,13 @@ object SheetsSync {
                 var removed = 0
 
                 db.withTransaction {
-                    val existingByUid = dao.allOperationsIncludingDeleted().associateBy { it.uid }
+                    // Читаем из базы только те операции, что пришли в ответе (SQLite ограничивает число параметров).
+                    val remoteUids = (0 until arr.length())
+                        .mapNotNull { arr.optJSONObject(it)?.optString("uid")?.trim()?.takeIf { u -> u.isNotEmpty() } }
+                        .distinct()
+                    val existingByUid = remoteUids.chunked(500)
+                        .flatMap { dao.operationsByUids(it) }
+                        .associateBy { it.uid }
                     for (i in 0 until arr.length()) {
                         val item = arr.optJSONObject(i) ?: continue
                         val uid = item.optString("uid").trim()
