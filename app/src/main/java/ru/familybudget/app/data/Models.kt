@@ -154,6 +154,10 @@ interface BudgetDao {
     @Query("SELECT * FROM operations")
     suspend fun allOperationsIncludingDeleted(): List<Operation>
 
+    /** Операции по списку uid (для pull: не грузим всю таблицу в память). */
+    @Query("SELECT * FROM operations WHERE uid IN (:uids)")
+    suspend fun operationsByUids(uids: List<String>): List<Operation>
+
     @Query("UPDATE operations SET synced = 1 WHERE id = :id")
     suspend fun markSynced(id: Long)
 
