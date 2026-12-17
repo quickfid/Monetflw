@@ -780,14 +780,19 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(
-                                "✕",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            Box(
                                 modifier = Modifier
-                                    .clickable { dismissed = true }
-                                    .padding(horizontal = 4.dp, vertical = 2.dp)
-                            )
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .clickable { dismissed = true },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "✕",
+                                    fontSize = 14.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                )
+                            }
                         }
                     }
                 }

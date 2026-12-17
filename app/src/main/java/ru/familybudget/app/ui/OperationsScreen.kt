@@ -46,7 +46,6 @@ import ru.familybudget.app.data.OpType
 import ru.familybudget.app.data.Operation
 import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.Stats
-import java.time.LocalDate
 
 private const val ALL = "Все"
 
@@ -64,11 +63,19 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     var query by rememberSaveable { mutableStateOf("") }
     var onlyDuplicates by rememberSaveable { mutableStateOf(false) }
     var lastDeleted by remember { mutableStateOf<Operation?>(null) }
+    var lastRepeated by remember { mutableStateOf<String?>(null) }
+    val today by vm.today.collectAsState()
 
     androidx.compose.runtime.LaunchedEffect(lastDeleted?.id, lastDeleted?.amountCents) {
         if (lastDeleted != null) {
             kotlinx.coroutines.delay(4500L)
             lastDeleted = null
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(lastRepeated) {
+        if (lastRepeated != null) {
+            kotlinx.coroutines.delay(2500L)
+            lastRepeated = null
         }
     }
 
@@ -89,14 +96,19 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
     }
     val list = remember(monthOps, filter, personFilter, query, onlyDuplicates, duplicateIds) {
+        val trimmedQuery = query.trim()
+        val numericQuery = trimmedQuery.replace(" ", "").replace("\u00A0", "").replace(',', '.')
         monthOps.filter { o ->
             (!onlyDuplicates || o.id in duplicateIds) &&
-            (filter == ALL || o.type == filter) &&
+                (filter == ALL || o.type == filter) &&
                 (personFilter == ALL || o.person == personFilter) &&
-                (query.isBlank() ||
-                    o.category.contains(query, ignoreCase = true) ||
-                    o.comment.contains(query, ignoreCase = true) ||
-                    o.person.contains(query, ignoreCase = true))
+                (trimmedQuery.isBlank() ||
+                    o.category.contains(trimmedQuery, ignoreCase = true) ||
+                    o.comment.contains(trimmedQuery, ignoreCase = true) ||
+                    o.person.contains(trimmedQuery, ignoreCase = true) ||
+                    o.account.contains(trimmedQuery, ignoreCase = true) ||
+                    o.destAccount.contains(trimmedQuery, ignoreCase = true) ||
+                    (numericQuery.any { it.isDigit() } && Fmt.plain(o.amountCents).contains(numericQuery)))
         }
     }
     val grouped = remember(list) { list.groupBy { it.date } }
@@ -142,7 +154,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         OutlinedTextField(
                             value = query,
                             onValueChange = { query = it },
-                            placeholder = { Text("🔍 Поиск по категории или комментарию") },
+                            placeholder = { Text("🔍 Категория, счёт, сумма или комментарий") },
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             trailingIcon = if (query.isNotEmpty()) {
@@ -286,15 +298,20 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         vm.deleteOperation(op)
                                     },
                                     onRepeatToday = {
+                                        val nowMs = System.currentTimeMillis()
                                         vm.saveOperation(
                                             op.copy(
                                                 id = 0,
                                                 uid = java.util.UUID.randomUUID().toString(),
-                                                date = LocalDate.now().toEpochDay(),
+                                                date = today.toEpochDay(),
+                                                mandatoryId = null,
                                                 synced = false,
+                                                createdAt = nowMs,
+                                                updatedAt = nowMs,
                                                 deleted = false
                                             )
                                         )
+                                        lastRepeated = "Повторено на сегодня: ${op.category.ifBlank { op.type }} (${money(op.amountCents, false)})"
                                     }
                                 )
                             }
@@ -334,6 +351,25 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     Text("Отменить", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.inversePrimary)
                 }
             }
+        }
+    } ?: lastRepeated?.let { repeatedMsg ->
+        Surface(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.inverseSurface,
+            contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+            shadowElevation = 6.dp
+        ) {
+            Text(
+                "🔁 $repeatedMsg",
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
     }

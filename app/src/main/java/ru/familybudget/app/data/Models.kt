@@ -102,7 +102,9 @@ data class InterestEntry(
         Index("date"),
         Index(value = ["uid"], unique = true),
         Index("mandatoryId"),
-        Index("synced")
+        Index("synced"),
+        Index(value = ["deleted", "date"]),
+        Index(value = ["mandatoryId", "deleted", "date"])
     ]
 )
 data class Operation(
@@ -331,7 +333,7 @@ interface BudgetDao {
         Category::class, Account::class, Mandatory::class, Operation::class, PlanItem::class,
         Deposit::class, InterestEntry::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class BudgetDb : RoomDatabase() {
@@ -345,7 +347,7 @@ abstract class BudgetDb : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, BudgetDb::class.java, "budget.db"
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .build().also { instance = it }
             }
     }
@@ -456,5 +458,13 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
 val MIGRATION_5_6 = object : Migration(5, 6) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE `deposits` ADD COLUMN `payoutDay` INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
+/** Версия 6 → 7: составные индексы для ускорения выборок активных операций и обязательных платежей. */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_deleted_date` ON `operations` (`deleted`, `date`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_operations_mandatoryId_deleted_date` ON `operations` (`mandatoryId`, `deleted`, `date`)")
     }
 }
