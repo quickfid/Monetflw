@@ -330,7 +330,7 @@ internal fun HomeHeroBudgetCard(
                             .clickable {
                                 limitHint = "Ориентир на ${snap.weekDaysCount} дн. — пропорциональная доля текущего остатка месяца (${money(snap.remainingMonth.coerceAtLeast(0L), false)} ÷ ${snap.daysLeft.coerceAtLeast(1)} дн. × ${snap.weekDaysCount}).\n\nЗавтрашний дневной ориентир: ${money(snap.tomorrowDailyLimit, false)}/д."
                             }
-                            .padding(horizontal = 6.dp, top = 2.dp, bottom = 2.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         AtelierMonoCaption("НА ${snap.weekDaysCount} ДН. ⓘ")
