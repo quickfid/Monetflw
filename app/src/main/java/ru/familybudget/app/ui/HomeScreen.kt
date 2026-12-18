@@ -349,6 +349,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
+                                        .height(78.dp)
                                         .clip(RoundedCornerShape(12.dp))
                                         .bouncyClickable {
                                             quickPreselectedCat = cat
@@ -360,19 +361,18 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     border = BorderStroke(1.dp, Sheet.border())
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(horizontal = 3.dp, vertical = 7.dp),
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 9.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Top)
                                     ) {
-                                        CategoryBadge(cat, settings.categoryIcons, size = 28.dp)
+                                        CategoryBadge(cat, settings.categoryIcons, size = 30.dp)
                                         Text(
                                             cat,
                                             fontSize = 9.5.sp,
-                                            lineHeight = 11.5.sp,
+                                            lineHeight = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             textAlign = TextAlign.Center,
                                             maxLines = 2,
-                                            minLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -511,8 +511,8 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("↓ Доходы", money(summaryIncome, false), Modifier.weight(1f), Tone.INCOME)
-                        StatCard("↑ Расходы", money(md.summary.expense, false), Modifier.weight(1f), Tone.EXPENSE)
+                        StatCard("Доходы", money(summaryIncome, false), Modifier.weight(1f), Tone.INCOME, icon = AppIcons.ChartUp)
+                        StatCard("Расходы", money(md.summary.expense, false), Modifier.weight(1f), Tone.EXPENSE, icon = AppIcons.Expenses)
                         StatCard(
                             label = "Итог",
                             value = netText,

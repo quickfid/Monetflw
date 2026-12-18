@@ -3,11 +3,11 @@ package ru.familybudget.app.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
@@ -239,17 +240,19 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                     }
-                    // 2. Активный фильтр категории (при переходе с Главной/Плана/Отчётов), «Без обязательных», дубли и фильтр по людям
-                    androidx.compose.foundation.layout.FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
+                    // 2. Единая горизонтальная полоса фильтров без переноса одиночных чипов
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (catFilter != null) {
                             FilterChip(
                                 selected = true,
                                 onClick = { vm.clearOperationsCategoryFilter() },
-                                label = { Text("Категория: $catFilter") },
+                                label = { Text("Категория: $catFilter", maxLines = 1) },
                                 trailingIcon = {
                                     Icon(
                                         imageVector = AppIcons.Close,
@@ -270,7 +273,8 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             label = {
                                 Text(
                                     if (mandatoryOpIds.isNotEmpty()) "Без обязательных (${mandatoryOpIds.size})"
-                                    else "Без обязательных"
+                                    else "Без обязательных",
+                                    maxLines = 1
                                 )
                             },
                             border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
@@ -291,7 +295,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                         modifier = Modifier.size(15.dp)
                                     )
                                 },
-                                label = { Text("Дубли (${duplicateIds.size})") },
+                                label = { Text("Дубли (${duplicateIds.size})", maxLines = 1) },
                                 border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                     enabled = true,
                                     selected = onlyDuplicates,
@@ -305,7 +309,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 FilterChip(
                                     selected = sel,
                                     onClick = { personFilter = p },
-                                    label = { Text(if (p == ALL) "Все люди" else p) },
+                                    label = { Text(if (p == ALL) "Все люди" else p, maxLines = 1) },
                                     border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                         enabled = true,
                                         selected = sel,

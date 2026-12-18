@@ -133,11 +133,11 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 }
                             }
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                border = BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
-                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { vm.openPlan(ym) }
+                                shape = RoundedCornerShape(10.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = BorderStroke(1.dp, Sheet.border()),
+                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.openPlan(ym) }
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -187,7 +187,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             GlowProgressBar(
                                 progress = planRatio,
                                 color = if (free >= 0) incomeColor else expenseColor,
-                                height = 8.dp
+                                height = 6.dp
                             )
                         }
                         Text(
@@ -288,7 +288,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 ratio >= 0.85f -> warnColor
                                 else -> MaterialTheme.colorScheme.primary
                             },
-                            height = 8.dp
+                            height = 6.dp
                         )
                     }
                     Row(

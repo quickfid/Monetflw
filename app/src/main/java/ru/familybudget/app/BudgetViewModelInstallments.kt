@@ -37,11 +37,71 @@ internal fun BudgetViewModel.doMarkNoSpendToday() {
     }
 }
 
+internal suspend fun BudgetViewModel.doSyncInstallmentsToMandatory() {
+    val current = settings.value.installments
+    if (current.isEmpty()) return
+    val allMand = dao.mandatoryOnce().toMutableList()
+    var updatedSettings = false
+    val nextInstallments = current.map { inst ->
+        val rem = if (inst.totalDebtCents > 0L) (inst.totalDebtCents - inst.paidCents).coerceAtLeast(0L) else inst.monthlyPaymentCents
+        val active = inst.title.isNotBlank() && inst.monthlyPaymentCents > 0L && rem > 0L
+        if (!active) return@map inst
+
+        val existing = allMand.firstOrNull { it.name.trim().equals(inst.title.trim(), ignoreCase = true) }
+        val targetDay = inst.paymentDay.coerceIn(1, 31)
+        if (existing == null) {
+            val insertedId = dao.insertMandatory(
+                Mandatory(
+                    name = inst.title.trim(),
+                    day = targetDay,
+                    amountCents = inst.monthlyPaymentCents,
+                    category = "Сплит и рассрочки"
+                )
+            )
+            allMand.add(
+                Mandatory(
+                    id = insertedId,
+                    name = inst.title.trim(),
+                    day = targetDay,
+                    amountCents = inst.monthlyPaymentCents,
+                    category = "Сплит и рассрочки"
+                )
+            )
+        } else if (existing.amountCents != inst.monthlyPaymentCents || existing.day != targetDay) {
+            dao.updateMandatory(
+                existing.copy(
+                    day = targetDay,
+                    amountCents = inst.monthlyPaymentCents,
+                    category = existing.category.ifBlank { "Сплит и рассрочки" }
+                )
+            )
+        }
+        val effectiveEnd = inst.endMonth.trim().ifBlank {
+            if (inst.startMonth.isNotBlank() && inst.paymentsCount > 0) {
+                runCatching { YearMonth.parse(inst.startMonth.trim()).plusMonths((inst.paymentsCount - 1).toLong()).toString() }
+                    .getOrDefault("")
+            } else ""
+        }
+        if (effectiveEnd.isNotBlank() && settings.value.mandatoryEndMonth(inst.title.trim()).isBlank()) {
+            setMandatoryEndMonth(inst.title.trim(), effectiveEnd)
+        }
+        if (!inst.linkToMandatory) {
+            updatedSettings = true
+            inst.copy(linkToMandatory = true)
+        } else inst
+    }
+    if (updatedSettings) {
+        store.update { it.copy(installments = nextInstallments) }
+    }
+}
+
 internal fun BudgetViewModel.doSaveInstallment(item: ru.familybudget.app.data.InstallmentItem) {
     val oldItem = settings.value.installments.firstOrNull { it.id == item.id }
+    val autoLink = item.monthlyPaymentCents > 0L
     val normalizedItem = item.copy(
         title = item.title.trim(),
-        paymentDay = item.paymentDay.coerceIn(1, 31)
+        paymentDay = item.paymentDay.coerceIn(1, 31),
+        linkToMandatory = autoLink
     )
     if (normalizedItem.title.isEmpty()) return
     store.update { s ->
@@ -50,12 +110,13 @@ internal fun BudgetViewModel.doSaveInstallment(item: ru.familybudget.app.data.In
         if (idx >= 0) list[idx] = normalizedItem else list.add(normalizedItem.copy(id = System.currentTimeMillis()))
         s.copy(installments = list)
     }
-    // Автоматическая привязка / отвязка от «Обязательных платежей»
+    // Автоматическая синхронизация рассрочки / сплита с «Обязательными платежами»
     viewModelScope.launch {
         val allMand = dao.mandatoryOnce()
         val matchName = (oldItem?.title ?: normalizedItem.title).trim()
         val existing = allMand.firstOrNull { it.name.trim().equals(matchName, ignoreCase = true) }
-        if (normalizedItem.linkToMandatory && normalizedItem.monthlyPaymentCents > 0L) {
+        val rem = if (normalizedItem.totalDebtCents > 0L) (normalizedItem.totalDebtCents - normalizedItem.paidCents).coerceAtLeast(0L) else normalizedItem.monthlyPaymentCents
+        if (autoLink && rem > 0L) {
             if (existing != null) {
                 dao.updateMandatory(
                     existing.copy(
@@ -79,18 +140,18 @@ internal fun BudgetViewModel.doSaveInstallment(item: ru.familybudget.app.data.In
                 setMandatoryEndMonth(oldItem.title, "")
             }
             setMandatoryEndMonth(normalizedItem.title, normalizedItem.endMonth)
-        } else if (existing != null && oldItem?.linkToMandatory == true) {
+        } else if (existing != null) {
             dao.deleteMandatory(existing)
             setMandatoryEndMonth(existing.name, "")
         }
     }
-    message = if (normalizedItem.linkToMandatory) "Рассрочка сохранена и добавлена в обязательные" else "Рассрочка сохранена"
+    message = if (autoLink) "Рассрочка сохранена и учтена в обязательных" else "Рассрочка сохранена"
 }
 
 internal fun BudgetViewModel.doDeleteInstallment(id: Long) {
     val target = settings.value.installments.firstOrNull { it.id == id }
     store.update { s -> s.copy(installments = s.installments.filterNot { it.id == id }) }
-    if (target != null && target.linkToMandatory) {
+    if (target != null) {
         viewModelScope.launch {
             dao.mandatoryOnce()
                 .firstOrNull { it.name.trim().equals(target.title.trim(), ignoreCase = true) }
@@ -129,9 +190,9 @@ internal fun BudgetViewModel.doPayInstallment(id: Long, amountCents: Long, targe
 
     viewModelScope.launch {
         try {
-            val linkedMandatoryId = if (target.linkToMandatory) {
-                dao.mandatoryOnce().firstOrNull { it.name.trim().equals(target.title.trim(), ignoreCase = true) }?.id
-            } else null
+            val linkedMandatoryId = dao.mandatoryOnce()
+                .firstOrNull { it.name.trim().equals(target.title.trim(), ignoreCase = true) }
+                ?.id
             val start = targetYm.atDay(1).toEpochDay()
             val end = targetYm.atEndOfMonth().toEpochDay()
             val monthOps = dao.operationsOnce().filter { it.date in start..end && it.type == OpType.EXPENSE }

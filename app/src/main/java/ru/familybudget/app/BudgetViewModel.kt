@@ -270,6 +270,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             ensureInterest()
+            doSyncInstallmentsToMandatory()
         }
     }
 

@@ -16,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -88,7 +87,6 @@ internal fun HomeInstallmentsCard(
             mutableStateOf(if (c > 0) c.toString() else "")
         }
         var endMonth by remember(curItem) { mutableStateOf(curItem?.endMonth.orEmpty()) }
-        var linkToMandatory by remember(curItem) { mutableStateOf(curItem?.linkToMandatory ?: false) }
         var comment by remember(curItem) { mutableStateOf(curItem?.comment.orEmpty()) }
         val debtCents = Fmt.parseCents(debt) ?: 0L
         val monthlyCents = Fmt.parseCents(monthly) ?: 0L
@@ -125,7 +123,7 @@ internal fun HomeInstallmentsCard(
                         comment = comment.trim(),
                         paymentsCount = pCount,
                         endMonth = cleanEnd,
-                        linkToMandatory = linkToMandatory,
+                        linkToMandatory = true,
                         startMonth = nextStart,
                         paidMonths = curItem?.paidMonths ?: emptySet()
                     )
@@ -172,20 +170,18 @@ internal fun HomeInstallmentsCard(
                 )
             }
             TextField2(endMonth, { endMonth = it }, "Дата окончания (ГГГГ-ММ)")
-            Row(
-                Modifier.fillMaxWidth().clickable { linkToMandatory = !linkToMandatory }.padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = incomeColor.copy(alpha = 0.10f),
+                border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Checkbox(checked = linkToMandatory, onCheckedChange = { linkToMandatory = it })
-                Column(Modifier.weight(1f)) {
-                    Text("Добавить в обязательные платежи", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                    Text(
-                        "Появится в «Платежах в этом месяце» с галочкой и учтётся в лимите",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                Text(
+                    "Ежемесячный платёж автоматически учитывается в обязательных платежах и свободном остатке.",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
             }
             TextField2(comment, { comment = it }, "Комментарий (опционально)", singleLine = false)
         }
@@ -288,12 +284,13 @@ internal fun HomeInstallmentsCard(
                                     val payNowAmount = minOf(inst.monthlyPaymentCents, rem)
                                     Button(
                                         onClick = { vm.payInstallment(inst.id, payNowAmount, ym) },
+                                        modifier = Modifier.height(34.dp),
                                         shape = RoundedCornerShape(10.dp),
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = MaterialTheme.colorScheme.onSurface,
                                             contentColor = MaterialTheme.colorScheme.surface
                                         ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                                     ) {
                                         Text("Оплатить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                                     }
