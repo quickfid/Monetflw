@@ -161,19 +161,34 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Text(
                                 if (hideMandatory) "Свободные траты" else "Расходы",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
                             )
-                            Text(money(filteredExp, false), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = AppColors.expense())
+                            Text(
+                                money(filteredExp, false),
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                color = AppColors.expense(),
+                                maxLines = 1,
+                                softWrap = false
+                            )
                         }
                         if (filteredInc > 0L) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Доходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = AppColors.income())
+                                Text("Доходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(
+                                    if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 17.sp,
+                                    color = AppColors.income(),
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
                             }
                         }
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                            Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, softWrap = false)
                         }
                     }
                     OutlinedTextField(
@@ -317,6 +332,47 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     )
                                 )
                             }
+                        }
+                    }
+                    val hasActiveFilter = catFilter != null || filter != ALL || personFilter != ALL ||
+                        query.isNotBlank() || onlyDuplicates || hideMandatory
+                    if (hasActiveFilter) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                buildString {
+                                    append("Найдено: ${list.size}")
+                                    if (filteredExp > 0L) append(" · −${money(filteredExp, false)}")
+                                    if (filteredInc > 0L) append(" · +${money(filteredInc, false)}")
+                                },
+                                fontFamily = AtelierMonoFamily,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                "Сбросить",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        vm.clearOperationsCategoryFilter()
+                                        filter = ALL
+                                        personFilter = ALL
+                                        query = ""
+                                        onlyDuplicates = false
+                                        hideMandatory = false
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            )
                         }
                     }
                 }

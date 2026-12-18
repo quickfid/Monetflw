@@ -63,7 +63,7 @@ internal fun CategoriesPage(vm: BudgetViewModel) {
         .filter { it.isIncome == income }
         .sortedWith(compareByDescending<Category> { it.limitCents > 0L }.thenBy { it.name })
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !income, onClick = { income = false }, label = { Text("Расходы") })
             FilterChip(selected = income, onClick = { income = true }, label = { Text("Доходы") })
@@ -144,7 +144,7 @@ internal fun MandatoryPage(vm: BudgetViewModel) {
     var dialog by remember { mutableStateOf<Mandatory?>(null) }
     val expenseCategories = categories.filter { !it.isIncome }.map { it.name }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (items.isEmpty()) EmptyHint("Пока пусто. Отмеченный на обзоре платёж сам превращается в расход.")
         items.sortedBy { it.day }.forEach { m ->
             Surface(
@@ -266,7 +266,7 @@ internal fun AccountsPage(vm: BudgetViewModel) {
     var dialog by remember { mutableStateOf<Account?>(null) }
     var reconcileAccount by remember { mutableStateOf<Account?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         accounts.forEach { a ->
             val currentBal = ru.familybudget.app.logic.Stats.accountBalance(a, ops)
             Surface(
@@ -371,7 +371,7 @@ internal fun PeoplePage(vm: BudgetViewModel) {
     val settings by vm.settings.collectAsState()
     var newName by remember { mutableStateOf("") }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         settings.persons.forEach { p ->
             Surface(
                 shape = RoundedCornerShape(20.dp),

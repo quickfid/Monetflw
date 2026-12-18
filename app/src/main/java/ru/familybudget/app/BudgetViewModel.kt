@@ -202,6 +202,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     /** Месяц, для которого сейчас открыт мастер настройки месяца (доход, премия, план). */
     var monthSetupYm by mutableStateOf<YearMonth?>(null)
         internal set
+    /** Последняя удалённая операция для кнопки «Отменить» в Snackbar. */
+    var lastDeletedOp by mutableStateOf<Operation?>(null)
+        internal set
+    fun clearLastDeletedOp() { lastDeletedOp = null }
     /** Выгрузка красивого отчёта в Google Таблицу: 0 — нет, 1 — идёт, 2 — готово, 3 — ошибка. */
     var exportState by mutableIntStateOf(0)
         internal set
@@ -375,6 +379,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             val affected = dao.softDeleteOperationIfActive(op.id, System.currentTimeMillis())
             if (affected > 0) {
                 syncLinkedStateForOperation(op, removed = true)
+                lastDeletedOp = op
             }
             editing = null
             if (affected > 0) syncOnBackground()

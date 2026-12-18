@@ -41,7 +41,7 @@ Android-приложение для учёта семейного бюджета
 
 - **Оболочка и тема:** `Theme.kt`, `AtelierComponents.kt`, `Common.kt`, `AppShellComponents.kt`, `AppIcons.kt`, `CategoryIcons.kt`, `TrophyOrigamiIcons.kt`, `Charts.kt`.
 - **Главная:** `HomeScreen.kt`, `HomeHeroSection.kt`, `HomeBudgetCards.kt`, `HomeAccountsCard.kt`, `HomeInstallmentsCard.kt`, `HomeGamificationSection.kt`, `HomeDialogs.kt`.
-- **План и онбординг:** `PlanScreen.kt`, `MonthSetupScreen.kt`, `OnboardingScreen.kt`, `FixedPaymentsDialog.kt`.
+- **План и онбординг:** `PlanScreen.kt`, `MonthSetupScreen.kt`, `OnboardingScreen.kt`.
 - **Операции:** `OperationsScreen.kt`, `OperationRowItem.kt`, `OperationEditor.kt`.
 - **Вклады и накопления:** `DepositsUi.kt`, `DepositsDialogs.kt`.
 - **Отчёты и настройки:** `ReportsScreen.kt`, `YearScreen.kt`, `ExportDialog.kt`, `SettingsScreen.kt`, `SettingsAppearanceAndProfile.kt`, `SettingsDictionariesPages.kt`, `SettingsSyncAndNotifications.kt`.

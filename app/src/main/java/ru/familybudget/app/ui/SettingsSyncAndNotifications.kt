@@ -58,7 +58,7 @@ internal fun SyncPage(vm: BudgetViewModel) {
     var url by remember(settings.apiUrl) { mutableStateOf(settings.apiUrl) }
     var token by remember(settings.token) { mutableStateOf(settings.token) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
             "Необязательно. Приложение работает без интернета; операции можно отправлять в вашу Google-таблицу. " +
                 "Как развернуть скрипт — в файле README_RU.md проекта (scripts/Code.gs).",
@@ -123,7 +123,7 @@ internal fun NotificationsPage(vm: BudgetViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (needPermission) {

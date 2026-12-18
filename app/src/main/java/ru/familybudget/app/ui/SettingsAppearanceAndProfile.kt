@@ -73,7 +73,7 @@ internal fun AppearancePage(vm: BudgetViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Section("Валюта") {
@@ -160,39 +160,22 @@ internal fun AppearancePage(vm: BudgetViewModel) {
             }
         }
 
-        Section("Фон и обои") {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Обои телефона как фон", style = MaterialTheme.typography.bodyLarge)
-                    Text("В обычном режиме используется матовая бумага Thermal Atelier", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = settings.wallpaperBackground, onCheckedChange = { vm.setWallpaperBackground(it) })
-            }
-            if (settings.wallpaperBackground) {
-                Text("Плотность карточек поверх обоев: ${(settings.glassOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-                Slider(
-                    value = settings.glassOpacity,
-                    onValueChange = { vm.setGlassOpacity(it) },
-                    valueRange = 0.25f..0.85f
-                )
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    Text("Размытие обоев: ${settings.blurRadius} px", style = MaterialTheme.typography.labelLarge)
-                    Slider(
-                        value = settings.blurRadius.toFloat(),
-                        onValueChange = { vm.setBlurRadius(it.toInt()) },
-                        valueRange = 0f..120f
-                    )
-                }
-            }
+        Section("Стиль Thermal Atelier") {
+            Text(
+                "Светлая и тёмная темы переключаются автоматически вслед за системой. Используются матовые карточки без стекла и полупрозрачности.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             OutlinedButton(
                 onClick = {
                     vm.setWallpaperBackground(false)
                     vm.setGlassOpacity(1f)
                     vm.setBlurRadius(0)
                     vm.setAccentTheme("graphite")
+                    vm.setUiStyle("modern")
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Сбросить оформление к Thermal Atelier") }
+            ) { Text("Сбросить оформление по умолчанию") }
         }
     }
 }
@@ -214,7 +197,13 @@ internal fun ProfilePage(vm: BudgetViewModel) {
     val incomeCents = Fmt.parseCents(income) ?: 0L
     val budgetCents = Fmt.parseCents(budget) ?: 0L
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         TextField2(name, { name = it }, "Ваше имя")
         MoneyField(income, { income = it }, "Доход в месяц, $cur")
         ChipPicker(
@@ -302,7 +291,7 @@ internal fun BonusCalculatorPage(vm: BudgetViewModel) {
         Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp, vertical = 10.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Section("Фиксированный доход") {

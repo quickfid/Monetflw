@@ -331,8 +331,10 @@ fun OperationEditor(vm: BudgetViewModel, initial: Operation) {
                 )
             }
 
+            val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
             Button(
                 onClick = {
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     vm.saveOperation(
                         initial.copy(
                             date = date,

@@ -81,7 +81,7 @@ fun YearScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
     LazyColumn(
         Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item { MonthSwitcher(year.toString(), onPrev = { vm.shiftYear(-1) }, onNext = { vm.shiftYear(1) }) }

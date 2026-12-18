@@ -247,10 +247,12 @@ internal fun QuickExpenseSheet(
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     AtelierMonoCaption("В 1 касание · частые траты")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         frequentPresets.forEach { (cat, cents, note) ->
                             FilterChip(
                                 selected = false,
                                 onClick = {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                     vm.quickAddExpense(cents, cat, quickAccount, note)
                                     onDismiss()
                                 },
@@ -353,10 +355,12 @@ internal fun QuickExpenseSheet(
                 onChange = { quickComment = it },
                 label = "Комментарий (необязательно)"
             )
+            val saveHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
             Button(
                 onClick = {
                     val cents = parsedCents ?: 0L
                     if (cents > 0L) {
+                        saveHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                         vm.quickAddExpense(cents, quickCat, quickAccount, quickComment)
                         onDismiss()
                     }

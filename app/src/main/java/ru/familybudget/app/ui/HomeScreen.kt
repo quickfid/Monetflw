@@ -200,12 +200,16 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             )
                         }
                     }
+                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     Surface(
                         shape = RoundedCornerShape(11.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         border = BorderStroke(1.dp, Sheet.border()),
-                        modifier = Modifier.size(40.dp).bouncyClickable { vm.toggleHideAmounts() }
+                        modifier = Modifier.size(40.dp).bouncyClickable {
+                            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            vm.toggleHideAmounts()
+                        }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
@@ -281,6 +285,69 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     money = { c, dec -> money(c, dec) },
                     paceComparison = monthState.paceComparison
                 )
+            }
+
+            // 2б. Плашка ожидаемой премии с фиксацией в доход в 1 тап
+            if (settings.expectedBonus > 0L) {
+                item(key = "expected_bonus_pill") {
+                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Sheet.glass(),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Gift,
+                                contentDescription = null,
+                                tint = incomeColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Text(
+                                    "Ожидается премия",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    money(settings.expectedBonus, false),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = incomeColor,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = incomeColor.copy(alpha = 0.14f),
+                                contentColor = incomeColor,
+                                border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .bouncyClickable {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        vm.confirmExpectedBonus()
+                                    }
+                            ) {
+                                Text(
+                                    "Зафиксировать",
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
             }
 
             // 3. Тактильные быстрые действия (− Расход / + Доход / ⇄) + моно-штампы частых категорий

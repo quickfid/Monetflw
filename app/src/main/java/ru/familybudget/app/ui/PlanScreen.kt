@@ -204,24 +204,42 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("План", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(money(combinedPlan), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("План", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(
+                                    money(combinedPlan),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text("Потрачено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(money(totalSpent), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                Text("Потрачено", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                Text(
+                                    money(totalSpent),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     if (!isOverPlan) "Осталось" else "Перерасход",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
                                 )
                                 Text(
                                     (if (isOverPlan) "+" else "") + money(abs(planRemaining)),
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (!isOverPlan) incomeColor else expenseColor
+                                    color = if (!isOverPlan) incomeColor else expenseColor,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -346,10 +364,14 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             if (idx > 0) AtelierDottedDivider(Modifier.padding(horizontal = 14.dp))
                             val isPaid = m.id in md.paid
                             val catName = m.category.ifBlank { m.name }
+                            val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { vm.toggleMandatory(m, ym, !isPaid) }
+                                    .clickable {
+                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                        vm.toggleMandatory(m, ym, !isPaid)
+                                    }
                                     .padding(horizontal = 14.dp, vertical = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)

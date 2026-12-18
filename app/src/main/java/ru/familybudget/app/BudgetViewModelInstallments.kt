@@ -33,7 +33,7 @@ internal fun BudgetViewModel.doMarkNoSpendToday() {
         }
         val todayStr = todayDate.toString()
         store.update { it.copy(noSpendDays = it.noSpendDays + todayStr) }
-        message = "🧘 День без трат засчитан! +20 XP"
+        message = "День без трат засчитан! +20 XP"
     }
 }
 
@@ -267,7 +267,7 @@ internal fun BudgetViewModel.doAddToCushion(deltaCents: Long, deductFromAccount:
                 createdTransfer = true
             }
         }
-        message = if (createdTransfer) "Подушка пополнена (перевод с карты) 🛡️" else "Подушка пополнена 🛡️"
+        message = if (createdTransfer) "Подушка пополнена (перевод с карты)" else "Подушка пополнена"
     }
 }
 

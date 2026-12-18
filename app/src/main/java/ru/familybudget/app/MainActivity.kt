@@ -188,6 +188,19 @@ private fun BudgetApp() {
         }
     }
 
+    LaunchedEffect(vm.lastDeletedOp) {
+        val deleted = vm.lastDeletedOp ?: return@LaunchedEffect
+        val res = snackbarHostState.showSnackbar(
+            message = "Операция удалена",
+            actionLabel = "Отменить",
+            duration = androidx.compose.material3.SnackbarDuration.Short
+        )
+        if (res == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+            vm.restoreOperation(deleted)
+        }
+        vm.clearLastDeletedOp()
+    }
+
     BudgetTheme(darkTheme = isDarkTheme, accentTheme = settings.accentTheme) {
         CompositionLocalProvider(
             LocalGlassAlpha provides settings.glassOpacity,

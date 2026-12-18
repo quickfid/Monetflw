@@ -384,11 +384,15 @@ internal fun TimelineAndBillsCard(
                             }
                         } else null
 
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { vm.toggleMandatory(m, ym, !isPaid) }
+                                .clickable {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    vm.toggleMandatory(m, ym, !isPaid)
+                                }
                                 .padding(vertical = 4.dp, horizontal = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically

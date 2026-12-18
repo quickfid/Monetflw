@@ -148,13 +148,13 @@ enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
  */
 object Sheet {
     @Composable fun header(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF171715) else Color(0xFFFFFFFF)
+        if (LocalAdaptiveDark.current) Color(0xFF191917) else Color(0xFFFFFFFF)
 
     @Composable fun glass(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF171715) else Color(0xFFFFFFFF)
+        if (LocalAdaptiveDark.current) Color(0xFF191917) else Color(0xFFFFFFFF)
 
     @Composable fun border(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF2B2A26) else Color(0xFFE0DDD5)
+        if (LocalAdaptiveDark.current) Color(0xFF33312C) else Color(0xFFE0DDD5)
 
     @Composable fun glassBorderBrush(): Brush = SolidColor(border())
 
@@ -271,13 +271,13 @@ fun BudgetTheme(
             onError = Color.White,
             background = Color(0xFF0E0E0D),
             onBackground = Color(0xFFF3F1EA),
-            surface = Color(0xFF171715),
+            surface = Color(0xFF191917),
             onSurface = Color(0xFFF3F1EA),
-            surfaceVariant = Color(0xFF22211E),
-            onSurfaceVariant = Color(0xFF98948A),
-            surfaceContainer = Color(0xFF141412),
-            outline = Color(0xFF3B3933),
-            outlineVariant = Color(0xFF2B2A26)
+            surfaceVariant = Color(0xFF252420),
+            onSurfaceVariant = Color(0xFFABA79D),
+            surfaceContainer = Color(0xFF151513),
+            outline = Color(0xFF45433C),
+            outlineVariant = Color(0xFF33312C)
         )
     } else {
         lightColorScheme(

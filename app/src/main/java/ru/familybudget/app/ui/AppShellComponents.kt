@@ -46,7 +46,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,16 +56,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.BudgetViewModel
 import ru.familybudget.app.R
-import ru.familybudget.app.data.AppSettings
-import ru.familybudget.app.data.OpType
-import ru.familybudget.app.data.Operation
-import ru.familybudget.app.data.PlanItem
 import ru.familybudget.app.data.UpdateInfo
 import ru.familybudget.app.logic.Badge
-import ru.familybudget.app.logic.Fmt
 import ru.familybudget.app.logic.TrophyTier
-import java.time.LocalDate
-import java.time.YearMonth
 
 internal data class NavTab(val title: String, val icon: ImageVector)
 
@@ -86,6 +81,7 @@ internal fun FloatingBottomNavBar(
     onSelect: (Int) -> Unit,
     onQuickAdd: () -> Unit = {}
 ) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -131,7 +127,10 @@ internal fun FloatingBottomNavBar(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .bouncyClickable { onSelect(i) }
+                                .bouncyClickable {
+                                    if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelect(i)
+                                }
                                 .padding(vertical = 2.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -169,7 +168,10 @@ internal fun FloatingBottomNavBar(
                 modifier = Modifier
                     .size(50.dp)
                     .clip(RoundedCornerShape(15.dp))
-                    .bouncyClickable(onClick = onQuickAdd),
+                    .bouncyClickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onQuickAdd()
+                    },
                 shape = RoundedCornerShape(15.dp),
                 color = AppColors.expense(),
                 contentColor = Color.White,
@@ -186,134 +188,6 @@ internal fun FloatingBottomNavBar(
             }
         }
     }
-}
-
-/** Диалог начала нового месяца: итоги прошлого месяца, фикс-зарплата, премия и перенос плана. */
-@Composable
-internal fun MonthlyBonusDialog(
-    vm: BudgetViewModel,
-    nowMonth: YearMonth,
-    settings: AppSettings,
-    opsNow: List<Operation>,
-    plansNow: List<PlanItem>
-) {
-    val prevYm = remember(nowMonth) { nowMonth.minusMonths(1) }
-    val prevOps = remember(opsNow, prevYm) {
-        opsNow.filter { YearMonth.from(LocalDate.ofEpochDay(it.date)) == prevYm }
-    }
-    val prevInc = remember(prevOps) { prevOps.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
-    val prevExp = remember(prevOps) { prevOps.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
-    val prevSaved = prevInc - prevExp
-    val canCopyPlan = remember(plansNow, prevYm, nowMonth) {
-        plansNow.any { it.ym == prevYm.toString() } && plansNow.none { it.ym == nowMonth.toString() }
-    }
-    var salaryText by remember(nowMonth, settings.monthlyIncome) {
-        mutableStateOf(if (settings.monthlyIncome > 0L) Fmt.plain(settings.monthlyIncome) else "")
-    }
-    var bonusText by remember(nowMonth) { mutableStateOf("") }
-    var copyPlan by remember(nowMonth, canCopyPlan) { mutableStateOf(canCopyPlan) }
-
-    AlertDialog(
-        onDismissRequest = { vm.submitMonthlyBonus(nowMonth, 0L) },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(AppIcons.Sparkle, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text("Новый месяц · ${Fmt.monthTitle(nowMonth)}")
-            }
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (prevInc > 0L || prevExp > 0L) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = Sheet.glass(),
-                        border = BorderStroke(1.dp, Sheet.border())
-                    ) {
-                        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Icon(AppIcons.Trophy, contentDescription = null, tint = AppColors.savings(), modifier = Modifier.size(16.dp))
-                                Text(
-                                    "Итоги ${Fmt.monthTitle(prevYm)}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                            Text(
-                                "Доход: ${Fmt.money(prevInc, settings.currency, false)} · Расход: ${Fmt.money(prevExp, settings.currency, false)}",
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            Text(
-                                if (prevSaved >= 0L) "В плюсе: +${Fmt.money(prevSaved, settings.currency, false)}"
-                                else "Баланс: −${Fmt.money(-prevSaved, settings.currency, false)}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (prevSaved >= 0L) AppColors.income() else AppColors.expense()
-                            )
-                        }
-                    }
-                }
-                MoneyField(
-                    value = salaryText,
-                    onChange = { salaryText = it },
-                    label = "Фикс. зарплата, ${settings.currency}"
-                )
-                MoneyField(
-                    value = bonusText,
-                    onChange = { bonusText = it },
-                    label = "Премия за прошлый месяц (необязательно)"
-                )
-                if (canCopyPlan) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(checked = copyPlan, onCheckedChange = { copyPlan = it })
-                        Text(
-                            "Перенести план с ${Fmt.monthTitle(prevYm)}",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val bonusCents = Fmt.parseCents(bonusText) ?: 0L
-                    val salCents = Fmt.parseCents(salaryText)
-                    vm.submitMonthlyBonus(nowMonth, bonusCents, salCents, copyPlan)
-                }
-            ) { Text("Начать месяц") }
-        },
-        dismissButton = {
-            TextButton(onClick = { vm.submitMonthlyBonus(nowMonth, 0L) }) { Text("Пропустить") }
-        }
-    )
-}
-
-/** Диалог напоминания заполнить план расходов в начале нового месяца. */
-@Composable
-internal fun MonthlyGoalsPromptDialog(
-    vm: BudgetViewModel,
-    nowMonth: YearMonth
-) {
-    AlertDialog(
-        onDismissRequest = { vm.dismissFixed(nowMonth) },
-        title = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(AppIcons.Calendar, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text("Цели на ${Fmt.monthTitle(nowMonth)}")
-            }
-        },
-        text = { Text("Начался новый месяц, а цели расходов ещё не заполнены. Хотите запланировать бюджет сейчас?") },
-        confirmButton = {
-            TextButton(onClick = { vm.dismissFixed(nowMonth); vm.openPlan(nowMonth) }) {
-                Text("Заполнить цели")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { vm.dismissFixed(nowMonth) }) { Text("Позже") }
-        }
-    )
 }
 
 /** Диалог доступного обновления приложения с прогрессом загрузки. */
