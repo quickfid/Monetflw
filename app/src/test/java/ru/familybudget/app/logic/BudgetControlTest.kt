@@ -578,6 +578,7 @@ class BudgetControlTest {
                 Operation(id = 1, date = today.toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
             ),
             mandatory = listOf(Mandatory(id = 1, name = "Аренда", day = 5, amountCents = 50_000_00L)),
+            ym = YearMonth.of(2026, 12),
             today = today,
             monthlyIncome = 160_000_00L
         )
