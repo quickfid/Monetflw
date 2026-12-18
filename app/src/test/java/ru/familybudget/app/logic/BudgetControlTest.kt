@@ -547,6 +547,7 @@ class BudgetControlTest {
         assertEquals(YearMonth.of(2027, 1), Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 1)))
         assertEquals(YearMonth.of(2027, 1), Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 5)))
         assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2026, 12, 18)))
+        assertEquals(YearMonth.of(2026, 12), Plans.suggestedSetupMonth(LocalDate.of(2026, 12, 18), hasPlanForCurrentMonth = false))
         assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 6)))
         assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 27)))
     }

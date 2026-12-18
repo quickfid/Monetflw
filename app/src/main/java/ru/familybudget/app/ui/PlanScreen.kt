@@ -84,8 +84,10 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
         val prevYm = ym.minusMonths(1).toString()
         plans.any { it.ym == prevYm && it.amountCents > 0L }
     }
-    val suggestedSetupYm = remember(today, settings.monthSetupDoneYm) {
-        Plans.suggestedSetupMonth(today)?.takeIf { settings.monthSetupDoneYm != it.toString() }
+    val suggestedSetupYm = remember(today, plans, settings.monthSetupDoneYm) {
+        val hasCurPlan = Plans.hasPlan(plans, YearMonth.from(today))
+        Plans.suggestedSetupMonth(today, hasPlanForCurrentMonth = hasCurPlan)
+            ?.takeIf { settings.monthSetupDoneYm != it.toString() }
     }
 
     val totalIncome = md.effectiveIncome.takeIf { it > 0L } ?: monthState.snap.effectiveIncome

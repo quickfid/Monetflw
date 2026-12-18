@@ -57,11 +57,12 @@ object Plans {
      * Окно авто-напоминания настройки нового месяца:
      * - 28..31 число → предлагаем настроить следующий месяц;
      * - 1..5 число → предлагаем настроить текущий месяц;
-     * - в остальные дни → null (но мастер всегда доступен вручную).
+     * - 6..27 число → предлагаем текущий месяц, только если плана на него ещё нет (и настройка не отложена).
      */
-    fun suggestedSetupMonth(today: LocalDate): YearMonth? = when {
+    fun suggestedSetupMonth(today: LocalDate, hasPlanForCurrentMonth: Boolean = true): YearMonth? = when {
         today.dayOfMonth >= 28 -> YearMonth.from(today).plusMonths(1)
         today.dayOfMonth <= 5 -> YearMonth.from(today)
+        !hasPlanForCurrentMonth -> YearMonth.from(today)
         else -> null
     }
 

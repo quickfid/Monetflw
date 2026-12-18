@@ -57,6 +57,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val ops by vm.operations.collectAsState()
     val accounts by vm.accounts.collectAsState()
     val categories by vm.categories.collectAsState()
+    val plans by vm.plans.collectAsState()
     val settings by vm.settings.collectAsState()
     val monthState by vm.monthState.collectAsState()
     val topCats by vm.topQuickCategories.collectAsState()
@@ -121,8 +122,10 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val paidCount = mandatory.count { it.id in md.paid }
     val canPlan = !f.isPast
     val budgetSnap = monthState.snap
-    val suggestedSetupYm = remember(today, settings.monthSetupDoneYm) {
-        Plans.suggestedSetupMonth(today)?.takeIf { settings.monthSetupDoneYm != it.toString() }
+    val suggestedSetupYm = remember(today, plans, settings.monthSetupDoneYm) {
+        val hasCurPlan = Plans.hasPlan(plans, java.time.YearMonth.from(today))
+        Plans.suggestedSetupMonth(today, hasPlanForCurrentMonth = hasCurPlan)
+            ?.takeIf { settings.monthSetupDoneYm != it.toString() }
     }
 
     PullToRefreshBox(

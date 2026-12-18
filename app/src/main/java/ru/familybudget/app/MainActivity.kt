@@ -43,22 +43,17 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import ru.familybudget.app.logic.Badge
-import ru.familybudget.app.logic.Fmt
-import ru.familybudget.app.logic.Plans
 import ru.familybudget.app.ui.AmbientAuroraBackground
 import ru.familybudget.app.ui.AppUpdateDialog
 import ru.familybudget.app.ui.BudgetTheme
 import ru.familybudget.app.ui.DepositsPage
 import ru.familybudget.app.ui.ExportDialog
-import ru.familybudget.app.ui.FixedPaymentsDialog
 import ru.familybudget.app.ui.FloatingBottomNavBar
 import ru.familybudget.app.ui.HomeScreen
 import ru.familybudget.app.ui.LocalAccentTheme
 import ru.familybudget.app.ui.LocalGlassAlpha
 import ru.familybudget.app.ui.LocalUiStyle
 import ru.familybudget.app.ui.MonthSetupScreen
-import ru.familybudget.app.ui.MonthlyBonusDialog
-import ru.familybudget.app.ui.MonthlyGoalsPromptDialog
 import ru.familybudget.app.ui.OnboardingScreen
 import ru.familybudget.app.ui.OperationEditor
 import ru.familybudget.app.ui.OperationsScreen
@@ -66,7 +61,6 @@ import ru.familybudget.app.ui.PlanEditor
 import ru.familybudget.app.ui.PlanScreen
 import ru.familybudget.app.ui.SettingsScreen
 import ru.familybudget.app.ui.TrophyToastBanner
-import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -203,11 +197,7 @@ private fun BudgetApp() {
             LocalContentColor provides MaterialTheme.colorScheme.onBackground
         ) {
             val planMonth = vm.planEditing
-            val opsNow by vm.operations.collectAsState()
-            val categoriesNow by vm.categories.collectAsState()
-            val plansNow by vm.plans.collectAsState()
-            val todayDate by vm.today.collectAsState()
-            val nowMonth = remember(todayDate) { YearMonth.from(todayDate) }
+            val setupMonth = vm.monthSetupYm
             val gameNow by vm.gameState.collectAsState()
 
             // Всплывающее уведомление «Трофей получен!» — только при фактическом новом получении
@@ -238,20 +228,6 @@ private fun BudgetApp() {
                 }
             }
 
-            val setupMonth = vm.monthSetupYm
-            val inSetupWindow = remember(todayDate) { Plans.suggestedSetupMonth(todayDate) != null }
-            val setupDoneForNow = settings.monthSetupDoneYm == nowMonth.toString()
-            val askMonthlyGoals = settings.onboarded && !inSetupWindow && !setupDoneForNow &&
-                settings.fixedPromptYm != nowMonth.toString() && !Plans.hasPlan(plansNow, nowMonth)
-            val askFixed = settings.onboarded && !inSetupWindow && !setupDoneForNow &&
-                !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
-                categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
-            val askMonthlyBonus = settings.onboarded && !inSetupWindow && !setupDoneForNow &&
-                !askMonthlyGoals && !askFixed && settings.bonusPromptYm != nowMonth.toString()
-
-            if (askMonthlyBonus) {
-                MonthlyBonusDialog(vm, nowMonth, settings, opsNow, plansNow)
-            }
             ExportDialog(vm)
 
             val screenKey = when {
@@ -306,11 +282,6 @@ private fun BudgetApp() {
                                         else -> SettingsScreen(vm, padding)
                                     }
                                 }
-                            }
-                            if (askMonthlyGoals) {
-                                MonthlyGoalsPromptDialog(vm, nowMonth)
-                            } else if (askFixed) {
-                                FixedPaymentsDialog(vm, nowMonth)
                             }
                             vm.updateInfo?.let { upd -> AppUpdateDialog(vm, upd) }
                             TrophyToastBanner(trophyToast = trophyToast, onDismiss = { trophyToast = null })
