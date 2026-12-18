@@ -489,9 +489,9 @@ class BudgetControlTest {
         assertTrue(parsed != null)
         assertEquals(1_516_00L, parsed!!.amountCents)
         assertEquals("Транспорт", parsed.category)
-        assertFalse(parsed.merchant.contains("8537"))
-        assertFalse(parsed.merchant.contains("17.12.2026"))
-        assertFalse(parsed.merchant.lowercase().contains("сумма"))
+        assertTrue(!parsed.merchant.contains("8537"))
+        assertTrue(!parsed.merchant.contains("17.12.2026"))
+        assertTrue(!parsed.merchant.lowercase().contains("сумма"))
         assertTrue(parsed.merchant.contains("Яндекс Go"))
     }
 }
