@@ -572,6 +572,7 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
     }
+    fun setHomeChartExpanded(expanded: Boolean) { store.update { it.copy(homeChartExpanded = expanded) } }
     fun setWallpaperBackground(enabled: Boolean) { store.update { it.copy(wallpaperBackground = enabled) } }
     fun toggleHideAmounts() { store.update { it.copy(hideAmounts = !it.hideAmounts) } }
     fun setGlassOpacity(alpha: Float) { store.update { it.copy(glassOpacity = alpha.coerceIn(0.20f, 0.85f)) } }

@@ -83,16 +83,21 @@ internal fun FloatingBottomNavBar(
 ) {
     val haptic = LocalHapticFeedback.current
     val primary = MaterialTheme.colorScheme.primary
+    val bg = MaterialTheme.colorScheme.background
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.background)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color.Transparent, bg.copy(alpha = 0.88f), bg)
+                )
+            )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {

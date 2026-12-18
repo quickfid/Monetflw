@@ -469,7 +469,7 @@ object BudgetControl {
         // 1. Мягкий старт · 10%
         list += makeIncomeStrategy(
             id = "soft_10",
-            name = "Мягкий старт",
+            name = "Мягкий старт · 10%",
             tag = "Без стресса",
             recommended = false,
             pct = 10,
@@ -483,14 +483,14 @@ object BudgetControl {
             }
         }
 
-        // 2. Классика 50/30/20 (Рекомендуем)
+        // 2. Баланс · 20% (правило 50/30/20)
         list += makeIncomeStrategy(
             id = "rule_50_30_20",
-            name = "Классика 50/30/20",
+            name = "Баланс · 20%",
             tag = "Рекомендуем",
             recommended = true,
             pct = 20,
-            desc = "Золотой стандарт: 50% на базовые нужды, 30% на жизнь, 20% в подушку безопасности."
+            desc = "Правило 50/30/20: половина на базовые нужды, 30% на жизнь, 20% в подушку безопасности."
         ) { daily ->
             val boosted = (daily.toDouble() * 1.28).roundToLong()
             if (daily > 0L) {
@@ -500,23 +500,23 @@ object BudgetControl {
             }
         }
 
-        // 3. 6 конвертов (Джар-метод · 25%)
+        // 3. По конвертам · 25%
         list += makeIncomeStrategy(
             id = "jars_25",
-            name = "6 конвертов (Джар)",
+            name = "По конвертам · 25%",
             tag = "Порядок",
             recommended = false,
             pct = 25,
-            desc = "15% в подушку + 10% на крупные цели и инвестиции. Чёткая дисциплина по долям."
+            desc = "15% в подушку безопасности + 10% на крупные цели и инвестиции. Чёткая дисциплина по долям."
         ) { _ ->
             "Разделите отложенную сумму в конце месяца: 60% на накопительный счёт, 40% на отдельную цель."
         }
 
-        // 4. Сначала заплати себе · 30%
+        // 4. Ускоренный · 30%
         list += makeIncomeStrategy(
             id = "pay_yourself_30",
-            name = "Сначала заплати себе",
-            tag = "Ускоренный рост",
+            name = "Ускоренный · 30%",
+            tag = "Быстрый рост",
             recommended = false,
             pct = 30,
             desc = "Интенсивный режим 30% от дохода. Подходит для быстрого рывка к финансовой цели."
@@ -524,7 +524,7 @@ object BudgetControl {
             "Переводите остаток дневного лимита на накопительный счёт каждый вечер — так проще удержать строгий темп."
         }
 
-        // 5. Антистресс · −15% темпа (гибкая стратегия от реального ритма)
+        // 5. Экономный ритм (гибкая стратегия от реального темпа трат)
         val basePace = if (snap.avgPerDay > 0L) snap.avgPerDay else snap.dailyLimit
         val targetDailyCut = ((basePace.toDouble() * 0.85).roundToLong()).coerceAtLeast(0L)
         val projectedRestSpend = targetDailyCut * days.toLong()
@@ -533,10 +533,10 @@ object BudgetControl {
         val (cutPace, cutPaceLabel) = evalPace(targetDailyCut)
         list += SavingsStrategyOption(
             id = "tails_flex",
-            name = "Антистресс · −15% темпа",
+            name = "Экономный ритм",
             tag = "Гибкий",
             recommended = false,
-            description = "Снижаете текущий средний темп на 15% и отправляете сэкономленные «хвостики» в копилку.",
+            description = "Тратите на 15% меньше своего обычного темпа — разница каждый месяц уходит в копилку.",
             targetPercent = cutPct,
             targetMonthCents = cutSavings,
             achievableCents = minOf(cutSavings, rem),
@@ -544,7 +544,7 @@ object BudgetControl {
             yearForecastCents = cutSavings * 12L,
             pace = cutPace,
             paceLabel = cutPaceLabel,
-            recommendationTip = "Не привязан к жёсткому % от дохода — адаптируется под реальный ритм трат этого месяца."
+            recommendationTip = "Не привязан к жёсткому проценту от дохода — подстраивается под ваш реальный ритм трат."
         )
 
         // 6. Своя цель (5..50%)

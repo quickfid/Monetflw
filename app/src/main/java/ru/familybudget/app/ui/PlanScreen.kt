@@ -110,7 +110,7 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
     LazyColumn(
         Modifier.fillMaxSize().padding(padding),
-        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 92.dp),
+        contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item(key = "plan_month") {

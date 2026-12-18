@@ -363,28 +363,66 @@ internal fun HomeHeroBudgetCard(
                                 }
                             }
                             Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onEditHero() }
-                                    .padding(vertical = 1.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    heroAnnotated,
-                                    style = MaterialTheme.typography.displaySmall,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = mainColor,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Icon(
-                                    imageVector = AppIcons.Edit,
-                                    contentDescription = "Редактировать бюджет",
-                                    tint = onHeroMuted.copy(alpha = 0.75f),
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f, fill = false)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onEditHero() }
+                                        .padding(vertical = 1.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        heroAnnotated,
+                                        style = MaterialTheme.typography.displaySmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = mainColor,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Icon(
+                                        imageVector = AppIcons.Edit,
+                                        contentDescription = "Редактировать бюджет",
+                                        tint = onHeroMuted.copy(alpha = 0.75f),
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(50),
+                                    color = if (settings.homeChartExpanded) heroAccent.copy(alpha = if (isDark) 0.22f else 0.14f) else Sheet.inset(),
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (settings.homeChartExpanded) heroAccent.copy(alpha = 0.45f) else Sheet.border()
+                                    ),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable { vm.setHomeChartExpanded(!settings.homeChartExpanded) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = AppIcons.ChartUp,
+                                            contentDescription = "График трат",
+                                            tint = if (settings.homeChartExpanded) heroAccent else onHeroMuted,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            if (settings.homeChartExpanded) "Скрыть" else "График",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (settings.homeChartExpanded) heroAccent else onHeroMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
 
                             if (snap.monthlyLimit > 0L) {
@@ -399,16 +437,55 @@ internal fun HomeHeroBudgetCard(
                             }
                         }
 
-                        // Плавная кривая расходов месяца (Area Chart)
-                        SmoothSpendAreaChart(
-                            dailyCents = dailyExpenses,
-                            daysInMonth = ym.lengthOfMonth(),
-                            todayDay = today.dayOfMonth,
-                            isCurrentMonth = isCurrentMonth,
-                            isPastMonth = isPastMonth,
-                            lineColor = heroAccent,
-                            dailyLimitCents = effectiveDailyLimit
-                        )
+                        // Компактная полоска прогресса (когда график свёрнут) или интерактивный график по тапу
+                        if (!settings.homeChartExpanded && snap.monthlyLimit > 0L) {
+                            val daysInMonth = ym.lengthOfMonth().coerceAtLeast(1)
+                            val paceTick = if (isCurrentMonth) (today.dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.03f, 0.97f) else null
+                            GlowProgressBar(
+                                progress = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
+                                color = if (snap.usedPercent > 100.0) alertColor else heroAccent,
+                                trackColor = Sheet.inset(),
+                                height = 6.dp,
+                                paceRatio = paceTick
+                            )
+                        }
+
+                        val dayTopCategories = remember(md.ops, ym) {
+                            val count = ym.lengthOfMonth().coerceIn(28, 31)
+                            val byDay = Array(count) { HashMap<String, Long>() }
+                            md.ops.forEach { op ->
+                                if (op.type == ru.familybudget.app.data.OpType.EXPENSE && op.mandatoryId == null) {
+                                    val d = LocalDate.ofEpochDay(op.date)
+                                    if (YearMonth.from(d) == ym) {
+                                        val idx = d.dayOfMonth - 1
+                                        if (idx in 0 until count) {
+                                            val catName = op.category.trim().ifBlank { "Прочее" }
+                                            byDay[idx][catName] = (byDay[idx][catName] ?: 0L) + op.amountCents
+                                        }
+                                    }
+                                }
+                            }
+                            byDay.map { m -> m.maxByOrNull { it.value }?.key.orEmpty() }
+                        }
+
+                        AnimatedVisibility(
+                            visible = settings.homeChartExpanded,
+                            enter = fadeIn(tween(220)) + expandVertically(tween(240)),
+                            exit = fadeOut(tween(160)) + shrinkVertically(tween(200))
+                        ) {
+                            SmoothSpendAreaChart(
+                                dailyCents = dailyExpenses,
+                                daysInMonth = ym.lengthOfMonth(),
+                                todayDay = today.dayOfMonth,
+                                isCurrentMonth = isCurrentMonth,
+                                isPastMonth = isPastMonth,
+                                lineColor = heroAccent,
+                                dailyLimitCents = effectiveDailyLimit,
+                                dayTopCategories = dayTopCategories,
+                                monthShortName = Fmt.shortMonth(ym.monthValue),
+                                formatMoney = { cents -> money(cents, false) }
+                            )
+                        }
                     }
 
                     // Нижняя секция: лёгкий островок с 3 метриками + компактная строка «Подушка»
@@ -623,7 +700,7 @@ internal fun HomeHeroBudgetCard(
                                             }
                                             Text(
                                                 if (snap.monthlyLimit > 0L && snap.remainingMonth > 0L) {
-                                                    "До ${money(activeStrategy.dailyTargetCents, false)}/день → +${money(activeStrategy.achievableCents, false)}/мес"
+                                                    "Цель дня: до ${money(activeStrategy.dailyTargetCents, false)} → +${money(activeStrategy.achievableCents, false)}/мес"
                                                 } else {
                                                     "Нажмите, чтобы выбрать стратегию накоплений"
                                                 },

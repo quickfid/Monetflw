@@ -78,6 +78,7 @@ internal fun SavingsStrategySheet(
     var draftId by remember(activeStrategyId) { mutableStateOf(activeStrategyId) }
     var draftCustomPct by remember(initialCustomPercent) { mutableIntStateOf(initialCustomPercent.coerceIn(5, 50)) }
     var draftReserve by remember(initialReserveInDaily) { mutableStateOf(initialReserveInDaily) }
+    var showHowItWorks by remember { mutableStateOf(false) }
 
     val strategies = remember(snap, cur, snap.effectiveIncome, draftCustomPct) {
         BudgetControl.buildSavingsStrategies(
@@ -138,19 +139,57 @@ internal fun SavingsStrategySheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(Sheet.inset())
-                        .clickable(onClick = onDismiss),
-                    contentAlignment = Alignment.Center
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = AppIcons.Close,
-                        contentDescription = "Закрыть",
-                        tint = muted,
-                        modifier = Modifier.size(16.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(if (showHowItWorks) primary.copy(alpha = 0.14f) else Sheet.inset())
+                            .clickable { showHowItWorks = !showHowItWorks },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "?",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (showHowItWorks) primary else muted
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Sheet.inset())
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = AppIcons.Close,
+                            contentDescription = "Закрыть",
+                            tint = muted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+            }
+
+            if (showHowItWorks) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Sheet.inset(),
+                    border = BorderStroke(1.dp, Sheet.border()),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        "Подушка — это часть дохода, которую вы откладываете в этом месяце. Приложение делит оставшиеся деньги на оставшиеся дни и показывает, сколько можно тратить в день, чтобы спокойно достичь цели.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = muted,
+                        modifier = Modifier.padding(12.dp)
                     )
                 }
             }

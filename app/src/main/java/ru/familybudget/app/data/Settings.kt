@@ -118,6 +118,7 @@ data class AppSettings(
     /** Состояние сворачиваемых блоков на Главной. */
     val homeBillsExpanded: Boolean = true,
     val homeQuestsExpanded: Boolean = false,
+    val homeChartExpanded: Boolean = false,
     /** Ежемесячное пособие (фикс), в копейках. */
     val fixedAllowance: Long = 0L,
     /** Ожидаемая премия на текущий месяц, в копейках (15-го фиксируется в основной доход). */
@@ -226,6 +227,7 @@ class SettingsStore(context: Context) {
             bankAutoTrackEnabled = prefs.getBoolean("bankAutoTrackEnabled", false),
             homeBillsExpanded = prefs.getBoolean("homeBillsExpanded", true),
             homeQuestsExpanded = prefs.getBoolean("homeQuestsExpanded", false),
+            homeChartExpanded = prefs.getBoolean("homeChartExpanded", false),
             fixedAllowance = prefs.getLong("fixedAllowance", 0L).coerceAtLeast(0L),
             expectedBonus = prefs.getLong("expectedBonus", 0L).coerceAtLeast(0L),
             bonusBase = prefs.getLong("bonusBase", 0L).coerceAtLeast(0L),
@@ -432,6 +434,7 @@ class SettingsStore(context: Context) {
             .putBoolean("bankAutoTrackEnabled", next.bankAutoTrackEnabled)
             .putBoolean("homeBillsExpanded", next.homeBillsExpanded)
             .putBoolean("homeQuestsExpanded", next.homeQuestsExpanded)
+            .putBoolean("homeChartExpanded", next.homeChartExpanded)
             .putLong("fixedAllowance", next.fixedAllowance)
             .putLong("expectedBonus", next.expectedBonus)
             .putLong("bonusBase", next.bonusBase)

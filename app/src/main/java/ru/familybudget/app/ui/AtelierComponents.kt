@@ -10,19 +10,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -269,7 +275,10 @@ internal fun SmoothSpendAreaChart(
     isPastMonth: Boolean,
     lineColor: Color,
     dailyLimitCents: Long = 0L,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    dayTopCategories: List<String> = emptyList(),
+    monthShortName: String = "",
+    formatMoney: (Long) -> String = { "" }
 ) {
     val dark = LocalAdaptiveDark.current
     val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -284,15 +293,70 @@ internal fun SmoothSpendAreaChart(
         (0 until count).map { i -> dailyCents.getOrElse(i) { 0L }.coerceAtLeast(0L) }
     }
     val maxDay = values.take(lastIdx + 1).maxOrNull() ?: 0L
+    val peakIdx = remember(values, lastIdx) {
+        if (lastIdx < 0) -1
+        else (0..lastIdx).maxByOrNull { values[it] } ?: -1
+    }
     val maxVal = maxOf(maxDay, dailyLimitCents).coerceAtLeast(1L)
     val hasSpend = values.take(lastIdx + 1).any { it > 0L }
+    var selectedIdx by remember(dailyCents, count) { mutableStateOf<Int?>(null) }
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(48.dp)) {
+        // Интерактивная подсказка по выбранному дню или подсказка для пика
+        val activeIdx = selectedIdx?.coerceIn(0, lastIdx)
+        if (activeIdx != null && hasSpend) {
+            val dayNum = activeIdx + 1
+            val dayVal = values[activeIdx]
+            val topCat = dayTopCategories.getOrElse(activeIdx) { "" }
+            val monthPart = if (monthShortName.isNotBlank()) " $monthShortName" else ""
+            val catPart = if (topCat.isNotBlank() && dayVal > 0L) " · $topCat" else ""
+            val amountPart = if (dayVal > 0L) formatMoney(dayVal) else "без трат"
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = lineColor.copy(alpha = if (dark) 0.18f else 0.11f),
+                border = BorderStroke(1.dp, lineColor.copy(alpha = 0.28f))
+            ) {
+                Text(
+                    "$dayNum$monthPart · $amountPart$catPart",
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        } else if (hasSpend && peakIdx in 0..lastIdx && dailyLimitCents > 0L && maxDay > (dailyLimitCents * 15L) / 10L) {
+            val peakDayNum = peakIdx + 1
+            val peakCat = dayTopCategories.getOrElse(peakIdx) { "" }
+            val monthPart = if (monthShortName.isNotBlank()) " $monthShortName" else ""
+            val catPart = if (peakCat.isNotBlank()) " ($peakCat)" else ""
+            Text(
+                "Пик: $peakDayNum$monthPart · ${formatMoney(maxDay)}$catPart · нажмите на график",
+                style = MaterialTheme.typography.labelSmall,
+                color = mutedColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .pointerInput(count, lastIdx) {
+                    detectTapGestures { offset ->
+                        if (count <= 1 || size.width <= 0) return@detectTapGestures
+                        val stepX = size.width.toFloat() / (count - 1).toFloat()
+                        val idx = kotlin.math.round(offset.x / stepX).toInt().coerceIn(0, lastIdx)
+                        selectedIdx = if (selectedIdx == idx) null else idx
+                    }
+                }
+        ) {
             val w = size.width
             val h = size.height
-            val padTop = 6.dp.toPx()
-            val padBottom = 4.dp.toPx()
+            val padTop = 7.dp.toPx()
+            val padBottom = 5.dp.toPx()
             val usableH = (h - padTop - padBottom).coerceAtLeast(10f)
             val stepX = if (count > 1) w / (count - 1).toFloat() else w
 
@@ -362,16 +426,34 @@ internal fun SmoothSpendAreaChart(
 
             // Точка «Сегодня» (или последний день)
             pts.lastOrNull()?.let { p ->
-                drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 7.dp.toPx(), center = p)
-                drawCircle(color = lineColor, radius = 3.8.dp.toPx(), center = p)
-                drawCircle(color = dotCenterColor, radius = 1.8.dp.toPx(), center = p)
+                drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 6.5.dp.toPx(), center = p)
+                drawCircle(color = lineColor, radius = 3.5.dp.toPx(), center = p)
+                drawCircle(color = dotCenterColor, radius = 1.6.dp.toPx(), center = p)
+            }
+
+            // Выбранный тапом день — вертикальная направляющая + акцентная точка
+            activeIdx?.let { idx ->
+                pts.getOrNull(idx)?.let { p ->
+                    drawLine(
+                        color = lineColor.copy(alpha = 0.45f),
+                        start = Offset(p.x, padTop),
+                        end = Offset(p.x, h - padBottom),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                    drawCircle(color = lineColor.copy(alpha = 0.28f), radius = 8.dp.toPx(), center = p)
+                    drawCircle(color = lineColor, radius = 4.2.dp.toPx(), center = p)
+                    drawCircle(color = dotCenterColor, radius = 2.dp.toPx(), center = p)
+                }
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("1", style = MaterialTheme.typography.labelSmall, color = mutedColor.copy(alpha = 0.72f))
+            Text("1", style = MaterialTheme.typography.labelSmall, color = mutedColor)
             Text(
                 text = when {
                     isCurrentMonth -> "Сегодня, $todayDay"
@@ -380,9 +462,10 @@ internal fun SmoothSpendAreaChart(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isCurrentMonth) lineColor else mutedColor
+                color = if (isCurrentMonth) lineColor else mutedColor,
+                maxLines = 1
             )
-            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = mutedColor.copy(alpha = 0.72f))
+            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = mutedColor)
         }
     }
 }

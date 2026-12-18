@@ -146,7 +146,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         )
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 116.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. Чистая шапка с медальоном уровня слева и тактильными кнопками справа
@@ -489,21 +489,21 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     border = Sheet.cardBorder(),
                                     shadowElevation = Sheet.cardElevation()
                                 ) {
-                                    val isSingleWord = !cat.trim().contains(' ')
+                                    val shortLabel = remember(cat) { shortQuickCategoryLabel(cat) }
                                     Column(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = if (isSingleWord) 2.dp else 4.dp, vertical = 9.dp),
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 9.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top)
+                                        verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)
                                     ) {
                                         CategoryBadge(cat, settings.categoryIcons, size = 32.dp)
                                         Text(
-                                            cat,
-                                            fontSize = if (isSingleWord && cat.length >= 11) 8.5.sp else 9.5.sp,
-                                            lineHeight = 11.sp,
-                                            fontWeight = FontWeight.Medium,
+                                            shortLabel,
+                                            fontSize = if (shortLabel.length >= 9) 9.5.sp else 10.5.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
                                             textAlign = TextAlign.Center,
-                                            maxLines = if (isSingleWord) 1 else 2,
-                                            softWrap = !isSingleWord,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             overflow = TextOverflow.Ellipsis,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
@@ -713,6 +713,31 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
         }
+    }
+}
+
+/**
+ * Короткие аккуратные подписи только для плиток быстрого ввода (без обрезки многоточием).
+ */
+private fun shortQuickCategoryLabel(name: String): String {
+    val trimmed = name.trim()
+    val lower = trimmed.lowercase()
+    return when {
+        lower.startsWith("связь") -> "Связь"
+        lower.startsWith("кафе") || lower.startsWith("ресторан") -> "Кафе"
+        lower.startsWith("маркетплейс") -> "Маркет"
+        lower.startsWith("здоровье") || lower.startsWith("аптек") -> "Здоровье"
+        lower.startsWith("одежда") || lower.startsWith("обувь") -> "Одежда"
+        lower.startsWith("развлечен") -> "Досуг"
+        lower.startsWith("дом и ") || lower.startsWith("жиль") -> "Дом"
+        lower.startsWith("красота") -> "Красота"
+        lower.startsWith("дети") -> "Дети"
+        lower.startsWith("авто") -> "Авто"
+        lower.startsWith("подписк") -> "Подписки"
+        lower.startsWith("коммунал") || lower == "жкх" -> "ЖКХ"
+        trimmed.length <= 10 -> trimmed
+        trimmed.contains(' ') -> trimmed.substringBefore(' ')
+        else -> trimmed
     }
 }
 
