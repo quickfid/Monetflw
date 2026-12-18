@@ -259,52 +259,72 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             height = 7.dp
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            if (md.offPlanSpent > 0L) {
-                                Text(
-                                    "В т.ч. вне плана: ${money(md.offPlanSpent)}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    fontWeight = FontWeight.Medium,
-                                    color = warnColor
+                        if (totalIncome > 0L || combinedPlan > 0L) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PlanDonutChart(
+                                    mandatoryCents = md.mandatoryPlanTotal,
+                                    flexCents = md.flexPlanTotal,
+                                    reserveCents = reserve.coerceAtLeast(0L),
+                                    centerLabel = "$spentPct%",
+                                    centerSub = "плана",
+                                    mandatoryColor = warnColor,
+                                    flexColor = savingsColor,
+                                    reserveColor = incomeColor,
+                                    sizeDp = 88.dp
                                 )
-                            }
-                            if (totalIncome > 0L) {
-                                // 3-сегментная полоса структуры дохода: Обязательные · Лимиты · Резерв
-                                val denom = maxOf(totalIncome, combinedPlan).coerceAtLeast(1L).toFloat()
-                                val mandW = (md.mandatoryPlanTotal.toFloat() / denom).coerceAtLeast(0f)
-                                val flexW = (md.flexPlanTotal.toFloat() / denom).coerceAtLeast(0f)
-                                val resW = if (reserve > 0L) (reserve.toFloat() / denom).coerceAtLeast(0f) else 0f
-                                Row(
-                                    Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                Column(
+                                    Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    if (mandW > 0.01f) {
-                                        Box(Modifier.weight(mandW).fillMaxSize().background(warnColor))
+                                    @Composable
+                                    fun LegendDotRow(dotColor: Color, label: String, amount: String, amountColor: Color = MaterialTheme.colorScheme.onSurface) {
+                                        Row(
+                                            Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                        ) {
+                                            Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                                            Text(
+                                                label,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.weight(1f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                amount,
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = amountColor,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                     }
-                                    if (flexW > 0.01f) {
-                                        Box(Modifier.weight(flexW).fillMaxSize().background(savingsColor))
+                                    LegendDotRow(warnColor, "Обязательные", money(md.mandatoryPlanTotal))
+                                    LegendDotRow(savingsColor, "Лимиты", money(md.flexPlanTotal))
+                                    if (totalIncome > 0L) {
+                                        LegendDotRow(
+                                            if (reserve >= 0L) incomeColor else expenseColor,
+                                            if (reserve >= 0L) "Резерв" else "Дефицит",
+                                            (if (reserve >= 0L) "+" else "−") + money(abs(reserve)),
+                                            if (reserve >= 0L) incomeColor else expenseColor
+                                        )
                                     }
-                                    if (resW > 0.01f) {
-                                        Box(Modifier.weight(resW).fillMaxSize().background(incomeColor))
+                                    if (md.offPlanSpent > 0L) {
+                                        Text(
+                                            "Вне плана: ${money(md.offPlanSpent)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = warnColor,
+                                            maxLines = 1
+                                        )
                                     }
-                                }
-                                Row(
-                                    Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "Доход ${money(totalIncome)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        if (reserve >= 0L) "В резерв +${money(reserve)}"
-                                        else "Дефицит −${money(-reserve)}",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (reserve >= 0L) incomeColor else expenseColor
-                                    )
                                 }
                             }
                         }
@@ -592,6 +612,9 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             )
                         }
                     }
+                    val todayPace = if (ym == YearMonth.from(today)) {
+                        today.dayOfMonth.toFloat() / ym.lengthOfMonth().coerceAtLeast(1).toFloat()
+                    } else null
                     GlowProgressBar(
                         progress = ratio.coerceIn(0f, 1f),
                         color = when {
@@ -600,7 +623,8 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             ratio >= 0.85f -> warnColor
                             else -> MaterialTheme.colorScheme.primary
                         },
-                        height = 6.dp
+                        height = 6.dp,
+                        paceRatio = todayPace
                     )
                     Row(
                         Modifier.fillMaxWidth(),

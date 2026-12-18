@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -210,6 +213,282 @@ internal fun DailySpendSpectrogram(
                 count.toString(),
                 style = MaterialTheme.typography.labelSmall,
                 color = muted
+            )
+        }
+    }
+}
+
+/**
+ * Деликатный векторный гильоширный паттерн и мягкое свечение в углу фирменной «карты».
+ */
+@Composable
+internal fun HeroCardWavePattern(
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        // Мягкое радиальное свечение в правом верхнем углу
+        drawCircle(
+            brush = androidx.compose.ui.graphics.Brush.radialGradient(
+                colors = listOf(accentColor.copy(alpha = 0.22f), Color.Transparent),
+                center = Offset(w * 0.90f, h * 0.12f),
+                radius = w * 0.58f
+            ),
+            radius = w * 0.58f,
+            center = Offset(w * 0.90f, h * 0.12f)
+        )
+        // Тонкие концентрические дуги (текстура металлической банковской карты)
+        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+        val cx = w * 0.92f
+        val cy = h * 0.08f
+        listOf(0.28f, 0.44f, 0.60f, 0.76f).forEachIndexed { idx, factor ->
+            drawCircle(
+                color = Color.White.copy(alpha = 0.07f - idx * 0.012f),
+                radius = w * factor,
+                center = Offset(cx, cy),
+                style = stroke
+            )
+        }
+    }
+}
+
+/**
+ * Плавная кривая расходов месяца (Area Chart) для фирменной Hero-карты:
+ * сглаженная кривая Безье + градиентная заливка под линией + пунктир дневного лимита + светящаяся точка «Сегодня».
+ */
+@Composable
+internal fun SmoothSpendAreaChart(
+    dailyCents: List<Long>,
+    daysInMonth: Int,
+    todayDay: Int,
+    isCurrentMonth: Boolean,
+    isPastMonth: Boolean,
+    lineColor: Color,
+    dailyLimitCents: Long = 0L,
+    modifier: Modifier = Modifier
+) {
+    val count = daysInMonth.coerceIn(28, 31)
+    val lastIdx = when {
+        isPastMonth -> count - 1
+        isCurrentMonth -> (todayDay - 1).coerceIn(0, count - 1)
+        else -> 0
+    }
+    val values = remember(dailyCents, count) {
+        (0 until count).map { i -> dailyCents.getOrElse(i) { 0L }.coerceAtLeast(0L) }
+    }
+    val maxDay = values.take(lastIdx + 1).maxOrNull() ?: 0L
+    val maxVal = maxOf(maxDay, dailyLimitCents).coerceAtLeast(1L)
+    val hasSpend = values.take(lastIdx + 1).any { it > 0L }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(58.dp)) {
+            val w = size.width
+            val h = size.height
+            val padTop = 7.dp.toPx()
+            val padBottom = 5.dp.toPx()
+            val usableH = (h - padTop - padBottom).coerceAtLeast(10f)
+            val stepX = if (count > 1) w / (count - 1).toFloat() else w
+
+            // Пунктирная линия дневного лимита
+            if (dailyLimitCents > 0L && hasSpend) {
+                val limitRatio = (dailyLimitCents.toFloat() / maxVal.toFloat()).coerceIn(0.10f, 0.92f)
+                val limitY = h - padBottom - limitRatio * usableH
+                drawLine(
+                    color = Color.White.copy(alpha = 0.24f),
+                    start = Offset(0f, limitY),
+                    end = Offset(w, limitY),
+                    strokeWidth = 1.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx()), 0f)
+                )
+            }
+
+            // Базовая тонкая направляющая ось всего месяца
+            drawLine(
+                color = Color.White.copy(alpha = 0.14f),
+                start = Offset(0f, h - padBottom),
+                end = Offset(w, h - padBottom),
+                strokeWidth = 1.dp.toPx()
+            )
+
+            // Точки до текущего дня включительно
+            val pts = ArrayList<Offset>(lastIdx + 1)
+            for (i in 0..lastIdx) {
+                val x = i * stepX
+                val ratio = if (hasSpend) (values[i].toFloat() / maxVal.toFloat()).coerceIn(0f, 1f) else 0.08f
+                val y = h - padBottom - ratio * usableH
+                pts.add(Offset(x, y))
+            }
+
+            if (pts.size >= 2) {
+                val strokePath = androidx.compose.ui.graphics.Path().apply {
+                    moveTo(pts[0].x, pts[0].y)
+                    for (i in 1 until pts.size) {
+                        val prev = pts[i - 1]
+                        val curr = pts[i]
+                        val midX = (prev.x + curr.x) / 2f
+                        cubicTo(midX, prev.y, midX, curr.y, curr.x, curr.y)
+                    }
+                }
+                val fillPath = androidx.compose.ui.graphics.Path().apply {
+                    addPath(strokePath)
+                    lineTo(pts.last().x, h - padBottom)
+                    lineTo(pts.first().x, h - padBottom)
+                    close()
+                }
+                drawPath(
+                    path = fillPath,
+                    brush = androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(lineColor.copy(alpha = 0.36f), Color.Transparent),
+                        startY = padTop,
+                        endY = h - padBottom
+                    )
+                )
+                drawPath(
+                    path = strokePath,
+                    color = lineColor,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = 2.2.dp.toPx(),
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round
+                    )
+                )
+            }
+
+            // Светящаяся точка «Сегодня» (или последний день)
+            pts.lastOrNull()?.let { p ->
+                drawCircle(color = lineColor.copy(alpha = 0.28f), radius = 7.dp.toPx(), center = p)
+                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = p)
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("1", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+            Text(
+                text = when {
+                    isCurrentMonth -> "Сегодня, $todayDay"
+                    isPastMonth -> "Итог месяца"
+                    else -> "Будущий период"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (isCurrentMonth) lineColor else Color.White.copy(alpha = 0.65f)
+            )
+            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+        }
+    }
+}
+
+/**
+ * Кольцевая диаграмма 3 слоёв плана (Обязательные · Лимиты на жизнь · Резерв) с процентом в центре.
+ */
+@Composable
+internal fun PlanDonutChart(
+    mandatoryCents: Long,
+    flexCents: Long,
+    reserveCents: Long,
+    centerLabel: String,
+    centerSub: String,
+    mandatoryColor: Color,
+    flexColor: Color,
+    reserveColor: Color,
+    modifier: Modifier = Modifier,
+    sizeDp: Dp = 94.dp
+) {
+    val total = (mandatoryCents.coerceAtLeast(0L) + flexCents.coerceAtLeast(0L) + reserveCents.coerceAtLeast(0L)).coerceAtLeast(1L)
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val mSweep by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = (mandatoryCents.coerceAtLeast(0L).toFloat() / total.toFloat()) * 360f,
+        animationSpec = androidx.compose.animation.core.tween(480),
+        label = "donutMand"
+    )
+    val fSweep by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = (flexCents.coerceAtLeast(0L).toFloat() / total.toFloat()) * 360f,
+        animationSpec = androidx.compose.animation.core.tween(480),
+        label = "donutFlex"
+    )
+    val rSweep by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = (reserveCents.coerceAtLeast(0L).toFloat() / total.toFloat()) * 360f,
+        animationSpec = androidx.compose.animation.core.tween(480),
+        label = "donutRes"
+    )
+
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.size(sizeDp),
+        contentAlignment = androidx.compose.ui.Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(sizeDp)) {
+            val strokePx = 10.dp.toPx()
+            val inset = strokePx / 2f
+            val arcSize = Size(size.width - strokePx, size.height - strokePx)
+            val topLeft = Offset(inset, inset)
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = strokePx,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
+            // Фоновый трек
+            drawArc(
+                color = trackColor,
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = stroke
+            )
+            val gap = 6f
+            var start = -90f
+            if (mSweep > 1f) {
+                drawArc(
+                    color = mandatoryColor,
+                    startAngle = start,
+                    sweepAngle = (mSweep - gap).coerceAtLeast(2f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+                start += mSweep
+            }
+            if (fSweep > 1f) {
+                drawArc(
+                    color = flexColor,
+                    startAngle = start,
+                    sweepAngle = (fSweep - gap).coerceAtLeast(2f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+                start += fSweep
+            }
+            if (rSweep > 1f) {
+                drawArc(
+                    color = reserveColor,
+                    startAngle = start,
+                    sweepAngle = (rSweep - gap).coerceAtLeast(2f),
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = stroke
+                )
+            }
+        }
+        Column(horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
+            Text(
+                centerLabel,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1
+            )
+            Text(
+                centerSub,
+                fontSize = 10.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1
             )
         }
     }

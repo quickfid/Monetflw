@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -190,6 +191,71 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                             Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                        }
+                    }
+                    if (filteredExp > 0L) {
+                        val topCatShares = remember(list, filteredExp) {
+                            list.filter { it.type == OpType.EXPENSE }
+                                .groupBy { it.category.trim().ifBlank { "Прочее" } }
+                                .mapValues { e -> e.value.sumOf { it.amountCents } }
+                                .entries
+                                .sortedByDescending { it.value }
+                                .take(4)
+                        }
+                        if (topCatShares.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Row(
+                                    Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    topCatShares.forEachIndexed { idx, (_, amt) ->
+                                        val w = (amt.toFloat() / filteredExp.toFloat()).coerceAtLeast(0.04f)
+                                        Box(
+                                            Modifier
+                                                .weight(w)
+                                                .fillMaxSize()
+                                                .background(AppColors.chart[idx % AppColors.chart.size])
+                                        )
+                                    }
+                                    val covered = topCatShares.sumOf { it.value }
+                                    val rest = (filteredExp - covered).coerceAtLeast(0L)
+                                    if (rest > 0L) {
+                                        Box(
+                                            Modifier
+                                                .weight((rest.toFloat() / filteredExp.toFloat()).coerceAtLeast(0.03f))
+                                                .fillMaxSize()
+                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                        )
+                                    }
+                                }
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    topCatShares.take(3).forEachIndexed { idx, (name, amt) ->
+                                        val pct = ((amt * 100L) / filteredExp).toInt().coerceAtLeast(1)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(7.dp)
+                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .background(AppColors.chart[idx % AppColors.chart.size])
+                                            )
+                                            Text(
+                                                "$name $pct%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     OutlinedTextField(

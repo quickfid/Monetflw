@@ -349,7 +349,45 @@ object AppColors {
 
     @Composable fun ambientBackground(): Brush = SolidColor(MaterialTheme.colorScheme.background)
 
-    @Composable fun heroBrush(): Brush = SolidColor(Sheet.glass())
+    @Composable fun heroBrush(): Brush = heroGradient()
+
+    /** Фирменная глубокая градиентная карта главного бюджета (уникальна для каждой из 3 тем). */
+    @Composable fun heroGradient(): Brush {
+        val id = LocalThemeSpec.current.id
+        val dark = LocalAdaptiveDark.current
+        val colors = when (id) {
+            "sapphire" -> if (dark) listOf(Color(0xFF172C5C), Color(0xFF1E3E85), Color(0xFF14254E))
+            else listOf(Color(0xFF183680), Color(0xFF2554C7), Color(0xFF1B3F99))
+            "minimal" -> if (dark) listOf(Color(0xFF133330), Color(0xFF1C4B45), Color(0xFF102A27))
+            else listOf(Color(0xFF14423C), Color(0xFF1E635A), Color(0xFF164C45))
+            else -> if (dark) listOf(Color(0xFF132A1F), Color(0xFF1D4130), Color(0xFF10241A))
+            else listOf(Color(0xFF122F22), Color(0xFF1E4C37), Color(0xFF163A2A))
+        }
+        return Brush.linearGradient(colors = colors)
+    }
+
+    /** Светящийся акцентный цвет линии графика и бейджей на тёмной Hero-карте. */
+    @Composable fun heroAccent(): Color = when (LocalThemeSpec.current.id) {
+        "sapphire" -> Color(0xFF7CC4FF)
+        "minimal" -> Color(0xFF7BE3D3)
+        else -> Color(0xFF6BE8A8)
+    }
+
+    /** Градиентная карта для сводки вкладов и накоплений. */
+    @Composable fun savingsCardGradient(): Brush {
+        val dark = LocalAdaptiveDark.current
+        val colors = if (dark) listOf(Color(0xFF162842), Color(0xFF1E3A5F))
+        else listOf(Color(0xFF193C66), Color(0xFF265A94))
+        return Brush.linearGradient(colors = colors)
+    }
+
+    /** Тёплая изумрудная подложка для карточки ожидаемой премии. */
+    @Composable fun bonusCardGradient(): Brush {
+        val dark = LocalAdaptiveDark.current
+        val colors = if (dark) listOf(Color(0xFF173024), Color(0xFF1F3E2D))
+        else listOf(Color(0xFFEAF7F0), Color(0xFFDEF2E8))
+        return Brush.linearGradient(colors = colors)
+    }
 
     /** Спокойная финтех-палитра для графиков категорий. */
     val chart: List<Color> = listOf(

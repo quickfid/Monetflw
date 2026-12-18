@@ -128,11 +128,22 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             ?.takeIf { settings.monthSetupDoneYm != it.toString() }
     }
 
+    val topGlowColor = MaterialTheme.colorScheme.primary.copy(alpha = if (LocalAdaptiveDark.current) 0.14f else 0.08f)
     PullToRefreshBox(
         isRefreshing = vm.manualRefreshing,
         onRefresh = { vm.syncAll() },
         modifier = Modifier.fillMaxSize().padding(padding)
     ) {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(210.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(topGlowColor, androidx.compose.ui.graphics.Color.Transparent)
+                    )
+                )
+        )
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
@@ -289,28 +300,40 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
-            // 2б. Плашка ожидаемой премии с фиксацией в доход в 1 тап
+            // 2б. Акцентная карточка ожидаемой премии с фиксацией в доход в 1 тап
             if (settings.expectedBonus > 0L) {
                 item(key = "expected_bonus_pill") {
                     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    val bonusShape = RoundedCornerShape(20.dp)
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = Sheet.glass(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(bonusShape)
+                            .background(AppColors.bonusCardGradient()),
+                        shape = bonusShape,
+                        color = androidx.compose.ui.graphics.Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.35f))
+                        border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.25f))
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = AppIcons.Gift,
-                                contentDescription = null,
-                                tint = incomeColor,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = incomeColor.copy(alpha = 0.16f),
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = AppIcons.Gift,
+                                        contentDescription = null,
+                                        tint = incomeColor,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
+                            }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(
                                     "Ожидается премия",
@@ -319,28 +342,27 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 )
                                 Text(
                                     money(settings.expectedBonus, false),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = incomeColor,
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                             Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = incomeColor.copy(alpha = 0.14f),
-                                contentColor = incomeColor,
-                                border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.35f)),
+                                shape = RoundedCornerShape(50),
+                                color = incomeColor,
+                                contentColor = androidx.compose.ui.graphics.Color.White,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(50))
                                     .bouncyClickable {
                                         haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                         vm.confirmExpectedBonus()
                                     }
                             ) {
                                 Text(
-                                    "Зафиксировать",
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    "В доход",
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,

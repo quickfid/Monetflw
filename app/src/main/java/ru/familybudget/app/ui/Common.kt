@@ -257,14 +257,15 @@ fun KeyValueRow(label: String, value: String, valueColor: Color = Color.Unspecif
     }
 }
 
-/** Чёткая матовая полоса прогресса Thermal Atelier без градиентного свечения. */
+/** Плавная полоса прогресса с опциональной риской «темп сегодняшнего дня». */
 @Composable
 fun GlowProgressBar(
     progress: Float,
     color: Color,
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
     modifier: Modifier = Modifier.fillMaxWidth(),
-    height: androidx.compose.ui.unit.Dp = 6.dp
+    height: androidx.compose.ui.unit.Dp = 6.dp,
+    paceRatio: Float? = null
 ) {
     val clamped by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
@@ -272,6 +273,7 @@ fun GlowProgressBar(
         label = "atelierProgress"
     )
     val shape = RoundedCornerShape(50)
+    val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     Box(
         modifier = modifier
             .height(height)
@@ -286,6 +288,17 @@ fun GlowProgressBar(
                     .clip(shape)
                     .background(color)
             )
+        }
+        if (paceRatio != null && paceRatio in 0.04f..0.96f) {
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val x = size.width * paceRatio
+                drawLine(
+                    color = markerColor,
+                    start = androidx.compose.ui.geometry.Offset(x, 0f),
+                    end = androidx.compose.ui.geometry.Offset(x, size.height),
+                    strokeWidth = 2.dp.toPx()
+                )
+            }
         }
     }
 }

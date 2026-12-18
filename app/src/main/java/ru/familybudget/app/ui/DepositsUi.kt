@@ -3,6 +3,7 @@ package ru.familybudget.app.ui
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -122,15 +123,80 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (infos.isNotEmpty()) {
-            Banner("Общая сумма накоплений", Tone.SAVINGS) {
-                Text(
-                    money(totalSavings),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = savingsColor
-                )
-                KeyValueRow("Ожидается процентов в этом месяце", if (hidden) money(totalExpected) else "+" + Fmt.money(totalExpected, cur), incomeColor)
-                KeyValueRow("Всего начислено процентов", if (hidden) money(totalReceived) else "+" + Fmt.money(totalReceived, cur), incomeColor)
+            val depCardShape = RoundedCornerShape(26.dp)
+            Surface(
+                shape = depCardShape,
+                color = androidx.compose.ui.graphics.Color.Transparent,
+                contentColor = androidx.compose.ui.graphics.Color.White,
+                shadowElevation = if (LocalAdaptiveDark.current) 0.dp else 5.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(depCardShape)
+                    .background(AppColors.savingsCardGradient())
+            ) {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+                    HeroCardWavePattern(
+                        accentColor = androidx.compose.ui.graphics.Color(0xFF7CC4FF),
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Column(
+                        Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            "Общая сумма накоплений",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.76f)
+                        )
+                        Text(
+                            money(totalSavings),
+                            style = MaterialTheme.typography.headlineLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = androidx.compose.ui.graphics.Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("В этом месяце", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                                    Text(
+                                        if (hidden) money(totalExpected) else "+" + Fmt.money(totalExpected, cur, false),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = androidx.compose.ui.graphics.Color(0xFF7CE8B4),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("Всего начислено", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                                    Text(
+                                        if (hidden) money(totalReceived) else "+" + Fmt.money(totalReceived, cur, false),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = androidx.compose.ui.graphics.Color.White,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
