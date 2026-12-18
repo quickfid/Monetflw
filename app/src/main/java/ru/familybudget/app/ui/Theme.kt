@@ -351,29 +351,54 @@ object AppColors {
 
     @Composable fun heroBrush(): Brush = heroGradient()
 
-    /** Непрозрачный базовый цвет Hero-карты (чтобы тень Surface не просвечивала прямоугольником внутрь). */
-    @Composable fun heroBaseColor(): Color = when (LocalThemeSpec.current.id) {
-        "sapphire" -> Color(0xFF18347A)
-        "minimal" -> Color(0xFF23211F)
-        else -> Color(0xFF181C24)
+    /** Непрозрачный базовый цвет Hero-карты (воздушный светлый в дневной теме и спокойный тёмный в ночной). */
+    @Composable fun heroBaseColor(): Color {
+        val dark = LocalAdaptiveDark.current
+        if (!dark) return Color(0xFFFFFFFF)
+        return when (LocalThemeSpec.current.id) {
+            "sapphire" -> Color(0xFF151C2C)
+            "minimal" -> Color(0xFF1C1A18)
+            else -> Color(0xFF181B22)
+        }
     }
 
-    /** Фирменная глубокая градиентная карта главного бюджета (без зелёного перегруза). */
+    /** Деликатный градиент Hero-карты: лёгкий оттеночный светлый фон днём, мягкая глубина ночью. */
     @Composable fun heroGradient(): Brush {
+        val dark = LocalAdaptiveDark.current
         val id = LocalThemeSpec.current.id
-        val colors = when (id) {
-            "sapphire" -> listOf(Color(0xFF152D6B), Color(0xFF234FB8), Color(0xFF193A8E))
-            "minimal" -> listOf(Color(0xFF201E1C), Color(0xFF332E29), Color(0xFF24211E))
-            else -> listOf(Color(0xFF161A22), Color(0xFF242B3A), Color(0xFF1A1F2B))
+        val colors = if (dark) {
+            when (id) {
+                "sapphire" -> listOf(Color(0xFF172033), Color(0xFF131A29))
+                "minimal" -> listOf(Color(0xFF1F1D1A), Color(0xFF1A1816))
+                else -> listOf(Color(0xFF1A1E27), Color(0xFF161922))
+            }
+        } else {
+            when (id) {
+                "sapphire" -> listOf(Color(0xFFFFFFFF), Color(0xFFF1F5FF))
+                "minimal" -> listOf(Color(0xFFFFFFFF), Color(0xFFFAF5EE))
+                else -> listOf(Color(0xFFFFFFFF), Color(0xFFF5F7FB))
+            }
         }
         return Brush.linearGradient(colors = colors)
     }
 
-    /** Светящийся акцентный цвет линии графика и бейджей на тёмной Hero-карте. */
-    @Composable fun heroAccent(): Color = when (LocalThemeSpec.current.id) {
-        "sapphire" -> Color(0xFF7CC4FF)
-        "minimal" -> Color(0xFFEBB76C)
-        else -> Color(0xFF75B3FF)
+    /** Акцентный цвет линии графика и ключевых подписей на Hero-карте. */
+    @Composable fun heroAccent(): Color {
+        val dark = LocalAdaptiveDark.current
+        val id = LocalThemeSpec.current.id
+        return if (dark) {
+            when (id) {
+                "sapphire" -> Color(0xFF7CC4FF)
+                "minimal" -> Color(0xFFEBB76C)
+                else -> Color(0xFF75B3FF)
+            }
+        } else {
+            when (id) {
+                "sapphire" -> Color(0xFF2457D6)
+                "minimal" -> Color(0xFFB87628)
+                else -> Color(0xFF2B5FD9)
+            }
+        }
     }
 
     /** Непрозрачный базовый цвет карты вкладов (убирает артефакт тени Surface). */

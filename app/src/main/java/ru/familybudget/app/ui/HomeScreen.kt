@@ -389,8 +389,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     showQuickExpense = true
                                 },
                             shape = RoundedCornerShape(50),
-                            color = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            color = Sheet.tone(Tone.EXPENSE),
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                            border = BorderStroke(1.dp, expenseColor.copy(alpha = if (LocalAdaptiveDark.current) 0.32f else 0.24f)),
                             shadowElevation = Sheet.cardElevation()
                         ) {
                             Row(
@@ -398,14 +399,14 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
-                                Text("−", fontWeight = FontWeight.Black, fontSize = 17.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
+                                Text("−", fontWeight = FontWeight.Black, fontSize = 17.sp, color = expenseColor)
                                 Text(
                                     "Расход",
                                     style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onPrimary
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             }
                         }

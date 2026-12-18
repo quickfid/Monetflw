@@ -224,28 +224,30 @@ internal fun DailySpendSpectrogram(
 @Composable
 internal fun HeroCardWavePattern(
     accentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDarkSurface: Boolean = true
 ) {
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        // Мягкое радиальное свечение в правом верхнем углу
+        val glowAlpha = if (isDarkSurface) 0.16f else 0.08f
         drawCircle(
             brush = androidx.compose.ui.graphics.Brush.radialGradient(
-                colors = listOf(accentColor.copy(alpha = 0.22f), Color.Transparent),
+                colors = listOf(accentColor.copy(alpha = glowAlpha), Color.Transparent),
                 center = Offset(w * 0.90f, h * 0.12f),
-                radius = w * 0.58f
+                radius = w * 0.56f
             ),
-            radius = w * 0.58f,
+            radius = w * 0.56f,
             center = Offset(w * 0.90f, h * 0.12f)
         )
-        // Тонкие концентрические дуги (текстура металлической банковской карты)
         val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
         val cx = w * 0.92f
         val cy = h * 0.08f
+        val arcBase = if (isDarkSurface) Color.White else accentColor
+        val baseAlpha = if (isDarkSurface) 0.06f else 0.07f
         listOf(0.28f, 0.44f, 0.60f, 0.76f).forEachIndexed { idx, factor ->
             drawCircle(
-                color = Color.White.copy(alpha = 0.07f - idx * 0.012f),
+                color = arcBase.copy(alpha = (baseAlpha - idx * 0.012f).coerceAtLeast(0.01f)),
                 radius = w * factor,
                 center = Offset(cx, cy),
                 style = stroke
@@ -255,8 +257,8 @@ internal fun HeroCardWavePattern(
 }
 
 /**
- * Плавная кривая расходов месяца (Area Chart) для фирменной Hero-карты:
- * сглаженная кривая Безье + градиентная заливка под линией + пунктир дневного лимита + светящаяся точка «Сегодня».
+ * Плавная кривая расходов месяца (Area Chart) для Hero-карты:
+ * сглаженная кривая Безье + градиентная заливка под линией + пунктир дневного лимита + точка «Сегодня».
  */
 @Composable
 internal fun SmoothSpendAreaChart(
@@ -269,6 +271,9 @@ internal fun SmoothSpendAreaChart(
     dailyLimitCents: Long = 0L,
     modifier: Modifier = Modifier
 ) {
+    val dark = LocalAdaptiveDark.current
+    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val dotCenterColor = MaterialTheme.colorScheme.surface
     val count = daysInMonth.coerceIn(28, 31)
     val lastIdx = when {
         isPastMonth -> count - 1
@@ -282,12 +287,12 @@ internal fun SmoothSpendAreaChart(
     val maxVal = maxOf(maxDay, dailyLimitCents).coerceAtLeast(1L)
     val hasSpend = values.take(lastIdx + 1).any { it > 0L }
 
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Canvas(Modifier.fillMaxWidth().height(58.dp)) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(48.dp)) {
             val w = size.width
             val h = size.height
-            val padTop = 7.dp.toPx()
-            val padBottom = 5.dp.toPx()
+            val padTop = 6.dp.toPx()
+            val padBottom = 4.dp.toPx()
             val usableH = (h - padTop - padBottom).coerceAtLeast(10f)
             val stepX = if (count > 1) w / (count - 1).toFloat() else w
 
@@ -296,7 +301,7 @@ internal fun SmoothSpendAreaChart(
                 val limitRatio = (dailyLimitCents.toFloat() / maxVal.toFloat()).coerceIn(0.10f, 0.92f)
                 val limitY = h - padBottom - limitRatio * usableH
                 drawLine(
-                    color = Color.White.copy(alpha = 0.24f),
+                    color = mutedColor.copy(alpha = if (dark) 0.30f else 0.28f),
                     start = Offset(0f, limitY),
                     end = Offset(w, limitY),
                     strokeWidth = 1.dp.toPx(),
@@ -306,7 +311,7 @@ internal fun SmoothSpendAreaChart(
 
             // Базовая тонкая направляющая ось всего месяца
             drawLine(
-                color = Color.White.copy(alpha = 0.14f),
+                color = mutedColor.copy(alpha = if (dark) 0.18f else 0.16f),
                 start = Offset(0f, h - padBottom),
                 end = Offset(w, h - padBottom),
                 strokeWidth = 1.dp.toPx()
@@ -340,7 +345,7 @@ internal fun SmoothSpendAreaChart(
                 drawPath(
                     path = fillPath,
                     brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(lineColor.copy(alpha = 0.36f), Color.Transparent),
+                        colors = listOf(lineColor.copy(alpha = if (dark) 0.28f else 0.18f), Color.Transparent),
                         startY = padTop,
                         endY = h - padBottom
                     )
@@ -355,17 +360,18 @@ internal fun SmoothSpendAreaChart(
                 )
             }
 
-            // Светящаяся точка «Сегодня» (или последний день)
+            // Точка «Сегодня» (или последний день)
             pts.lastOrNull()?.let { p ->
-                drawCircle(color = lineColor.copy(alpha = 0.28f), radius = 7.dp.toPx(), center = p)
-                drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = p)
+                drawCircle(color = lineColor.copy(alpha = 0.22f), radius = 7.dp.toPx(), center = p)
+                drawCircle(color = lineColor, radius = 3.8.dp.toPx(), center = p)
+                drawCircle(color = dotCenterColor, radius = 1.8.dp.toPx(), center = p)
             }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Text("1", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+            Text("1", style = MaterialTheme.typography.labelSmall, color = mutedColor.copy(alpha = 0.72f))
             Text(
                 text = when {
                     isCurrentMonth -> "Сегодня, $todayDay"
@@ -374,9 +380,9 @@ internal fun SmoothSpendAreaChart(
                 },
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.SemiBold,
-                color = if (isCurrentMonth) lineColor else Color.White.copy(alpha = 0.65f)
+                color = if (isCurrentMonth) lineColor else mutedColor
             )
-            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.55f))
+            Text(count.toString(), style = MaterialTheme.typography.labelSmall, color = mutedColor.copy(alpha = 0.72f))
         }
     }
 }
