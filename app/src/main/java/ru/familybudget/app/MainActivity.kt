@@ -56,6 +56,7 @@ import ru.familybudget.app.ui.HomeScreen
 import ru.familybudget.app.ui.LocalAccentTheme
 import ru.familybudget.app.ui.LocalGlassAlpha
 import ru.familybudget.app.ui.LocalUiStyle
+import ru.familybudget.app.ui.MonthSetupScreen
 import ru.familybudget.app.ui.MonthlyBonusDialog
 import ru.familybudget.app.ui.MonthlyGoalsPromptDialog
 import ru.familybudget.app.ui.OnboardingScreen
