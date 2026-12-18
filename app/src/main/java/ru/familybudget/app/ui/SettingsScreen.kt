@@ -342,7 +342,7 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
             val themeLabel = when (resolveThemeKey(settings.accentTheme)) {
                 "sapphire" -> "Фарфор и сапфир"
                 "minimal" -> "Тёплый минимализм"
-                else -> "Скандинавский финтех"
+                else -> "Титановый графит"
             }
             AtelierMenuItem(
                 "Оформление и валюта",

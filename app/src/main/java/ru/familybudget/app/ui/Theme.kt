@@ -224,36 +224,36 @@ private data class ThemeSpec(
 
 private val ScandiThemeSpec = ThemeSpec(
     id = "scandi",
-    bgLight = Color(0xFFF5F6F4),
+    bgLight = Color(0xFFF4F5F7),
     surfaceLight = Color(0xFFFFFFFF),
-    insetLight = Color(0xFFEFEFED),
-    onBgLight = Color(0xFF131614),
-    mutedLight = Color(0xFF666C68),
-    outlineLight = Color(0xFFC9CEC9),
-    outlineVarLight = Color(0xFFE3E6E2),
-    primaryLight = Color(0xFF163326),
+    insetLight = Color(0xFFECEEF2),
+    onBgLight = Color(0xFF14161A),
+    mutedLight = Color(0xFF686D76),
+    outlineLight = Color(0xFFC8CDD6),
+    outlineVarLight = Color(0xFFE2E5EC),
+    primaryLight = Color(0xFF1C2029),
     onPrimaryLight = Color.White,
-    primaryContLight = Color(0xFFE2EFE9),
-    onPrimaryContLight = Color(0xFF0E241A),
+    primaryContLight = Color(0xFFE6E9F0),
+    onPrimaryContLight = Color(0xFF14161A),
     incomeLight = Color(0xFF168A53),
     expenseLight = Color(0xFFD9483B),
     warnLight = Color(0xFFC97A16),
-    savingsLight = Color(0xFF1F5D8C),
-    bgDark = Color(0xFF0F1211),
-    surfaceDark = Color(0xFF191D1B),
-    insetDark = Color(0xFF232825),
-    onBgDark = Color(0xFFF1F3F1),
-    mutedDark = Color(0xFF9EA6A1),
-    outlineDark = Color(0xFF3E4641),
-    outlineVarDark = Color(0xFF2B322E),
-    primaryDark = Color(0xFF4CC38A),
-    onPrimaryDark = Color(0xFF0A1F15),
-    primaryContDark = Color(0xFF193528),
-    onPrimaryContDark = Color(0xFFCFF2E0),
+    savingsLight = Color(0xFF2457B8),
+    bgDark = Color(0xFF0E1014),
+    surfaceDark = Color(0xFF181B22),
+    insetDark = Color(0xFF222630),
+    onBgDark = Color(0xFFF1F3F6),
+    mutedDark = Color(0xFF9EA4B0),
+    outlineDark = Color(0xFF3E4452),
+    outlineVarDark = Color(0xFF2A2F3B),
+    primaryDark = Color(0xFF75B3FF),
+    onPrimaryDark = Color(0xFF0B1C36),
+    primaryContDark = Color(0xFF1C2A42),
+    onPrimaryContDark = Color(0xFFD6E7FF),
     incomeDark = Color(0xFF4CC38A),
     expenseDark = Color(0xFFF0675B),
     warnDark = Color(0xFFE8A849),
-    savingsDark = Color(0xFF69AEE6)
+    savingsDark = Color(0xFF75B3FF)
 )
 
 private val SapphireThemeSpec = ThemeSpec(
@@ -269,7 +269,7 @@ private val SapphireThemeSpec = ThemeSpec(
     onPrimaryLight = Color.White,
     primaryContLight = Color(0xFFE4ECFC),
     onPrimaryContLight = Color(0xFF112D73),
-    incomeLight = Color(0xFF138A5B),
+    incomeLight = Color(0xFF168A53),
     expenseLight = Color(0xFFDF3F40),
     warnLight = Color(0xFFD48215),
     savingsLight = Color(0xFF2457D6),
@@ -292,36 +292,36 @@ private val SapphireThemeSpec = ThemeSpec(
 
 private val MinimalThemeSpec = ThemeSpec(
     id = "minimal",
-    bgLight = Color(0xFFF7F6F3),
+    bgLight = Color(0xFFF7F5F2),
     surfaceLight = Color(0xFFFFFFFF),
-    insetLight = Color(0xFFF1EFEA),
-    onBgLight = Color(0xFF1A1B1E),
-    mutedLight = Color(0xFF6D6B66),
-    outlineLight = Color(0xFFD0CCC4),
-    outlineVarLight = Color(0xFFE6E3DC),
-    primaryLight = Color(0xFF1B7A6E),
+    insetLight = Color(0xFFF0EDE8),
+    onBgLight = Color(0xFF1C1A18),
+    mutedLight = Color(0xFF706B65),
+    outlineLight = Color(0xFFD2CCC4),
+    outlineVarLight = Color(0xFFE7E2DA),
+    primaryLight = Color(0xFF2B2724),
     onPrimaryLight = Color.White,
-    primaryContLight = Color(0xFFE2F2EF),
-    onPrimaryContLight = Color(0xFF0D3D37),
+    primaryContLight = Color(0xFFEFE9E2),
+    onPrimaryContLight = Color(0xFF2B2724),
     incomeLight = Color(0xFF188652),
     expenseLight = Color(0xFFD64545),
-    warnLight = Color(0xFFC97A18),
-    savingsLight = Color(0xFF1B7A6E),
-    bgDark = Color(0xFF111214),
-    surfaceDark = Color(0xFF1B1D21),
-    insetDark = Color(0xFF25282E),
-    onBgDark = Color(0xFFF3F2EE),
-    mutedDark = Color(0xFFA5A39D),
-    outlineDark = Color(0xFF42454D),
-    outlineVarDark = Color(0xFF2E3138),
-    primaryDark = Color(0xFF4AC0B0),
-    onPrimaryDark = Color(0xFF0A2420),
-    primaryContDark = Color(0xFF183430),
-    onPrimaryContDark = Color(0xFFCEF0EB),
+    warnLight = Color(0xFFC4761C),
+    savingsLight = Color(0xFF3A5C8C),
+    bgDark = Color(0xFF121110),
+    surfaceDark = Color(0xFF1C1B19),
+    insetDark = Color(0xFF262421),
+    onBgDark = Color(0xFFF4F1EC),
+    mutedDark = Color(0xFFA8A29A),
+    outlineDark = Color(0xFF45413C),
+    outlineVarDark = Color(0xFF302D29),
+    primaryDark = Color(0xFFE8B268),
+    onPrimaryDark = Color(0xFF241806),
+    primaryContDark = Color(0xFF362A1B),
+    onPrimaryContDark = Color(0xFFFAE6C8),
     incomeDark = Color(0xFF4DC38A),
     expenseDark = Color(0xFFEF6666),
     warnDark = Color(0xFFE8A64A),
-    savingsDark = Color(0xFF56C5B6)
+    savingsDark = Color(0xFF78A9E6)
 )
 
 private val LocalThemeSpec = compositionLocalOf { ScandiThemeSpec }
@@ -351,17 +351,20 @@ object AppColors {
 
     @Composable fun heroBrush(): Brush = heroGradient()
 
-    /** Фирменная глубокая градиентная карта главного бюджета (уникальна для каждой из 3 тем). */
+    /** Непрозрачный базовый цвет Hero-карты (чтобы тень Surface не просвечивала прямоугольником внутрь). */
+    @Composable fun heroBaseColor(): Color = when (LocalThemeSpec.current.id) {
+        "sapphire" -> Color(0xFF18347A)
+        "minimal" -> Color(0xFF23211F)
+        else -> Color(0xFF181C24)
+    }
+
+    /** Фирменная глубокая градиентная карта главного бюджета (без зелёного перегруза). */
     @Composable fun heroGradient(): Brush {
         val id = LocalThemeSpec.current.id
-        val dark = LocalAdaptiveDark.current
         val colors = when (id) {
-            "sapphire" -> if (dark) listOf(Color(0xFF172C5C), Color(0xFF1E3E85), Color(0xFF14254E))
-            else listOf(Color(0xFF183680), Color(0xFF2554C7), Color(0xFF1B3F99))
-            "minimal" -> if (dark) listOf(Color(0xFF133330), Color(0xFF1C4B45), Color(0xFF102A27))
-            else listOf(Color(0xFF14423C), Color(0xFF1E635A), Color(0xFF164C45))
-            else -> if (dark) listOf(Color(0xFF132A1F), Color(0xFF1D4130), Color(0xFF10241A))
-            else listOf(Color(0xFF122F22), Color(0xFF1E4C37), Color(0xFF163A2A))
+            "sapphire" -> listOf(Color(0xFF152D6B), Color(0xFF234FB8), Color(0xFF193A8E))
+            "minimal" -> listOf(Color(0xFF201E1C), Color(0xFF332E29), Color(0xFF24211E))
+            else -> listOf(Color(0xFF161A22), Color(0xFF242B3A), Color(0xFF1A1F2B))
         }
         return Brush.linearGradient(colors = colors)
     }
@@ -369,23 +372,26 @@ object AppColors {
     /** Светящийся акцентный цвет линии графика и бейджей на тёмной Hero-карте. */
     @Composable fun heroAccent(): Color = when (LocalThemeSpec.current.id) {
         "sapphire" -> Color(0xFF7CC4FF)
-        "minimal" -> Color(0xFF7BE3D3)
-        else -> Color(0xFF6BE8A8)
+        "minimal" -> Color(0xFFEBB76C)
+        else -> Color(0xFF75B3FF)
     }
+
+    /** Непрозрачный базовый цвет карты вкладов (убирает артефакт тени Surface). */
+    @Composable fun savingsCardBaseColor(): Color = Color(0xFF193860)
 
     /** Градиентная карта для сводки вкладов и накоплений. */
     @Composable fun savingsCardGradient(): Brush {
         val dark = LocalAdaptiveDark.current
         val colors = if (dark) listOf(Color(0xFF162842), Color(0xFF1E3A5F))
-        else listOf(Color(0xFF193C66), Color(0xFF265A94))
+        else listOf(Color(0xFF193860), Color(0xFF275894))
         return Brush.linearGradient(colors = colors)
     }
 
-    /** Тёплая изумрудная подложка для карточки ожидаемой премии. */
+    /** Мягкая подложка для карточки ожидаемой премии. */
     @Composable fun bonusCardGradient(): Brush {
         val dark = LocalAdaptiveDark.current
-        val colors = if (dark) listOf(Color(0xFF173024), Color(0xFF1F3E2D))
-        else listOf(Color(0xFFEAF7F0), Color(0xFFDEF2E8))
+        val colors = if (dark) listOf(Color(0xFF1A2433), Color(0xFF212E42))
+        else listOf(Color(0xFFF0F4FC), Color(0xFFE6EEFA))
         return Brush.linearGradient(colors = colors)
     }
 

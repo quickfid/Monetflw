@@ -140,19 +140,18 @@ internal fun HomeHeroBudgetCard(
     val ticketShape = RoundedCornerShape(26.dp)
     Surface(
         shape = ticketShape,
-        color = Color.Transparent,
+        color = AppColors.heroBaseColor(),
         contentColor = onHero,
-        shadowElevation = if (LocalAdaptiveDark.current) 0.dp else 6.dp,
+        shadowElevation = if (LocalAdaptiveDark.current) 0.dp else 4.dp,
         modifier = Modifier
             .fillMaxWidth()
             .clip(ticketShape)
-            .background(heroBg)
             .combinedClickable(
                 onClick = {},
                 onLongClick = { onEditHero() }
             )
     ) {
-        Box(Modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth().background(heroBg)) {
             HeroCardWavePattern(
                 accentColor = heroAccent,
                 modifier = Modifier.matchParentSize()

@@ -126,15 +126,16 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             val depCardShape = RoundedCornerShape(26.dp)
             Surface(
                 shape = depCardShape,
-                color = androidx.compose.ui.graphics.Color.Transparent,
+                color = AppColors.savingsCardBaseColor(),
                 contentColor = androidx.compose.ui.graphics.Color.White,
-                shadowElevation = if (LocalAdaptiveDark.current) 0.dp else 5.dp,
+                shadowElevation = if (LocalAdaptiveDark.current) 0.dp else 4.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(depCardShape)
-                    .background(AppColors.savingsCardGradient())
             ) {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxWidth().background(AppColors.savingsCardGradient())
+                ) {
                     HeroCardWavePattern(
                         accentColor = androidx.compose.ui.graphics.Color(0xFF7CC4FF),
                         modifier = Modifier.matchParentSize()

@@ -65,11 +65,11 @@ internal fun AppearancePage(vm: BudgetViewModel) {
         listOf(
             ThemeOption(
                 key = "scandi",
-                title = "Скандинавский финтех",
-                subtitle = "Чистый алебастр и глубокий хвойный графит",
-                bgSwatch = Color(0xFFF5F6F4),
-                primarySwatch = Color(0xFF163326),
-                accentSwatch = Color(0xFF168A53)
+                title = "Титановый графит",
+                subtitle = "Светлый фарфор, глубокий графит и небесный акцент",
+                bgSwatch = Color(0xFFF4F5F7),
+                primarySwatch = Color(0xFF1C2029),
+                accentSwatch = Color(0xFF75B3FF)
             ),
             ThemeOption(
                 key = "sapphire",
@@ -77,15 +77,15 @@ internal fun AppearancePage(vm: BudgetViewModel) {
                 subtitle = "Прохладный фарфор и банковский сапфировый",
                 bgSwatch = Color(0xFFF2F4F8),
                 primarySwatch = Color(0xFF2457D6),
-                accentSwatch = Color(0xFF138A5B)
+                accentSwatch = Color(0xFF7CC4FF)
             ),
             ThemeOption(
                 key = "minimal",
                 title = "Тёплый минимализм",
-                subtitle = "Молочный фон и спокойная морская волна",
-                bgSwatch = Color(0xFFF7F6F3),
-                primarySwatch = Color(0xFF1B7A6E),
-                accentSwatch = Color(0xFF188652)
+                subtitle = "Молочный фон, тёплый графит и золотистый янтарь",
+                bgSwatch = Color(0xFFF7F5F2),
+                primarySwatch = Color(0xFF2B2724),
+                accentSwatch = Color(0xFFEBB76C)
             )
         )
     }
