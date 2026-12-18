@@ -128,12 +128,12 @@ private fun OperationRow(
 ) {
     val transfer = op.type == OpType.TRANSFER
     val title = if (transfer) "Перевод: ${op.account} → ${op.destAccount}" else op.category.ifBlank { "Без категории" }
-    val cleanComment = op.comment.trim().takeUnless { !transfer && it.equals(op.category.trim(), ignoreCase = true) }.orEmpty()
+    val cleanComment = cleanOperationComment(op.comment, op.category, transfer)
     val subtitle = listOf(
         cleanComment,
         op.person,
         if (transfer) "" else op.account
-    ).filter { it.isNotBlank() }.joinToString(" · ")
+    ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
     val color = when (op.type) {
         OpType.INCOME -> AppColors.income()
         OpType.EXPENSE -> AppColors.expense()
@@ -179,8 +179,9 @@ private fun OperationRow(
                 Text(
                     subtitle,
                     fontSize = 12.sp,
+                    lineHeight = 15.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -205,11 +206,37 @@ private fun OperationRow(
             }
         }
         Text(
-            if (hidden) "•••• $currency" else sign + Fmt.money(op.amountCents, currency),
+            if (hidden) "•••• $currency" else sign + Fmt.money(op.amountCents, currency, false),
             color = color,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false
         )
     }
+}
+
+private val BANK_PUSH_PREFIX = Regex("^Сумма\\s*[.,·]?\\s*", RegexOption.IGNORE_CASE)
+private val INLINE_DATE_RE = Regex("\\b\\d{2}\\.\\d{2}\\.\\d{4}\\b")
+private val AUTO_TAG_RE = Regex("\\((авто|зафиксирована|автозапись)\\)", RegexOption.IGNORE_CASE)
+private val MULTI_DOTS_RE = Regex("•{3,}")
+private val CLEAN_SEP_RE = Regex("^[,.;·\\s]+|[,.;·\\s]+$")
+
+/** Очищает банковские push-подписи, убирает дубль категории и дату (она уже в заголовке дня). */
+private fun cleanOperationComment(raw: String, category: String, isTransfer: Boolean): String {
+    var s = raw.trim()
+    if (s.isEmpty()) return ""
+    s = BANK_PUSH_PREFIX.replace(s, "")
+    s = INLINE_DATE_RE.replace(s, "")
+    s = AUTO_TAG_RE.replace(s, "")
+    s = MULTI_DOTS_RE.replace(s, "••")
+    s = s.replace(Regex("\\s*[.,·]+\\s*"), " · ")
+    s = CLEAN_SEP_RE.replace(s, "").trim()
+    val cat = category.trim()
+    if (!isTransfer && cat.isNotEmpty()) {
+        if (s.equals(cat, ignoreCase = true)) return ""
+        if (s.lowercase().startsWith(cat.lowercase() + " · ")) {
+            s = s.substring(cat.length + 3).trim()
+        }
+    }
+    return s
 }

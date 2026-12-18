@@ -66,7 +66,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
     var editing by remember { mutableStateOf<Deposit?>(null) }
     var history by remember { mutableStateOf<Deposit?>(null) }
     var interestPrompt by remember { mutableStateOf<Pair<Deposit, Long>?>(null) }
-    var transferPrompt by remember { mutableStateOf<Deposit?>(null) }
+    var transferPrompt by remember { mutableStateOf<Pair<Deposit, Boolean>?>(null) }
     var editingGoal by remember { mutableStateOf<SavingsGoal?>(null) }
     var cushionDialogMode by remember { mutableStateOf<String?>(null) } // "add" | "set"
     var cushionInitialInput by remember { mutableStateOf("") }
@@ -119,11 +119,12 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             .fillMaxSize()
             .padding(padding)
             .verticalScroll(rememberScrollState())
-            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 116.dp),
+            .padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 136.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (infos.isNotEmpty()) {
             val depCardShape = RoundedCornerShape(26.dp)
+            val cardAccent = AppColors.savingsCardAccent()
             Surface(
                 shape = depCardShape,
                 color = AppColors.savingsCardBaseColor(),
@@ -137,7 +138,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                     Modifier.fillMaxWidth().background(AppColors.savingsCardGradient())
                 ) {
                     HeroCardWavePattern(
-                        accentColor = androidx.compose.ui.graphics.Color(0xFF7CC4FF),
+                        accentColor = cardAccent,
                         modifier = Modifier.matchParentSize()
                     )
                     Column(
@@ -147,10 +148,10 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         Text(
                             "Общая сумма накоплений",
                             style = MaterialTheme.typography.labelMedium,
-                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.76f)
+                            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.78f)
                         )
                         Text(
-                            money(totalSavings),
+                            money(totalSavings, false),
                             style = MaterialTheme.typography.headlineLarge,
                             fontWeight = FontWeight.ExtraBold,
                             color = androidx.compose.ui.graphics.Color.White,
@@ -167,12 +168,12 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("В этом месяце", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                                    Text("Прогноз за месяц", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.76f))
                                     Text(
-                                        if (hidden) money(totalExpected) else "+" + Fmt.money(totalExpected, cur, false),
+                                        if (hidden) money(totalExpected, false) else "≈ +" + Fmt.money(totalExpected, cur, false),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
-                                        color = androidx.compose.ui.graphics.Color(0xFF7CE8B4),
+                                        color = cardAccent,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -184,9 +185,15 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Всего начислено", style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.72f))
+                                    val paidLabel = if (nowMonthInterest > 0L || totalReceived == 0L) {
+                                        "Выплачено в ${Fmt.shortMonth(nowYm.monthValue).lowercase()}"
+                                    } else {
+                                        "Выплачено за всё время"
+                                    }
+                                    val paidAmount = if (nowMonthInterest > 0L || totalReceived == 0L) nowMonthInterest else totalReceived
+                                    Text(paidLabel, style = MaterialTheme.typography.labelSmall, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.76f), maxLines = 1)
                                     Text(
-                                        if (hidden) money(totalReceived) else "+" + Fmt.money(totalReceived, cur, false),
+                                        if (hidden) money(paidAmount, false) else "+" + Fmt.money(paidAmount, cur, false),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = androidx.compose.ui.graphics.Color.White,
@@ -240,16 +247,18 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
         }
         infos.forEach { info ->
             val d = info.deposit
+            val displayName = remember(d.name) { normalizeDepositTitle(d.name) }
             Surface(
                 modifier = Modifier.fillMaxWidth().clickable { editing = d },
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.dp, Sheet.border())
+                border = Sheet.cardBorder(),
+                shadowElevation = Sheet.cardElevation()
             ) {
                 Column(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Modifier.fillMaxWidth().padding(15.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     Row(
                         Modifier.fillMaxWidth(),
@@ -257,9 +266,9 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            d.name,
+                            displayName,
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -267,39 +276,96 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
                         if (info.expectedMonthly > 0L) {
                             Surface(
                                 shape = RoundedCornerShape(50),
-                                color = incomeColor.copy(alpha = 0.16f)
+                                color = incomeColor.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    if (hidden) money(info.expectedMonthly, false) else "+${Fmt.money(info.expectedMonthly, cur, false)}/мес",
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    if (hidden) money(info.expectedMonthly, false) else "≈ +${Fmt.money(info.expectedMonthly, cur, false)}/мес",
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = incomeColor
+                                    color = incomeColor,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                             }
                         }
                     }
                     Text(d.kind + " · " + Deposits.rateText(d), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    KeyValueRow("Сумма сейчас", money(info.balance))
-                    KeyValueRow("Проценты в этом месяце ≈", if (hidden) money(info.expectedMonthly) else "+" + Fmt.money(info.expectedMonthly, cur), incomeColor)
-                    KeyValueRow("Уже пришло процентов", if (hidden) money(info.received) else "+" + Fmt.money(info.received, cur), incomeColor)
-                    OutlinedButton(
-                        onClick = { transferPrompt = d },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    KeyValueRow("Сумма сейчас", money(info.balance, false))
+                    if (info.expectedMonthly > 0L) {
+                        KeyValueRow("Прогноз за месяц", if (hidden) money(info.expectedMonthly, false) else "≈ +" + Fmt.money(info.expectedMonthly, cur, false), incomeColor)
+                    }
+                    if (info.received > 0L) {
+                        KeyValueRow("Выплачено процентов", if (hidden) money(info.received, false) else "+" + Fmt.money(info.received, cur, false), incomeColor)
+                    }
+                    // Две явные кнопки: Пополнить (+) и Снять (−)
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = incomeColor.copy(alpha = if (LocalAdaptiveDark.current) 0.18f else 0.11f),
+                            border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.28f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .clickable { transferPrompt = d to true }
                         ) {
-                            Icon(AppIcons.Sync, contentDescription = null, modifier = Modifier.size(15.dp))
-                            Text("Пополнить / Снять")
+                            Row(
+                                Modifier.padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Text("+", fontWeight = FontWeight.Black, color = incomeColor)
+                                Text("Пополнить", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            }
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = Sheet.inset(),
+                            border = BorderStroke(1.dp, Sheet.border()),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(50))
+                                .clickable { transferPrompt = d to false }
+                        ) {
+                            Row(
+                                Modifier.padding(vertical = 9.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                            ) {
+                                Text("−", fontWeight = FontWeight.Black, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("Снять", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                            }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        TextButton(onClick = { interestPrompt = d to info.expectedMonthly }) { Text("+ Проценты") }
-                        TextButton(onClick = { history = d }) { Text("История") }
-                        TextButton(onClick = { editing = d }) { Text("Изменить") }
+                    // Аккуратные pill-чипы вместо веб-ссылок
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        @Composable
+                        fun ActionPill(text: String, onClick: () -> Unit) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = Sheet.inset(),
+                                border = BorderStroke(1.dp, Sheet.border()),
+                                modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClick)
+                            ) {
+                                Text(
+                                    text,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        ActionPill("+ Проценты") { interestPrompt = d to info.expectedMonthly }
+                        ActionPill("История") { history = d }
+                        ActionPill("Изменить") { editing = d }
                     }
                 }
             }
@@ -483,7 +549,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             onDismiss = { interestPrompt = null }
         )
     }
-    transferPrompt?.let { d ->
+    transferPrompt?.let { (d, isTopUp) ->
         DepositTransferDialog(
             vm = vm,
             deposit = d,
@@ -491,6 +557,7 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             cur = cur,
             savingsColor = savingsColor,
             money = { c, dec -> money(c, dec) },
+            initialTopUp = isTopUp,
             onDismiss = { transferPrompt = null }
         )
     }
@@ -522,5 +589,18 @@ fun DepositsPage(vm: BudgetViewModel, padding: PaddingValues = PaddingValues(0.d
             cur = cur,
             onDismiss = { editingGoal = null }
         )
+    }
+}
+
+/** Нормализация пользовательских названий вкладов: регистр и «ё». */
+private fun normalizeDepositTitle(raw: String): String {
+    val t = raw.trim()
+    if (t.isEmpty()) return "Вклад"
+    val fixedYo = t
+        .replace(Regex("\\bребенок\\b", RegexOption.IGNORE_CASE), "Ребёнок")
+        .replace(Regex("\\bребенку\\b", RegexOption.IGNORE_CASE), "Ребёнку")
+        .replace(Regex("\\bребенка\\b", RegexOption.IGNORE_CASE), "Ребёнка")
+    return fixedYo.replaceFirstChar { ch ->
+        if (ch.isLowerCase()) ch.titlecase(Locale.forLanguageTag("ru-RU")) else ch.toString()
     }
 }

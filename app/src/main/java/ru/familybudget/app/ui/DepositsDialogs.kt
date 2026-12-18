@@ -167,12 +167,13 @@ internal fun DepositTransferDialog(
     cur: String,
     savingsColor: Color,
     money: (Long, Boolean) -> String,
+    initialTopUp: Boolean = true,
     onDismiss: () -> Unit
 ) {
     val info = Deposits.info(deposit, interest)
     val accountsList by vm.accounts.collectAsState()
     val accountNames = remember(accountsList) { accountsList.map { it.name } }
-    var isTopUp by remember(deposit.id) { mutableStateOf(true) }
+    var isTopUp by remember(deposit.id, initialTopUp) { mutableStateOf(initialTopUp) }
     var amountText by remember(deposit.id) { mutableStateOf("") }
     var selectedAccount by remember(deposit.id, accountNames) { mutableStateOf(accountNames.firstOrNull().orEmpty()) }
     var linkAccount by remember(deposit.id, accountNames) { mutableStateOf(accountNames.isNotEmpty()) }

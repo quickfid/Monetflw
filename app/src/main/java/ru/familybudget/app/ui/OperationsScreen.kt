@@ -140,10 +140,11 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
         }
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 104.dp),
+        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 136.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "ops_header") {
+        // 1. Чистая карточка-сводка с полосой Топ-3 + «Другое»
+        item(key = "ops_summary") {
             val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
             val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
             Surface(
@@ -161,7 +162,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                if (hideMandatory) "Свободные траты" else "Расходы",
+                                if (hideMandatory) "Необязательные" else "Расходы",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -200,12 +201,15 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 .mapValues { e -> e.value.sumOf { it.amountCents } }
                                 .entries
                                 .sortedByDescending { it.value }
-                                .take(4)
+                                .take(3)
                         }
+                        val covered = topCatShares.sumOf { it.value }
+                        val rest = (filteredExp - covered).coerceAtLeast(0L)
+                        val otherColor = MaterialTheme.colorScheme.outlineVariant
                         if (topCatShares.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(
-                                    Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(50)),
+                                    Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     topCatShares.forEachIndexed { idx, (_, amt) ->
@@ -217,23 +221,21 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                                 .background(AppColors.chart[idx % AppColors.chart.size])
                                         )
                                     }
-                                    val covered = topCatShares.sumOf { it.value }
-                                    val rest = (filteredExp - covered).coerceAtLeast(0L)
                                     if (rest > 0L) {
                                         Box(
                                             Modifier
                                                 .weight((rest.toFloat() / filteredExp.toFloat()).coerceAtLeast(0.03f))
                                                 .fillMaxSize()
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                                .background(otherColor)
                                         )
                                     }
                                 }
-                                Row(
-                                    Modifier.fillMaxWidth(),
+                                androidx.compose.foundation.layout.FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    topCatShares.take(3).forEachIndexed { idx, (name, amt) ->
+                                    topCatShares.forEachIndexed { idx, (name, amt) ->
                                         val pct = ((amt * 100L) / filteredExp).toInt().coerceAtLeast(1)
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -242,15 +244,34 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                             Box(
                                                 Modifier
                                                     .size(7.dp)
-                                                    .clip(androidx.compose.foundation.shape.CircleShape)
+                                                    .clip(CircleShape)
                                                     .background(AppColors.chart[idx % AppColors.chart.size])
                                             )
                                             Text(
-                                                "$name $pct%",
+                                                "${shortLegendCategory(name)} $pct%",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                    if (rest > 0L) {
+                                        val restPct = ((rest * 100L) / filteredExp).toInt().coerceAtLeast(1)
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .size(7.dp)
+                                                    .clip(CircleShape)
+                                                    .background(otherColor)
+                                            )
+                                            Text(
+                                                "Другое $restPct%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1
                                             )
                                         }
                                     }
@@ -258,189 +279,202 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                     }
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = AppIcons.Search,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        placeholder = { Text("Поиск по операциям", maxLines = 1) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                androidx.compose.material3.IconButton(onClick = { query = "" }) {
-                                    Icon(AppIcons.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
-                                }
+                }
+            }
+        }
+
+        // 2. Отдельная компактная панель поиска, вкладок типа и фильтров
+        item(key = "ops_filters") {
+            val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
+            val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
+            val tabItems = remember {
+                listOf(
+                    ALL to "Все",
+                    OpType.EXPENSE to "Расходы",
+                    OpType.INCOME to "Доходы",
+                    OpType.TRANSFER to "Переводы"
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = AppIcons.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    },
+                    placeholder = { Text("Поиск по операциям", maxLines = 1) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    trailingIcon = if (query.isNotEmpty()) {
+                        {
+                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                                Icon(AppIcons.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
                             }
-                        } else null,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    // 1. Полная ширина без обрезания: единый сегментированный переключатель типа
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                        modifier = Modifier.fillMaxWidth()
+                        }
+                    } else null,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Surface(
+                    shape = RoundedCornerShape(50),
+                    color = Sheet.glass(),
+                    border = BorderStroke(1.dp, Sheet.border()),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            (listOf(ALL) + OpType.all).forEach { t ->
-                                val sel = filter == t && !onlyDuplicates
-                                Surface(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable {
-                                            onlyDuplicates = false
-                                            filter = t
-                                        },
-                                    shape = RoundedCornerShape(50),
-                                    color = if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                        tabItems.forEach { (typeKey, label) ->
+                            val sel = filter == typeKey && !onlyDuplicates
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        onlyDuplicates = false
+                                        filter = typeKey
+                                    },
+                                shape = RoundedCornerShape(50),
+                                color = if (sel) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                            ) {
+                                Box(
+                                    Modifier.padding(vertical = 7.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Box(
-                                        Modifier.padding(vertical = 7.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            t,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
+                                    Text(
+                                        label,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = if (sel) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
                                 }
                             }
                         }
                     }
-                    // 2. Единая горизонтальная полоса фильтров без переноса одиночных чипов
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (catFilter != null) {
-                            FilterChip(
-                                selected = true,
-                                onClick = { vm.clearOperationsCategoryFilter() },
-                                label = { Text("Категория: $catFilter", maxLines = 1) },
-                                trailingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.Close,
-                                        contentDescription = "Сбросить категорию",
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                },
-                                border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = true,
-                                    borderColor = MaterialTheme.colorScheme.primary
-                                )
-                            )
-                        }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (catFilter != null) {
                         FilterChip(
-                            selected = hideMandatory,
-                            onClick = { hideMandatory = !hideMandatory },
-                            label = {
-                                Text(
-                                    if (mandatoryOpIds.isNotEmpty()) "Без обязательных (${mandatoryOpIds.size})"
-                                    else "Без обязательных",
-                                    maxLines = 1
+                            selected = true,
+                            onClick = { vm.clearOperationsCategoryFilter() },
+                            label = { Text("Категория: $catFilter", maxLines = 1) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = AppIcons.Close,
+                                    contentDescription = "Сбросить категорию",
+                                    modifier = Modifier.size(15.dp)
                                 )
                             },
                             border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                 enabled = true,
-                                selected = hideMandatory,
+                                selected = true,
+                                borderColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                    FilterChip(
+                        selected = hideMandatory,
+                        onClick = { hideMandatory = !hideMandatory },
+                        label = {
+                            Text(
+                                if (mandatoryOpIds.isNotEmpty()) "Скрыть обязательные (${mandatoryOpIds.size})"
+                                else "Скрыть обязательные",
+                                maxLines = 1
+                            )
+                        },
+                        border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = hideMandatory,
+                            borderColor = MaterialTheme.colorScheme.outlineVariant
+                        )
+                    )
+                    if (duplicateIds.isNotEmpty()) {
+                        FilterChip(
+                            selected = onlyDuplicates,
+                            onClick = { onlyDuplicates = !onlyDuplicates },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = AppIcons.Warning,
+                                    contentDescription = null,
+                                    tint = AppColors.warning(),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            },
+                            label = { Text("Дубли (${duplicateIds.size})", maxLines = 1) },
+                            border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = onlyDuplicates,
                                 borderColor = MaterialTheme.colorScheme.outlineVariant
                             )
                         )
-                        if (duplicateIds.isNotEmpty()) {
+                    }
+                    if (settings.persons.size > 1) {
+                        (listOf(ALL) + settings.persons).forEach { p ->
+                            val sel = personFilter == p
                             FilterChip(
-                                selected = onlyDuplicates,
-                                onClick = { onlyDuplicates = !onlyDuplicates },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = AppIcons.Warning,
-                                        contentDescription = null,
-                                        tint = AppColors.warning(),
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                },
-                                label = { Text("Дубли (${duplicateIds.size})", maxLines = 1) },
+                                selected = sel,
+                                onClick = { personFilter = p },
+                                label = { Text(if (p == ALL) "Все люди" else p, maxLines = 1) },
                                 border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
                                     enabled = true,
-                                    selected = onlyDuplicates,
+                                    selected = sel,
                                     borderColor = MaterialTheme.colorScheme.outlineVariant
                                 )
                             )
                         }
-                        if (settings.persons.size > 1) {
-                            (listOf(ALL) + settings.persons).forEach { p ->
-                                val sel = personFilter == p
-                                FilterChip(
-                                    selected = sel,
-                                    onClick = { personFilter = p },
-                                    label = { Text(if (p == ALL) "Все люди" else p, maxLines = 1) },
-                                    border = androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-                                        enabled = true,
-                                        selected = sel,
-                                        borderColor = MaterialTheme.colorScheme.outlineVariant
-                                    )
-                                )
-                            }
-                        }
                     }
-                    val hasActiveFilter = catFilter != null || filter != ALL || personFilter != ALL ||
-                        query.isNotBlank() || onlyDuplicates || hideMandatory
-                    if (hasActiveFilter) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                buildString {
-                                    append("Найдено: ${list.size}")
-                                    if (filteredExp > 0L) append(" · −${money(filteredExp, false)}")
-                                    if (filteredInc > 0L) append(" · +${money(filteredInc, false)}")
-                                },
-                                fontFamily = AtelierMonoFamily,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                "Сбросить",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .clickable {
-                                        vm.clearOperationsCategoryFilter()
-                                        filter = ALL
-                                        personFilter = ALL
-                                        query = ""
-                                        onlyDuplicates = false
-                                        hideMandatory = false
-                                    }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                }
+                val hasActiveFilter = catFilter != null || filter != ALL || personFilter != ALL ||
+                    query.isNotBlank() || onlyDuplicates || hideMandatory
+                if (hasActiveFilter) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            buildString {
+                                append("Найдено: ${list.size}")
+                                if (filteredExp > 0L) append(" · −${money(filteredExp, false)}")
+                                if (filteredInc > 0L) append(" · +${money(filteredInc, false)}")
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            "Сбросить",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    vm.clearOperationsCategoryFilter()
+                                    filter = ALL
+                                    personFilter = ALL
+                                    query = ""
+                                    onlyDuplicates = false
+                                    hideMandatory = false
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
                 }
             }
@@ -515,25 +549,21 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         )
                         val dayTotalText = if (hidden) money(dayTotal, false)
                         else (if (dayTotal > 0L) "+" else "") + Fmt.money(dayTotal, cur, false)
-                        if (dayTotal > 0L && !hidden) {
-                            Surface(
-                                shape = RoundedCornerShape(50),
-                                color = AppColors.income().copy(alpha = 0.12f)
-                            ) {
-                                Text(
-                                    dayTotalText,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AppColors.income()
-                                )
-                            }
-                        } else {
+                        val pillColor = when {
+                            hidden || dayTotal == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
+                            dayTotal > 0L -> AppColors.income()
+                            else -> AppColors.expense()
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (hidden || dayTotal == 0L) Sheet.inset() else pillColor.copy(alpha = 0.12f)
+                        ) {
                             Text(
                                 dayTotalText,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = pillColor
                             )
                         }
                     }
@@ -648,5 +678,24 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
     }
+    }
+}
+
+/** Короткие понятные названия категорий для легенды расходов без обрезки многоточием. */
+private fun shortLegendCategory(name: String): String {
+    val trimmed = name.trim()
+    val lower = trimmed.lowercase()
+    return when {
+        lower.contains("ребенк") || lower.contains("ребёнк") || lower.startsWith("дети") -> "На ребёнка"
+        lower.startsWith("кафе") || lower.startsWith("ресторан") -> "Кафе"
+        lower.startsWith("связь") -> "Связь"
+        lower.startsWith("маркетплейс") -> "Маркет"
+        lower.startsWith("здоровье") || lower.startsWith("аптек") -> "Здоровье"
+        lower.startsWith("одежда") || lower.startsWith("обувь") -> "Одежда"
+        lower.startsWith("развлечен") -> "Досуг"
+        lower.startsWith("коммунал") || lower == "жкх" -> "ЖКХ"
+        lower.startsWith("сплит") || lower.startsWith("рассроч") -> "Сплит"
+        trimmed.length <= 13 -> trimmed
+        else -> trimmed.substringBefore(' ')
     }
 }

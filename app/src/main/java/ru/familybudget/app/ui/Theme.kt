@@ -401,15 +401,32 @@ object AppColors {
         }
     }
 
-    /** Непрозрачный базовый цвет карты вкладов (убирает артефакт тени Surface). */
-    @Composable fun savingsCardBaseColor(): Color = Color(0xFF193860)
+    /** Непрозрачный базовый цвет карты вкладов (гармонирует с выбранной темой). */
+    @Composable fun savingsCardBaseColor(): Color {
+        val dark = LocalAdaptiveDark.current
+        return when (LocalThemeSpec.current.id) {
+            "minimal" -> if (dark) Color(0xFF231F1B) else Color(0xFF2B2520)
+            "sapphire" -> if (dark) Color(0xFF152542) else Color(0xFF193566)
+            else -> if (dark) Color(0xFF171C26) else Color(0xFF1D2430)
+        }
+    }
 
-    /** Градиентная карта для сводки вкладов и накоплений. */
+    /** Градиентная карта для сводки вкладов и накоплений в тон активной темы. */
     @Composable fun savingsCardGradient(): Brush {
         val dark = LocalAdaptiveDark.current
-        val colors = if (dark) listOf(Color(0xFF162842), Color(0xFF1E3A5F))
-        else listOf(Color(0xFF193860), Color(0xFF275894))
+        val colors = when (LocalThemeSpec.current.id) {
+            "minimal" -> if (dark) listOf(Color(0xFF231F1B), Color(0xFF332C24)) else listOf(Color(0xFF2B2520), Color(0xFF3D342B))
+            "sapphire" -> if (dark) listOf(Color(0xFF152542), Color(0xFF1F3863)) else listOf(Color(0xFF193566), Color(0xFF254D8F))
+            else -> if (dark) listOf(Color(0xFF171C26), Color(0xFF232B3A)) else listOf(Color(0xFF1D2430), Color(0xFF2B3547))
+        }
         return Brush.linearGradient(colors = colors)
+    }
+
+    /** Акцентный цвет волн на карте вкладов. */
+    @Composable fun savingsCardAccent(): Color = when (LocalThemeSpec.current.id) {
+        "minimal" -> Color(0xFFE0B06A)
+        "sapphire" -> Color(0xFF7CC4FF)
+        else -> Color(0xFF75B3FF)
     }
 
     /** Мягкая подложка для карточки ожидаемой премии. */
@@ -420,20 +437,20 @@ object AppColors {
         return Brush.linearGradient(colors = colors)
     }
 
-    /** Спокойная финтех-палитра для графиков категорий. */
+    /** Единая приглушённая категориальная палитра для графиков (без кислотных оттенков). */
     val chart: List<Color> = listOf(
-        Color(0xFF163326), // Хвойный
-        Color(0xFF2457D6), // Сапфир
-        Color(0xFF168A53), // Изумруд
-        Color(0xFFC97A16), // Янтарь
-        Color(0xFFD9483B), // Коралл
-        Color(0xFF1B7A6E), // Морская волна
-        Color(0xFF6B5CE7), // Индиго
-        Color(0xFF4B6B8A), // Сталь
-        Color(0xFFA85432), // Терракота
-        Color(0xFF8C3B5A), // Слива
-        Color(0xFFB38B3A), // Латунь
-        Color(0xFF666C68)  // Графит
+        Color(0xFFB94A3E), // Терракота
+        Color(0xFFB67B35), // Тёплая бронза
+        Color(0xFF4E6C8A), // Приглушённый стальной синий
+        Color(0xFF3D7A63), // Шалфейно-изумрудный
+        Color(0xFF7D4E6D), // Приглушённая слива
+        Color(0xFFA6634B), // Глина
+        Color(0xFF5F7382), // Сланец
+        Color(0xFFA88948), // Охра
+        Color(0xFF4E7575), // Тёмная морская волна
+        Color(0xFF6B657E), // Дымчатый индиго
+        Color(0xFF8A6F5A), // Какао
+        Color(0xFF686D75)  // Графит
     )
 }
 
