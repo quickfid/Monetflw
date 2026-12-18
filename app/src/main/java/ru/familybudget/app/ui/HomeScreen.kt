@@ -718,10 +718,14 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(36.dp)
+                .height(18.dp)
                 .background(
                     androidx.compose.ui.graphics.Brush.verticalGradient(
-                        colors = listOf(androidx.compose.ui.graphics.Color.Transparent, bgFade.copy(alpha = 0.88f), bgFade)
+                        colors = listOf(
+                            androidx.compose.ui.graphics.Color.Transparent,
+                            bgFade.copy(alpha = 0.55f),
+                            bgFade.copy(alpha = 0.88f)
+                        )
                     )
                 )
         )

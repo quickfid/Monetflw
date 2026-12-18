@@ -427,8 +427,9 @@ internal fun HomeHeroBudgetCard(
 
                             if (snap.monthlyLimit > 0L) {
                                 val mandatoryPart = if (snap.mandatoryTotal > 0L) " · обяз. ${money(snap.mandatoryTotal, false)}" else ""
+                                val pctPart = if (settings.homeChartExpanded) " (${BudgetControl.formatPercent(snap.usedPercent)})" else ""
                                 Text(
-                                    "Потрачено ${money(snap.spentMonth, false)} из ${money(snap.monthlyLimit, false)} (${BudgetControl.formatPercent(snap.usedPercent)})$mandatoryPart",
+                                    "Потрачено ${money(snap.spentMonth, false)} из ${money(snap.monthlyLimit, false)}$pctPart$mandatoryPart",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = onHeroMuted,
                                     maxLines = 1,
@@ -441,10 +442,11 @@ internal fun HomeHeroBudgetCard(
                         if (!settings.homeChartExpanded && snap.monthlyLimit > 0L) {
                             val daysInMonth = ym.lengthOfMonth().coerceAtLeast(1)
                             val paceTick = if (isCurrentMonth) (today.dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.03f, 0.97f) else null
+                            val barColor = if (snap.usedPercent > 100.0) alertColor else heroAccent
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 GlowProgressBar(
                                     progress = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
-                                    color = if (snap.usedPercent > 100.0) alertColor else heroAccent,
+                                    color = barColor,
                                     trackColor = Sheet.inset(),
                                     height = 7.dp,
                                     paceRatio = paceTick
@@ -457,13 +459,14 @@ internal fun HomeHeroBudgetCard(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            "Потрачено ${BudgetControl.formatPercent(snap.usedPercent)}",
+                                            "Расходы ${BudgetControl.formatPercent(snap.usedPercent)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = onHeroMuted,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = barColor,
                                             maxLines = 1
                                         )
                                         Text(
-                                            "● ${today.dayOfMonth} ${Fmt.shortMonth(ym.monthValue)} · $elapsedPct% мес.",
+                                            "● ${today.dayOfMonth} ${Fmt.shortMonth(ym.monthValue).lowercase()} · $elapsedPct% месяца",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = onHeroMuted,
                                             maxLines = 1
