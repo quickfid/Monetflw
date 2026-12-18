@@ -50,8 +50,44 @@ data class MonthData(
     val planReserve: Long = 0L
 )
 
+/** Результат расчёта премии по KPI (единая формула для «Зарплата и премия» и «Настройка месяца»). */
+data class KpiBonusResult(
+    val bonusCents: Long,
+    val personalCoeff: Double,
+    val companyCoeff: Double
+)
+
 object Plans {
     fun key(ym: YearMonth): String = ym.toString()
+
+    /** Единый расчёт KPI-премии: личный оборот × 0,5% × коэфф. продаж × коэфф. плана компании. */
+    fun calculateKpiBonus(
+        turnoverCents: Long,
+        companyPlanDone: Boolean,
+        wasOnVacation: Boolean = false
+    ): KpiBonusResult {
+        val safeTurnover = turnoverCents.coerceAtLeast(0L)
+        val turnoverRub = safeTurnover.toDouble() / 100.0
+        val rawPersonalCoeff = when {
+            turnoverRub < 2_000_000.0 -> 0.5
+            turnoverRub < 3_000_000.0 -> 0.8
+            turnoverRub < 5_000_000.0 -> 1.0
+            turnoverRub < 6_000_000.0 -> 1.3
+            turnoverRub < 7_000_000.0 -> 1.4
+            turnoverRub < 8_000_000.0 -> 1.5
+            turnoverRub < 9_000_000.0 -> 1.6
+            turnoverRub < 10_000_000.0 -> 1.7
+            else -> 2.0
+        }
+        val personalCoeff = if (wasOnVacation && rawPersonalCoeff < 1.0) 1.0 else rawPersonalCoeff
+        val companyCoeff = if (companyPlanDone) 1.1 else 1.0
+        val bonusCents = if (safeTurnover > 0L) {
+            (safeTurnover.toDouble() * 0.005 * personalCoeff * companyCoeff).toLong()
+        } else {
+            0L
+        }
+        return KpiBonusResult(bonusCents, personalCoeff, companyCoeff)
+    }
 
     /**
      * Окно авто-напоминания настройки нового месяца:

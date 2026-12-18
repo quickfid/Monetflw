@@ -286,26 +286,10 @@ internal fun BonusCalculatorPage(vm: BudgetViewModel) {
     var companyPlanDone by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
 
     val turnoverCents = Fmt.parseCents(turnoverText) ?: 0L
-    val turnoverRub = turnoverCents.toDouble() / 100.0
-
-    val rawPersonalCoeff = when {
-        turnoverRub < 2_000_000.0 -> 0.5
-        turnoverRub < 3_000_000.0 -> 0.8
-        turnoverRub < 5_000_000.0 -> 1.0
-        turnoverRub < 6_000_000.0 -> 1.3
-        turnoverRub < 7_000_000.0 -> 1.4
-        turnoverRub < 8_000_000.0 -> 1.5
-        turnoverRub < 9_000_000.0 -> 1.6
-        turnoverRub < 10_000_000.0 -> 1.7
-        else -> 2.0
-    }
-    val personalCoeff = if (wasOnVacation && rawPersonalCoeff < 1.0) 1.0 else rawPersonalCoeff
-    val companyCoeff = if (companyPlanDone) 1.1 else 1.0
-    val calcBonusCents = if (turnoverCents > 0L) {
-        (turnoverCents.toDouble() * 0.005 * personalCoeff * companyCoeff).toLong()
-    } else {
-        0L
-    }
+    val kpi = ru.familybudget.app.logic.Plans.calculateKpiBonus(turnoverCents, companyPlanDone, wasOnVacation)
+    val personalCoeff = kpi.personalCoeff
+    val companyCoeff = kpi.companyCoeff
+    val calcBonusCents = kpi.bonusCents
 
     fun saveAll(overrideExpected: Long? = null) {
         val sal = Fmt.parseCents(salaryText) ?: 0L

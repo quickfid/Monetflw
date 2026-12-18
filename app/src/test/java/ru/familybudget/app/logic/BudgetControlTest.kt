@@ -551,4 +551,22 @@ class BudgetControlTest {
         assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 6)))
         assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 27)))
     }
+
+    @Test
+    fun `calculateKpiBonus matches turnover tiers, company plan multiplier, and vacation floor`() {
+        // Оборот 5 000 000 ₽ -> коэфф 1.3, план компании выполнен (1.1): 5_000_000 * 0.005 * 1.3 * 1.1 = 35 750 ₽
+        val r1 = Plans.calculateKpiBonus(5_000_000_00L, companyPlanDone = true, wasOnVacation = false)
+        assertEquals(1.3, r1.personalCoeff, 0.0001)
+        assertEquals(1.1, r1.companyCoeff, 0.0001)
+        assertEquals(35_750_00L, r1.bonusCents)
+
+        // Оборот 1 500 000 ₽ без отпуска -> коэфф 0.5; в отпуске -> минимум 1.0
+        val r2 = Plans.calculateKpiBonus(1_500_000_00L, companyPlanDone = false, wasOnVacation = false)
+        assertEquals(0.5, r2.personalCoeff, 0.0001)
+        assertEquals(3_750_00L, r2.bonusCents)
+
+        val r3 = Plans.calculateKpiBonus(1_500_000_00L, companyPlanDone = false, wasOnVacation = true)
+        assertEquals(1.0, r3.personalCoeff, 0.0001)
+        assertEquals(7_500_00L, r3.bonusCents)
+    }
 }

@@ -25,8 +25,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,7 +53,6 @@ import ru.familybudget.app.logic.Plans
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.abs
-import kotlin.math.roundToLong
 
 /** Компактный баннер напоминания настроить новый месяц (28–31 или 1–5 числа). */
 @Composable
@@ -166,25 +164,18 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
         mutableStateOf(if (settings.fixedAllowance > 0L) Fmt.plain(settings.fixedAllowance) else "")
     }
 
-    // Шаг 2: Премия
+    // Шаг 2: Премия (единый KPI-калькулятор с разделом «Зарплата и премия»)
     var bonusText by remember(settings.expectedBonus) {
         mutableStateOf(if (settings.expectedBonus > 0L) Fmt.plain(settings.expectedBonus) else "")
     }
-    var useBonusCalc by remember(settings.bonusBase, settings.bonusPercent) {
-        mutableStateOf(settings.bonusBase > 0L && settings.bonusPercent > 0f && settings.expectedBonus <= 0L)
+    var useBonusCalc by remember(settings.bonusBase, settings.expectedBonus) {
+        mutableStateOf(settings.bonusBase > 0L || settings.expectedBonus <= 0L)
     }
-    var bonusBaseText by remember(settings.bonusBase) {
+    var turnoverText by remember(settings.bonusBase) {
         mutableStateOf(if (settings.bonusBase > 0L) Fmt.plain(settings.bonusBase) else "")
     }
-    var bonusPercentText by remember(settings.bonusPercent) {
-        mutableStateOf(
-            if (settings.bonusPercent > 0f) {
-                val p = settings.bonusPercent
-                if (p % 1f == 0f) p.toInt().toString() else p.toString()
-            } else ""
-        )
-    }
-    var bonusNdfl by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
+    var companyPlanDone by remember(settings.bonusDeductNdfl) { mutableStateOf(settings.bonusDeductNdfl) }
+    var wasOnVacation by remember { mutableStateOf(false) }
     var recordBonusNow by remember(targetYm, curYm) { mutableStateOf(false) }
 
     // Активные обязательные платежи и сплиты на выбранный месяц
@@ -221,13 +212,9 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
 
     val incomeCents = Fmt.parseCents(incomeText) ?: 0L
     val allowanceCents = Fmt.parseCents(allowanceText) ?: 0L
-    val bonusBaseCents = Fmt.parseCents(bonusBaseText) ?: 0L
-    val bonusPctVal = bonusPercentText.replace(',', '.').toFloatOrNull()?.coerceAtLeast(0f) ?: 0f
-    val calcBonusCents = if (bonusBaseCents > 0L && bonusPctVal > 0f) {
-        val gross = bonusBaseCents.toDouble() * bonusPctVal.toDouble() / 100.0
-        (if (bonusNdfl) gross * 0.87 else gross).roundToLong()
-    } else 0L
-    val bonusCents = if (useBonusCalc && calcBonusCents > 0L) calcBonusCents else (Fmt.parseCents(bonusText) ?: 0L)
+    val turnoverCents = Fmt.parseCents(turnoverText) ?: 0L
+    val kpi = Plans.calculateKpiBonus(turnoverCents, companyPlanDone, wasOnVacation)
+    val bonusCents = if (useBonusCalc) kpi.bonusCents else (Fmt.parseCents(bonusText) ?: 0L)
 
     val flexPlanTotal = flexNames.sumOf { Fmt.parseCents(planValues[it].orEmpty()) ?: 0L }
     val combinedPlanTotal = mandatoryTotal + flexPlanTotal
@@ -408,12 +395,17 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                         MoneyField(
                             value = incomeText,
                             onChange = { incomeText = it },
-                            label = "Основной доход / зарплата, $cur"
+                            label = "Зарплата (фикс, без премии), $cur"
                         )
                         MoneyField(
                             value = allowanceText,
                             onChange = { allowanceText = it },
-                            label = "Пособие или фикс. доплата (необязательно), $cur"
+                            label = "Пособие (ежемесячно, если есть), $cur"
+                        )
+                        Text(
+                            "Если пособия нет — оставьте поле пустым. Указанная сумма автоматически учитывается в доходе месяца.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         if (incomeCents + allowanceCents > 0L) {
                             Surface(
@@ -422,18 +414,30 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                                 border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.30f)),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Row(
+                                Column(
                                     Modifier.fillMaxWidth().padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Text("Регулярный доход", style = MaterialTheme.typography.bodyMedium)
-                                    Text(
-                                        Fmt.money(incomeCents + allowanceCents, cur, false),
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = incomeColor
-                                    )
+                                    if (allowanceCents > 0L && incomeCents > 0L) {
+                                        Text(
+                                            "Зарплата ${Fmt.money(incomeCents, cur, false)} + Пособие ${Fmt.money(allowanceCents, cur, false)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text("Регулярный доход", style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            Fmt.money(incomeCents + allowanceCents, cur, false),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = incomeColor
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -446,7 +450,7 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            "Если в этом месяце премии нет — просто оставьте поле пустым и перейдите к плану трат.",
+                            "Если в этом месяце премии нет — оставьте поле пустым и перейдите к плану трат.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -455,7 +459,7 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(false to "Суммой", true to "По % от базы").forEach { (calcMode, label) ->
+                            listOf(true to "Калькулятор KPI", false to "Ввести суммой").forEach { (calcMode, label) ->
                                 val selected = useBonusCalc == calcMode
                                 Surface(
                                     modifier = Modifier
@@ -482,48 +486,65 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                             MoneyField(
                                 value = bonusText,
                                 onChange = { bonusText = it },
-                                label = "Сумма премии (на руки), $cur"
+                                label = "Сумма премии, $cur"
                             )
                         } else {
-                            MoneyField(
-                                value = bonusBaseText,
-                                onChange = { bonusBaseText = it },
-                                label = "База для расчёта премии, $cur"
+                            Text(
+                                "Личный оборот × 0,5% × коэфф. личн. продаж × коэфф. плана компании.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            OutlinedTextField(
-                                value = bonusPercentText,
-                                onValueChange = { bonusPercentText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' } },
-                                label = { Text("Процент премии, %") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.fillMaxWidth()
+                            MoneyField(
+                                value = turnoverText,
+                                onChange = { turnoverText = it },
+                                label = "Личный оборот за месяц, $cur"
                             )
                             Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { bonusNdfl = !bonusNdfl },
-                                verticalAlignment = Alignment.CenterVertically
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Checkbox(checked = bonusNdfl, onCheckedChange = { bonusNdfl = it })
-                                Text("Вычесть НДФЛ 13%", style = MaterialTheme.typography.bodyMedium)
+                                Column(Modifier.weight(1f)) {
+                                    Text("План компании выполнен", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        if (companyPlanDone) "Коэффициент 1,1" else "Коэффициент 1,0",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(checked = companyPlanDone, onCheckedChange = { companyPlanDone = it })
                             }
-                            if (calcBonusCents > 0L) {
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text("Был в отпуске", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        "Коэффициенты 0,5 и 0,8 не действуют (мин. 1,0)",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Switch(checked = wasOnVacation, onCheckedChange = { wasOnVacation = it })
+                            }
+                            if (kpi.bonusCents > 0L) {
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
                                     color = incomeColor.copy(alpha = 0.08f),
                                     border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.30f)),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(12.dp),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text("Премия на руки", style = MaterialTheme.typography.bodyMedium)
+                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(
-                                            Fmt.money(calcBonusCents, cur, false),
-                                            style = MaterialTheme.typography.titleSmall,
+                                            "Коэфф. продаж: ${kpi.personalCoeff} · План компании: ${kpi.companyCoeff}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            Fmt.money(kpi.bonusCents, cur, false),
+                                            style = MaterialTheme.typography.titleLarge,
                                             fontWeight = FontWeight.Bold,
                                             color = incomeColor
                                         )
@@ -639,8 +660,17 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                             "Итог на ${Fmt.monthTitle(targetYm)}",
                             if (totalPlannedIncome > 0L && reserve < 0L) Tone.EXPENSE else Tone.INCOME
                         ) {
+                            if (incomeCents > 0L) {
+                                KeyValueRow("Зарплата", Fmt.money(incomeCents, cur, false))
+                            }
+                            if (allowanceCents > 0L) {
+                                KeyValueRow("Пособие", Fmt.money(allowanceCents, cur, false))
+                            }
+                            if (bonusCents > 0L) {
+                                KeyValueRow("Премия", Fmt.money(bonusCents, cur, false))
+                            }
                             if (totalPlannedIncome > 0L) {
-                                KeyValueRow("Доход (с премией)", Fmt.money(totalPlannedIncome, cur, false))
+                                KeyValueRow("Итого доход", Fmt.money(totalPlannedIncome, cur, false))
                             }
                             if (mandatoryTotal > 0L) {
                                 KeyValueRow("Обязательные и сплиты", Fmt.money(mandatoryTotal, cur, false))
@@ -711,9 +741,9 @@ fun MonthSetupScreen(vm: BudgetViewModel, initialYm: YearMonth) {
                                         fixedAllowanceCents = allowanceCents,
                                         bonusCents = bonusCents,
                                         recordBonusNow = recordBonusNow,
-                                        bonusBaseCents = bonusBaseCents,
-                                        bonusPercent = bonusPctVal,
-                                        bonusDeductNdfl = bonusNdfl,
+                                        bonusBaseCents = turnoverCents,
+                                        bonusPercent = kpi.personalCoeff.toFloat(),
+                                        bonusDeductNdfl = companyPlanDone,
                                         planItems = map,
                                         switchToMonth = true
                                     )
