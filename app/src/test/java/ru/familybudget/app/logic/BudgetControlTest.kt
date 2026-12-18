@@ -569,4 +569,33 @@ class BudgetControlTest {
         assertEquals(1.0, r3.personalCoeff, 0.0001)
         assertEquals(7_500_00L, r3.bonusCents)
     }
+
+    @Test
+    fun `buildSavingsStrategies returns 6 strategies with consistent daily targets and fallback`() {
+        val today = LocalDate.of(2026, 12, 18)
+        val (md, st) = makeMonthData(
+            ops = listOf(
+                Operation(id = 1, date = today.toEpochDay(), amountCents = 50_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта")
+            ),
+            mandatory = listOf(Mandatory(id = 1, name = "Аренда", day = 5, amountCents = 50_000_00L)),
+            today = today,
+            monthlyIncome = 160_000_00L
+        )
+        val snap = BudgetControl.compute(md, st, today)
+        val list = BudgetControl.buildSavingsStrategies(snap, "₽", snap.effectiveIncome, customPercent = 18)
+        assertEquals(6, list.size)
+
+        val rule20 = BudgetControl.resolveActiveSavingsStrategy(list, "rule_50_30_20")
+        assertEquals(20, rule20.targetPercent)
+        assertEquals(32_000_00L, rule20.targetMonthCents)
+        assertEquals(32_000_00L * 12L, rule20.yearForecastCents)
+        assertEquals((snap.remainingMonth - 32_000_00L) / snap.daysLeft, rule20.dailyTargetCents)
+
+        val custom = BudgetControl.resolveActiveSavingsStrategy(list, "custom")
+        assertEquals(18, custom.targetPercent)
+
+        // Неизвестный ID откатывается к рекомендуемой 50/30/20
+        val fallback = BudgetControl.resolveActiveSavingsStrategy(list, "unknown_id")
+        assertEquals("rule_50_30_20", fallback.id)
+    }
 }

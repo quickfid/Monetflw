@@ -7,6 +7,7 @@ import ru.familybudget.app.data.Operation
 import java.time.LocalDate
 import java.time.YearMonth
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 enum class BudgetPeriod(val label: String) {
@@ -381,6 +382,194 @@ object BudgetControl {
         )
 
         return list
+    }
+
+    enum class SavingsStrategyPace { ON_TRACK, REALISTIC, SLOW_DOWN, STRICT }
+
+    /**
+     * Выбираемая стратегия накопления подушки безопасности с живыми расчётами и рекомендацией под текущий темп.
+     */
+    data class SavingsStrategyOption(
+        val id: String,
+        val name: String,
+        val tag: String,
+        val recommended: Boolean,
+        val description: String,
+        val targetPercent: Int,
+        val targetMonthCents: Long,
+        val achievableCents: Long,
+        val dailyTargetCents: Long,
+        val yearForecastCents: Long,
+        val pace: SavingsStrategyPace,
+        val paceLabel: String,
+        val recommendationTip: String
+    )
+
+    fun buildSavingsStrategies(
+        snap: BudgetSnapshot,
+        cur: String,
+        totalIncomeCents: Long = 0L,
+        customPercent: Int = 15
+    ): List<SavingsStrategyOption> {
+        val days = snap.daysLeft.coerceAtLeast(1)
+        val rem = snap.remainingMonth.coerceAtLeast(0L)
+        val baseIncome = if (totalIncomeCents > 0L) totalIncomeCents else snap.monthlyLimit.coerceAtLeast(0L)
+        val nbsp = "\u00A0"
+        fun fmtNbsp(cents: Long): String = Fmt.money(cents, cur, false).replace(" ", nbsp)
+
+        fun evalPace(dailyTarget: Long): Pair<SavingsStrategyPace, String> {
+            if (snap.monthlyLimit <= 0L || rem <= 0L) {
+                return SavingsStrategyPace.STRICT to "Нужен запас"
+            }
+            if (!snap.hasEnoughDataForForecast || snap.avgPerDay <= 0L) {
+                return SavingsStrategyPace.REALISTIC to "Реалистично"
+            }
+            val diff = snap.avgPerDay - dailyTarget
+            return when {
+                diff <= 0L -> SavingsStrategyPace.ON_TRACK to "Идёте с опережением"
+                diff <= 700_00L -> SavingsStrategyPace.REALISTIC to "Реалистично"
+                diff <= 1400_00L -> SavingsStrategyPace.SLOW_DOWN to "Нужно замедлить темп"
+                else -> SavingsStrategyPace.STRICT to "Строгий режим"
+            }
+        }
+
+        fun makeIncomeStrategy(
+            id: String,
+            name: String,
+            tag: String,
+            recommended: Boolean,
+            pct: Int,
+            desc: String,
+            tipBuilder: (Long) -> String
+        ): SavingsStrategyOption {
+            val safePct = pct.coerceIn(5, 50)
+            val targetMonth = (baseIncome * safePct.toLong()) / 100L
+            val achievable = minOf(targetMonth, rem)
+            val daily = ((rem - achievable).coerceAtLeast(0L)) / days
+            val (pace, paceLabel) = evalPace(daily)
+            return SavingsStrategyOption(
+                id = id,
+                name = name,
+                tag = tag,
+                recommended = recommended,
+                description = desc,
+                targetPercent = safePct,
+                targetMonthCents = targetMonth,
+                achievableCents = achievable,
+                dailyTargetCents = daily,
+                yearForecastCents = targetMonth * 12L,
+                pace = pace,
+                paceLabel = paceLabel,
+                recommendationTip = tipBuilder(daily)
+            )
+        }
+
+        val list = mutableListOf<SavingsStrategyOption>()
+
+        // 1. Мягкий старт · 10%
+        list += makeIncomeStrategy(
+            id = "soft_10",
+            name = "Мягкий старт",
+            tag = "Без стресса",
+            recommended = false,
+            pct = 10,
+            desc = "Откладываете 10% дохода. Легко соблюдать без резких ограничений в привычках."
+        ) { daily ->
+            val cut = (snap.avgPerDay - daily).coerceAtLeast(0L)
+            if (cut > 0L && snap.hasEnoughDataForForecast) {
+                "Самый комфортный темп: достаточно снизить средние траты всего на ${fmtNbsp(cut)}/день."
+            } else {
+                "Отлично вписывается в ваш текущий ритм — подушка растёт незаметно для бюджета."
+            }
+        }
+
+        // 2. Классика 50/30/20 (Рекомендуем)
+        list += makeIncomeStrategy(
+            id = "rule_50_30_20",
+            name = "Классика 50/30/20",
+            tag = "Рекомендуем",
+            recommended = true,
+            pct = 20,
+            desc = "Золотой стандарт: 50% на базовые нужды, 30% на жизнь, 20% в подушку безопасности."
+        ) { daily ->
+            val boosted = (daily.toDouble() * 1.28).roundToLong()
+            if (daily > 0L) {
+                "Если устроить 2 дня без лишних трат в неделю, комфортный лимит в остальные дни вырастет до ${fmtNbsp(boosted)}/день."
+            } else {
+                "Начните с начала следующего месяца: 20% дохода сразу откладывайте на отдельный счёт."
+            }
+        }
+
+        // 3. 6 конвертов (Джар-метод · 25%)
+        list += makeIncomeStrategy(
+            id = "jars_25",
+            name = "6 конвертов (Джар)",
+            tag = "Порядок",
+            recommended = false,
+            pct = 25,
+            desc = "15% в подушку + 10% на крупные цели и инвестиции. Чёткая дисциплина по долям."
+        ) { _ ->
+            "Разделите отложенную сумму в конце месяца: 60% на накопительный счёт, 40% на отдельную цель."
+        }
+
+        // 4. Сначала заплати себе · 30%
+        list += makeIncomeStrategy(
+            id = "pay_yourself_30",
+            name = "Сначала заплати себе",
+            tag = "Ускоренный рост",
+            recommended = false,
+            pct = 30,
+            desc = "Интенсивный режим 30% от дохода. Подходит для быстрого рывка к финансовой цели."
+        ) { _ ->
+            "Переводите остаток дневного лимита на накопительный счёт каждый вечер — так проще удержать строгий темп."
+        }
+
+        // 5. Антистресс · −15% темпа (гибкая стратегия от реального ритма)
+        val basePace = if (snap.avgPerDay > 0L) snap.avgPerDay else snap.dailyLimit
+        val targetDailyCut = ((basePace.toDouble() * 0.85).roundToLong()).coerceAtLeast(0L)
+        val projectedRestSpend = targetDailyCut * days.toLong()
+        val cutSavings = (rem - projectedRestSpend).coerceAtLeast(0L)
+        val cutPct = if (baseIncome > 0L) ((cutSavings.toDouble() / baseIncome.toDouble()) * 100.0).roundToInt().coerceIn(1, 50) else 15
+        val (cutPace, cutPaceLabel) = evalPace(targetDailyCut)
+        list += SavingsStrategyOption(
+            id = "tails_flex",
+            name = "Антистресс · −15% темпа",
+            tag = "Гибкий",
+            recommended = false,
+            description = "Снижаете текущий средний темп на 15% и отправляете сэкономленные «хвостики» в копилку.",
+            targetPercent = cutPct,
+            targetMonthCents = cutSavings,
+            achievableCents = minOf(cutSavings, rem),
+            dailyTargetCents = targetDailyCut,
+            yearForecastCents = cutSavings * 12L,
+            pace = cutPace,
+            paceLabel = cutPaceLabel,
+            recommendationTip = "Не привязан к жёсткому % от дохода — адаптируется под реальный ритм трат этого месяца."
+        )
+
+        // 6. Своя цель (5..50%)
+        val safeCustom = customPercent.coerceIn(5, 50)
+        list += makeIncomeStrategy(
+            id = "custom",
+            name = "Своя цель",
+            tag = "Настройка",
+            recommended = false,
+            pct = safeCustom,
+            desc = "Задайте любой комфортный процент от дохода (от 5% до 50%) ползунком ниже."
+        ) { daily ->
+            "Ваш персональный ориентир — до ${fmtNbsp(daily)}/день на ближайшие $days дн."
+        }
+
+        return list
+    }
+
+    fun resolveActiveSavingsStrategy(
+        strategies: List<SavingsStrategyOption>,
+        strategyId: String
+    ): SavingsStrategyOption {
+        return strategies.firstOrNull { it.id == strategyId }
+            ?: strategies.firstOrNull { it.id == "rule_50_30_20" }
+            ?: strategies.first()
     }
 
     /**

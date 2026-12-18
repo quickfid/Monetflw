@@ -676,7 +676,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 7. Капитал, совет по выходу в плюс и задания
+            // 7. Капитал и задания
             item(key = "accounts_and_savings_card") {
                 AccountsAndSavingsCard(
                     vm = vm,
@@ -687,14 +687,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     cushionCents = settings.cushionCents,
                     cur = cur,
                     money = { c, dec -> money(c, dec) }
-                )
-            }
-
-            item(key = "plus_strategy_advice") {
-                PlusStrategyAdviceCard(
-                    budgetSnap = budgetSnap,
-                    settings = settings,
-                    cur = cur
                 )
             }
 

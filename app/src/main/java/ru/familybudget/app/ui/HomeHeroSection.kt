@@ -114,6 +114,61 @@ internal fun HomeHeroBudgetCard(
     val isCurrentMonth = ym == YearMonth.from(today)
     val isPastMonth = ym.isBefore(YearMonth.from(today))
 
+    var showStrategySheet by remember { mutableStateOf(false) }
+    val savingsStrategies = remember(snap, settings.currency, snap.effectiveIncome, settings.savingsPercent) {
+        BudgetControl.buildSavingsStrategies(
+            snap = snap,
+            cur = settings.currency,
+            totalIncomeCents = snap.effectiveIncome,
+            customPercent = settings.savingsPercent
+        )
+    }
+    val activeStrategy = remember(savingsStrategies, settings.savingsStrategyId) {
+        BudgetControl.resolveActiveSavingsStrategy(savingsStrategies, settings.savingsStrategyId)
+    }
+    val reserveActive = settings.reserveSavingsInDaily &&
+        !isPastMonth &&
+        snap.monthlyLimit > 0L &&
+        snap.remainingMonth > 0L &&
+        activeStrategy.achievableCents > 0L
+
+    val effectiveRemainingMonth = if (reserveActive) {
+        (snap.remainingMonth - activeStrategy.achievableCents).coerceAtLeast(0L)
+    } else snap.remainingMonth
+    val effectiveDailyLimit = if (reserveActive) activeStrategy.dailyTargetCents else snap.dailyLimit
+    val effectiveTodayVal = if (reserveActive) {
+        if (snap.isCurrentMonth) activeStrategy.dailyTargetCents - snap.spentToday else activeStrategy.dailyTargetCents
+    } else {
+        if (snap.isCurrentMonth) snap.remainingToday else snap.dailyLimit
+    }
+    val effectiveWeeklyLimit = if (reserveActive) {
+        if (snap.daysLeft <= 0 || snap.weekDaysCount >= snap.daysLeft) effectiveRemainingMonth
+        else Math.round(effectiveRemainingMonth.toDouble() * snap.weekDaysCount.toDouble() / snap.daysLeft.toDouble())
+            .coerceAtMost(effectiveRemainingMonth)
+    } else snap.weeklyLimit
+    val effectiveTomorrowLimit = if (reserveActive) {
+        if (snap.daysLeft > 1) effectiveRemainingMonth / (snap.daysLeft - 1) else 0L
+    } else snap.tomorrowDailyLimit
+
+    if (showStrategySheet) {
+        SavingsStrategySheet(
+            snap = snap,
+            cur = settings.currency,
+            activeStrategyId = activeStrategy.id,
+            initialCustomPercent = settings.savingsPercent,
+            initialReserveInDaily = settings.reserveSavingsInDaily,
+            money = money,
+            onApply = { strategyId, customPct, reserveInDaily ->
+                vm.setSavingsStrategy(
+                    strategyId = strategyId,
+                    customPercent = customPct,
+                    reserveInDaily = reserveInDaily
+                )
+            },
+            onDismiss = { showStrategySheet = false }
+        )
+    }
+
     limitHint?.let { hintText ->
         AlertDialog(
             onDismissRequest = { limitHint = null },
@@ -231,7 +286,11 @@ internal fun HomeHeroBudgetCard(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    if (snap.monthlyLimit > 0L) "Свободный остаток ⓘ" else "Потрачено за месяц ⓘ",
+                                    when {
+                                        reserveActive -> "Свободно сверх подушки ⓘ"
+                                        snap.monthlyLimit > 0L -> "Свободный остаток ⓘ"
+                                        else -> "Потрачено за месяц ⓘ"
+                                    },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = onHeroMuted,
                                     modifier = Modifier
@@ -245,12 +304,15 @@ internal fun HomeHeroBudgetCard(
                                             } else {
                                                 "План трат на месяц: ${money(md.budget, false)}"
                                             }
+                                            val cushionLine = if (reserveActive) {
+                                                "\n− В подушку (${activeStrategy.name}): ${money(activeStrategy.achievableCents, false)}\n= Свободно сверх подушки: ${money(effectiveRemainingMonth, false)}"
+                                            } else ""
                                             limitHint = "Прозрачный расчёт на месяц:\n\n" +
                                                 "$baseLine\n" +
                                                 "− Обязательные платежи: ${money(snap.mandatoryTotal, false)}\n" +
                                                 "= Свободный бюджет: ${money(snap.monthlyLimit, false)}\n" +
                                                 "− Потрачено свободных: ${money(snap.spentMonth, false)}\n" +
-                                                "= Осталось: ${money(snap.remainingMonth, false)}"
+                                                "= Осталось: ${money(snap.remainingMonth, false)}$cushionLine"
                                         }
                                         .padding(vertical = 2.dp)
                                 )
@@ -265,7 +327,7 @@ internal fun HomeHeroBudgetCard(
                                 }
                             }
 
-                            val targetHeroCents = if (snap.monthlyLimit > 0L) snap.remainingMonth else snap.spentMonth
+                            val targetHeroCents = if (snap.monthlyLimit > 0L) effectiveRemainingMonth else snap.spentMonth
                             var displayedHeroCents by remember { mutableStateOf(targetHeroCents) }
                             val animProgress = remember { androidx.compose.animation.core.Animatable(1f) }
                             LaunchedEffect(targetHeroCents) {
@@ -280,7 +342,7 @@ internal fun HomeHeroBudgetCard(
                             }
                             val heroFormatted = money(displayedHeroCents, false)
                             val curSymbol = settings.currency
-                            val mainColor = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) alertColor else onHero
+                            val mainColor = if (snap.monthlyLimit > 0L && effectiveRemainingMonth < 0L) alertColor else onHero
                             val heroAnnotated = remember(heroFormatted, curSymbol, mainColor, onHeroMuted) {
                                 androidx.compose.ui.text.buildAnnotatedString {
                                     val idx = heroFormatted.lastIndexOf(curSymbol)
@@ -345,11 +407,11 @@ internal fun HomeHeroBudgetCard(
                             isCurrentMonth = isCurrentMonth,
                             isPastMonth = isPastMonth,
                             lineColor = heroAccent,
-                            dailyLimitCents = snap.dailyLimit
+                            dailyLimitCents = effectiveDailyLimit
                         )
                     }
 
-                    // Нижняя секция: лёгкий островок с 3 метриками
+                    // Нижняя секция: лёгкий островок с 3 метриками + компактная строка «Подушка»
                     Column(
                         Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -364,13 +426,16 @@ internal fun HomeHeroBudgetCard(
                                 Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.Top
                             ) {
-                                val todayVal = if (snap.isCurrentMonth) snap.remainingToday else snap.dailyLimit
+                                val todayVal = effectiveTodayVal
                                 Column(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
-                                            limitHint = "Осталось на сегодня = Дневной лимит на начало дня (${money(snap.dailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(snap.tomorrowDailyLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) отложены отдельно."
+                                            val reserveNote = if (reserveActive) {
+                                                "\n\nУчтён резерв на подушку (${activeStrategy.name}: ${money(activeStrategy.achievableCents, false)})."
+                                            } else ""
+                                            limitHint = "Осталось на сегодня = Дневной лимит (${money(effectiveDailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(effectiveTomorrowLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) отложены отдельно.$reserveNote"
                                         }
                                         .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -386,7 +451,11 @@ internal fun HomeHeroBudgetCard(
                                     )
                                     if (snap.isCurrentMonth && snap.monthlyLimit > 0L) {
                                         Text(
-                                            if (snap.spentToday > 0L) "−${money(snap.spentToday, false)}" else "из ${money(snap.dailyLimit, false)}",
+                                            when {
+                                                reserveActive -> "лимит ${money(effectiveDailyLimit, false)}"
+                                                snap.spentToday > 0L -> "−${money(snap.spentToday, false)}"
+                                                else -> "из ${money(effectiveDailyLimit, false)}"
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = onHeroMuted,
                                             maxLines = 1,
@@ -408,14 +477,14 @@ internal fun HomeHeroBudgetCard(
                                         .weight(1f)
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
-                                            limitHint = "Ориентир на ${snap.weekDaysCount} дн. — пропорциональная доля текущего остатка месяца (${money(snap.remainingMonth.coerceAtLeast(0L), false)} ÷ ${snap.daysLeft.coerceAtLeast(1)} дн. × ${snap.weekDaysCount}).\n\nЗавтрашний дневной ориентир: ${money(snap.tomorrowDailyLimit, false)}/д."
+                                            limitHint = "Ориентир на ${snap.weekDaysCount} дн. — пропорциональная доля текущего остатка месяца (${money(effectiveRemainingMonth.coerceAtLeast(0L), false)} ÷ ${snap.daysLeft.coerceAtLeast(1)} дн. × ${snap.weekDaysCount}).\n\nЗавтрашний дневной ориентир: ${money(effectiveTomorrowLimit, false)}/д."
                                         }
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text("На ${snap.weekDaysCount} дн. ⓘ", style = MaterialTheme.typography.labelSmall, color = onHeroMuted, maxLines = 1)
                                     Text(
-                                        if (snap.monthlyLimit > 0L) money(snap.weeklyLimit, false) else "—",
+                                        if (snap.monthlyLimit > 0L) money(effectiveWeeklyLimit, false) else "—",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = if (snap.monthlyLimit > 0L) onHero else onHeroMuted,
@@ -425,7 +494,7 @@ internal fun HomeHeroBudgetCard(
                                     Text(
                                         when {
                                             snap.monthlyLimit <= 0L -> "нет плана"
-                                            snap.isCurrentMonth && snap.daysLeft > 1 -> "завтра ${money(snap.tomorrowDailyLimit, false)}"
+                                            snap.isCurrentMonth && snap.daysLeft > 1 -> "завтра ${money(effectiveTomorrowLimit, false)}"
                                             else -> "до конца мес."
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -483,6 +552,104 @@ internal fun HomeHeroBudgetCard(
                                             color = onHeroMuted,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Компактная кликабельная строка «Подушка» — открывает выбор стратегии накоплений
+                        if (!isPastMonth) {
+                            val dotColor = when (activeStrategy.pace) {
+                                BudgetControl.SavingsStrategyPace.ON_TRACK,
+                                BudgetControl.SavingsStrategyPace.REALISTIC -> okColor
+                                BudgetControl.SavingsStrategyPace.SLOW_DOWN -> warnColor
+                                BudgetControl.SavingsStrategyPace.STRICT -> alertColor
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = okColor.copy(alpha = if (isDark) 0.13f else 0.08f),
+                                border = BorderStroke(1.dp, okColor.copy(alpha = if (isDark) 0.28f else 0.22f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable { showStrategySheet = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(30.dp)
+                                                .clip(CircleShape)
+                                                .background(okColor.copy(alpha = if (isDark) 0.22f else 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = AppIcons.Shield,
+                                                contentDescription = "Стратегия подушки",
+                                                tint = okColor,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    "Подушка · ${activeStrategy.name}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = onHero,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Box(
+                                                    Modifier
+                                                        .size(7.dp)
+                                                        .clip(CircleShape)
+                                                        .background(dotColor)
+                                                )
+                                            }
+                                            Text(
+                                                if (snap.monthlyLimit > 0L && snap.remainingMonth > 0L) {
+                                                    "До ${money(activeStrategy.dailyTargetCents, false)}/день → +${money(activeStrategy.achievableCents, false)}/мес"
+                                                } else {
+                                                    "Нажмите, чтобы выбрать стратегию накоплений"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = onHeroMuted,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Text(
+                                            "${activeStrategy.targetPercent}%",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = okColor,
+                                            maxLines = 1
+                                        )
+                                        Icon(
+                                            imageVector = AppIcons.ChevronRight,
+                                            contentDescription = "Выбрать стратегию",
+                                            tint = onHeroMuted,
+                                            modifier = Modifier.size(15.dp)
                                         )
                                     }
                                 }

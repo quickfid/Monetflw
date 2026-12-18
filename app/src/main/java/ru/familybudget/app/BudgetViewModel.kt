@@ -563,6 +563,15 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun setAutoSync(value: Boolean) { store.update { it.copy(autoSync = value) } }
     fun setDailyReminder(enabled: Boolean) = doSetDailyReminder(enabled)
     fun setSavingsPercent(pct: Int) { store.update { it.copy(savingsPercent = pct) } }
+    fun setSavingsStrategy(strategyId: String, customPercent: Int? = null, reserveInDaily: Boolean? = null) {
+        store.update { s ->
+            s.copy(
+                savingsStrategyId = strategyId.ifBlank { "rule_50_30_20" },
+                savingsPercent = customPercent?.coerceIn(5, 50) ?: s.savingsPercent,
+                reserveSavingsInDaily = reserveInDaily ?: s.reserveSavingsInDaily
+            )
+        }
+    }
     fun setWallpaperBackground(enabled: Boolean) { store.update { it.copy(wallpaperBackground = enabled) } }
     fun toggleHideAmounts() { store.update { it.copy(hideAmounts = !it.hideAmounts) } }
     fun setGlassOpacity(alpha: Float) { store.update { it.copy(glassOpacity = alpha.coerceIn(0.20f, 0.85f)) } }

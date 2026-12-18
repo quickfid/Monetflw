@@ -58,8 +58,12 @@ data class AppSettings(
     val monthSetupDoneYm: String = "",
     /** Вечернее напоминание каждый день в 20:00. */
     val dailyReminder: Boolean = false,
-    /** Сколько процентов от дохода откладывать на подушку безопасности (5, 10, 15, 20). */
+    /** Сколько процентов от дохода откладывать на подушку безопасности (5..50). */
     val savingsPercent: Int = 10,
+    /** Выбранная стратегия накоплений подушки на главном экране. */
+    val savingsStrategyId: String = "rule_50_30_20",
+    /** Резервировать подушку в расчёте свободного остатка и дневного лимита. */
+    val reserveSavingsInDaily: Boolean = false,
     /** Выбранная игровая стратегия накоплений (пусто — не выбрана). */
     val activeStrategy: String = "",
     /** Финансовые цели (копилки на мечту). */
@@ -183,6 +187,8 @@ class SettingsStore(context: Context) {
             monthSetupDoneYm = prefs.getString("monthSetupDoneYm", "").orEmpty(),
             dailyReminder = prefs.getBoolean("dailyReminder", false),
             savingsPercent = prefs.getInt("savingsPercent", 10).coerceIn(1, 50),
+            savingsStrategyId = prefs.getString("savingsStrategyId", "rule_50_30_20").orEmpty().ifBlank { "rule_50_30_20" },
+            reserveSavingsInDaily = prefs.getBoolean("reserveSavingsInDaily", false),
             activeStrategy = prefs.getString("activeStrategy", "").orEmpty(),
             goals = parseGoals(prefs.getString("goals_json", "").orEmpty()),
             categoryIcons = parseIcons(prefs.getString("category_icons_json", "").orEmpty()),
@@ -388,6 +394,8 @@ class SettingsStore(context: Context) {
             .putString("monthSetupDoneYm", next.monthSetupDoneYm)
             .putBoolean("dailyReminder", next.dailyReminder)
             .putInt("savingsPercent", next.savingsPercent)
+            .putString("savingsStrategyId", next.savingsStrategyId)
+            .putBoolean("reserveSavingsInDaily", next.reserveSavingsInDaily)
             .putString("activeStrategy", next.activeStrategy)
             .putString("goals_json", serializeGoals(next.goals))
             .putString("category_icons_json", serializeIcons(next.categoryIcons))
