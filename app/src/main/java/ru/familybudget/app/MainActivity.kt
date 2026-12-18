@@ -237,12 +237,16 @@ private fun BudgetApp() {
                 }
             }
 
-            val askMonthlyGoals = settings.onboarded && settings.fixedPromptYm != nowMonth.toString() &&
-                !Plans.hasPlan(plansNow, nowMonth)
-            val askFixed = settings.onboarded && !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
+            val setupMonth = vm.monthSetupYm
+            val inSetupWindow = remember(todayDate) { Plans.suggestedSetupMonth(todayDate) != null }
+            val setupDoneForNow = settings.monthSetupDoneYm == nowMonth.toString()
+            val askMonthlyGoals = settings.onboarded && !inSetupWindow && !setupDoneForNow &&
+                settings.fixedPromptYm != nowMonth.toString() && !Plans.hasPlan(plansNow, nowMonth)
+            val askFixed = settings.onboarded && !inSetupWindow && !setupDoneForNow &&
+                !askMonthlyGoals && settings.fixedPromptYm != nowMonth.toString() &&
                 categoriesNow.any { !it.isIncome && Fmt.isBill(it.name) }
-            val askMonthlyBonus = settings.onboarded && !askMonthlyGoals && !askFixed &&
-                settings.bonusPromptYm != nowMonth.toString()
+            val askMonthlyBonus = settings.onboarded && !inSetupWindow && !setupDoneForNow &&
+                !askMonthlyGoals && !askFixed && settings.bonusPromptYm != nowMonth.toString()
 
             if (askMonthlyBonus) {
                 MonthlyBonusDialog(vm, nowMonth, settings, opsNow, plansNow)
@@ -251,6 +255,7 @@ private fun BudgetApp() {
 
             val screenKey = when {
                 !settings.onboarded -> 0
+                setupMonth != null -> 4
                 planMonth != null -> 1
                 editing != null -> 2
                 else -> 3
@@ -266,6 +271,7 @@ private fun BudgetApp() {
             ) { screen ->
                 when (screen) {
                     0 -> OnboardingScreen(vm)
+                    4 -> setupMonth?.let { MonthSetupScreen(vm, it) }
                     1 -> planMonth?.let { PlanEditor(vm, it) }
                     2 -> editing?.let { OperationEditor(vm, it) }
                     else -> {

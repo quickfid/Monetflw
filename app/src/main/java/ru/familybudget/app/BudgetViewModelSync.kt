@@ -104,6 +104,7 @@ internal fun BudgetViewModel.doResetAllData(alsoClearCloud: Boolean = false) {
                     cushionCents = 0L,
                     fixedPromptYm = "",
                     bonusPromptYm = "",
+                    monthSetupDoneYm = "",
                     goals = emptyList(),
                     installments = emptyList(),
                     mandatoryEndMonths = emptyMap(),
@@ -115,6 +116,7 @@ internal fun BudgetViewModel.doResetAllData(alsoClearCloud: Boolean = false) {
             }
             editing = null
             planEditing = null
+            monthSetupYm = null
             operationsCategoryFilter = null
             exportState = 0
             message = "Данные сброшены" + cloudNote

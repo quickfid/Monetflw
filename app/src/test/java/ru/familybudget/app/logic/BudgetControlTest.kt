@@ -494,4 +494,60 @@ class BudgetControlTest {
         assertTrue(!parsed.merchant.lowercase().contains("сумма"))
         assertTrue(parsed.merchant.contains("Яндекс Go"))
     }
+
+    @Test
+    fun `three-layer plan deduplicates mandatory bills, includes splits, and tracks off-plan spending`() {
+        val ym = YearMonth.of(2026, 12)
+        val today = LocalDate.of(2026, 12, 18)
+        val rent = Mandatory(id = 1, name = "Аренда", day = 5, amountCents = 30_000_00L, category = "Аренда")
+        val split = Mandatory(id = 2, name = "Яндекс Сплит", day = 15, amountCents = 5_200_00L, category = "Сплит")
+        val plans = listOf(
+            ru.familybudget.app.data.PlanItem(ym = "2026-12", category = "Аренда", amountCents = 30_000_00L),
+            ru.familybudget.app.data.PlanItem(ym = "2026-12", category = "Продукты", amountCents = 25_000_00L)
+        )
+        val ops = listOf(
+            Operation(id = 1, date = LocalDate.of(2026, 12, 5).toEpochDay(), amountCents = 30_000_00L, type = OpType.EXPENSE, category = "Аренда", account = "Карта", mandatoryId = 1L),
+            Operation(id = 2, date = LocalDate.of(2026, 12, 10).toEpochDay(), amountCents = 12_000_00L, type = OpType.EXPENSE, category = "Продукты", account = "Карта"),
+            Operation(id = 3, date = LocalDate.of(2026, 12, 12).toEpochDay(), amountCents = 3_500_00L, type = OpType.EXPENSE, category = "Подарки", account = "Карта")
+        )
+        val settings = AppSettings(monthlyIncome = 100_000_00L)
+        val md = Plans.monthData(
+            ops = ops,
+            accounts = listOf(Account(id = 1, name = "Карта")),
+            mandatory = listOf(rent, split),
+            plans = plans,
+            categories = listOf(
+                Category(id = 1, name = "Аренда", isIncome = false),
+                Category(id = 2, name = "Продукты", isIncome = false),
+                Category(id = 3, name = "Подарки", isIncome = false)
+            ),
+            settings = settings,
+            ym = ym,
+            today = today
+        )
+        // Обязательные + сплит = 35 200
+        assertEquals(35_200_00L, md.mandatoryPlanTotal)
+        // Аренда не дублируется в flexLimits, остаётся только Продукты = 25 000
+        assertEquals(25_000_00L, md.flexPlanTotal)
+        assertTrue("Аренда" !in md.flexLimits)
+        // Итоговый план = 35 200 + 25 000 = 60 200
+        assertEquals(60_200_00L, md.combinedPlanTotal)
+        // Вне плана = Подарки 3 500
+        assertEquals(3_500_00L, md.offPlanSpent)
+        // Всего потрачено = 30 000 + 12 000 + 3 500 = 45 500
+        assertEquals(45_500_00L, md.totalSpent)
+        // Резерв = 100 000 - 60 200 = 39 800
+        assertEquals(39_800_00L, md.planReserve)
+    }
+
+    @Test
+    fun `suggestedSetupMonth triggers on end of month 28-31 and start of month 1-5`() {
+        assertEquals(YearMonth.of(2027, 1), Plans.suggestedSetupMonth(LocalDate.of(2026, 12, 28)))
+        assertEquals(YearMonth.of(2027, 1), Plans.suggestedSetupMonth(LocalDate.of(2026, 12, 31)))
+        assertEquals(YearMonth.of(2027, 1), Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 1)))
+        assertEquals(YearMonth.of(2027, 1), Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 5)))
+        assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2026, 12, 18)))
+        assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 6)))
+        assertEquals(null, Plans.suggestedSetupMonth(LocalDate.of(2027, 1, 27)))
+    }
 }

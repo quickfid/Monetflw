@@ -121,6 +121,9 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
     val paidCount = mandatory.count { it.id in md.paid }
     val canPlan = !f.isPast
     val budgetSnap = monthState.snap
+    val suggestedSetupYm = remember(today, settings.monthSetupDoneYm) {
+        Plans.suggestedSetupMonth(today)?.takeIf { settings.monthSetupDoneYm != it.toString() }
+    }
 
     PullToRefreshBox(
         isRefreshing = vm.manualRefreshing,
@@ -247,6 +250,16 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
+            if (suggestedSetupYm != null) {
+                item(key = "home_month_setup_banner") {
+                    MonthSetupBanner(
+                        targetYm = suggestedSetupYm,
+                        onStart = { vm.openMonthSetup(suggestedSetupYm) },
+                        onDismiss = { vm.dismissMonthSetup(suggestedSetupYm) }
+                    )
+                }
+            }
+
             // 2. Главный тикет бюджета Thermal Atelier со спектрограммой 31 дня и перфорацией
             item(key = "hero_balance") {
                 HomeHeroBudgetCard(
@@ -360,19 +373,21 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     border = BorderStroke(1.dp, Sheet.border())
                                 ) {
+                                    val isSingleWord = !cat.trim().contains(' ')
                                     Column(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 9.dp),
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = if (isSingleWord) 2.dp else 4.dp, vertical = 9.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Top)
                                     ) {
                                         CategoryBadge(cat, settings.categoryIcons, size = 30.dp)
                                         Text(
                                             cat,
-                                            fontSize = 9.5.sp,
+                                            fontSize = if (isSingleWord && cat.length >= 11) 8.5.sp else 9.5.sp,
                                             lineHeight = 11.sp,
                                             fontWeight = FontWeight.Medium,
                                             textAlign = TextAlign.Center,
-                                            maxLines = 2,
+                                            maxLines = if (isSingleWord) 1 else 2,
+                                            softWrap = !isSingleWord,
                                             overflow = TextOverflow.Ellipsis,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )

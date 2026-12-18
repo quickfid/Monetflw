@@ -27,11 +27,56 @@ data class MonthData(
     /** ID операций месяца, зачтённых в счёт обязательных платежей (по галочке или авто-зачёту). */
     val mandatoryOpIds: Set<Long> = emptySet(),
     /** Начисленные проценты по вкладам за этот месяц (учитываются в доходе, если выключен excludeInterestFromIncome). */
-    val depositInterestCents: Long = 0L
+    val depositInterestCents: Long = 0L,
+    /** Слой 1 плана: сумма активных обязательных платежей и сплитов за этот месяц. */
+    val mandatoryPlanTotal: Long = 0L,
+    /** Слой 2 плана: гибкие лимиты по категориям (без дублирования сумм, уже учтённых в обязательных платежах). */
+    val flexLimits: Map<String, Long> = emptyMap(),
+    /** Сумма гибких лимитов (Слой 2). */
+    val flexPlanTotal: Long = 0L,
+    /** Итоговый план месяца = обязательные и сплиты + лимиты на жизнь. */
+    val combinedPlanTotal: Long = 0L,
+    /** Свободные расходы месяца (исключая операции обязательных платежей) по категориям. */
+    val flexSpentByCategory: Map<String, Long> = emptyMap(),
+    /** Свободные расходы в категориях без лимита («Вне плана»). */
+    val offPlanSpentByCategory: Map<String, Long> = emptyMap(),
+    /** Сумма всех трат вне плана. */
+    val offPlanSpent: Long = 0L,
+    /** Все фактические расходы месяца (обязательные + по плану + вне плана). */
+    val totalSpent: Long = 0L,
+    /** Эффективный доход месяца (зарплата/пособие + премии/доп.доходы + проценты при настройке). */
+    val effectiveIncome: Long = 0L,
+    /** Слой 3 плана: резерв (доход − итоговый план; может быть отрицательным при дефиците). */
+    val planReserve: Long = 0L
 )
 
 object Plans {
     fun key(ym: YearMonth): String = ym.toString()
+
+    /**
+     * Окно авто-напоминания настройки нового месяца:
+     * - 28..31 число → предлагаем настроить следующий месяц;
+     * - 1..5 число → предлагаем настроить текущий месяц;
+     * - в остальные дни → null (но мастер всегда доступен вручную).
+     */
+    fun suggestedSetupMonth(today: LocalDate): YearMonth? = when {
+        today.dayOfMonth >= 28 -> YearMonth.from(today).plusMonths(1)
+        today.dayOfMonth <= 5 -> YearMonth.from(today)
+        else -> null
+    }
+
+    /** Сумма активных обязательных платежей/сплитов, относящихся к указанной категории. */
+    fun mandatorySumForCategory(categoryName: String, activeMandatory: List<Mandatory>): Long {
+        val key = categoryName.trim().lowercase()
+        if (key.isEmpty()) return 0L
+        return activeMandatory
+            .filter { m ->
+                val mCat = m.category.trim().lowercase()
+                val mName = m.name.trim().lowercase()
+                mCat == key || mName == key
+            }
+            .sumOf { it.amountCents }
+    }
 
     fun hasPlan(plans: List<PlanItem>, ym: YearMonth): Boolean =
         plans.any { it.ym == key(ym) && it.amountCents > 0L }
@@ -74,16 +119,45 @@ object Plans {
         val canonicalByLower = HashMap<String, String>()
         categories.forEach { c -> canonicalByLower[c.name.trim().lowercase()] = c.name.trim() }
         limits.keys.forEach { k -> canonicalByLower[k.trim().lowercase()] = k.trim() }
-        val spent = monthOps.filter { it.type == OpType.EXPENSE }
-            .groupBy { op ->
-                val raw = op.category.trim()
-                if (raw.isBlank()) "Прочие расходы" else (canonicalByLower[raw.lowercase()] ?: raw)
-            }
+        fun canonicalCat(rawCategory: String): String {
+            val raw = rawCategory.trim()
+            return if (raw.isBlank()) "Прочие расходы" else (canonicalByLower[raw.lowercase()] ?: raw)
+        }
+        val expenseOps = monthOps.filter { it.type == OpType.EXPENSE }
+        val spent = expenseOps
+            .groupBy { canonicalCat(it.category) }
             .mapValues { entry -> entry.value.sumOf { it.amountCents } }
+
+        // 3-слойная модель плана:
+        // 1) Обязательные платежи и сплиты
+        val mandatoryPlanTotal = activeMandatory.sumOf { it.amountCents }
+        // 2) Гибкие лимиты на жизнь (вычитаем суммы, уже покрытые обязательными платежами, чтобы не было двойного счёта)
+        val flexLimits = LinkedHashMap<String, Long>()
+        for ((cat, limitAmt) in limits) {
+            if (limitAmt <= 0L) continue
+            val mandCovered = mandatorySumForCategory(cat, activeMandatory)
+            val remainingFlex = limitAmt - mandCovered
+            if (remainingFlex > 0L) {
+                flexLimits[cat] = remainingFlex
+            }
+        }
+        val flexPlanTotal = flexLimits.values.sum()
+        val combinedPlanTotal = mandatoryPlanTotal + flexPlanTotal
+        val freeSpentByCategory = expenseOps
+            .filter { BudgetControl.isFreeExpense(it, mandatoryOpIds) }
+            .groupBy { canonicalCat(it.category) }
+            .mapValues { entry -> entry.value.sumOf { it.amountCents } }
+        val offPlanSpentByCategory = freeSpentByCategory.filter { (cat, amt) ->
+            amt > 0L && cat !in flexLimits
+        }
+        val offPlanSpent = offPlanSpentByCategory.values.sum()
+        val totalSpent = summary.expense
+
         val ymKey = key(ym)
         val depInterest = interest.filter { it.ym == ymKey }.sumOf { it.amountCents }
         val isPastMonth = ym.isBefore(YearMonth.from(today))
         val effectiveIncome = BudgetControl.computeEffectiveIncome(monthOps, settings, depInterest, isPastMonth = isPastMonth)
+        val planReserve = effectiveIncome - combinedPlanTotal
         val forecast = Stats.forecast(
             monthOps = monthOps,
             ym = ym,
@@ -95,7 +169,30 @@ object Plans {
             mandatory = activeMandatory,
             precomputedMatch = matched
         )
-        return MonthData(ym, monthOps, summary, paid, monthHasPlan, limits, planTotal, budget, spent, forecast, mandatoryOpIds, depInterest)
+        return MonthData(
+            ym = ym,
+            ops = monthOps,
+            summary = summary,
+            paid = paid,
+            hasPlan = monthHasPlan,
+            limits = limits,
+            planTotal = planTotal,
+            budget = budget,
+            spentByCategory = spent,
+            forecast = forecast,
+            mandatoryOpIds = mandatoryOpIds,
+            depositInterestCents = depInterest,
+            mandatoryPlanTotal = mandatoryPlanTotal,
+            flexLimits = flexLimits,
+            flexPlanTotal = flexPlanTotal,
+            combinedPlanTotal = combinedPlanTotal,
+            flexSpentByCategory = freeSpentByCategory,
+            offPlanSpentByCategory = offPlanSpentByCategory,
+            offPlanSpent = offPlanSpent,
+            totalSpent = totalSpent,
+            effectiveIncome = effectiveIncome,
+            planReserve = planReserve
+        )
     }
 
     /** Заготовка плана для месяца: прошлый план → лимиты категорий → пусто. */

@@ -10,7 +10,7 @@ Android-приложение для учёта семейного бюджета
 | `FamilyBudgetApp.kt` | Точка входа `Application`, синглтон `SettingsStore`, каналы уведомлений |
 | `MainActivity.kt` | Хост-Activity, `FLAG_SECURE` при скрытии сумм, обои/размытие, корневой `BudgetApp` |
 | `BudgetViewModel.kt` | Ядро состояния: Room `StateFlow`, фоновый `monthState` (`MonthUiState`), `topQuickCategories`, `gameState`, навигация/фильтры, транзакционный CRUD операций |
-| `BudgetViewModelPlanning.kt` | Онбординг (`OnboardingData`), план месяца, зарплата и премия |
+| `BudgetViewModelPlanning.kt` | Онбординг (`OnboardingData`), мастер настройки месяца (`MonthSetupData`), план месяца, зарплата и премия |
 | `BudgetViewModelSavings.kt` | Вклады, переводы по вкладам (`transferDeposit`), проценты, финансовая подушка |
 | `BudgetViewModelSettings.kt` | Обязательные платежи (`toggleMandatory`), справочники, настройки, уведомления |
 | `BudgetViewModelInstallments.kt` | Рассрочки/сплит, финансовые цели, бейджи, быстрый расход |
@@ -19,7 +19,7 @@ Android-приложение для учёта семейного бюджета
 ## 2. Данные и хранение (`ru.familybudget.app.data`)
 
 - `Models.kt` — Room-сущности (`Operation`, `Account`, `Category`, `Mandatory`, `PlanItem`, `Deposit`, `InterestEntry`) и `BudgetDao` / `BudgetDb` (schema v7).
-- `Settings.kt` — `AppSettings` и `SettingsStore` (`SharedPreferences` с синхронизированной записью), хранение профиля, рассрочек, целей, `lastPullServerMs`, темы и флагов UI.
+- `Settings.kt` — `AppSettings` и `SettingsStore` (`SharedPreferences` с синхронизированной записью), хранение профиля, рассрочек, целей, `monthSetupDoneYm`, `lastPullServerMs`, темы и флагов UI.
 - `SecretStore.kt` — защищённое хранение токена синхронизации (Android Keystore AES-GCM с восстановлением ключа).
 - `Sync.kt` — двусторонняя инкрементальная синхронизация с Google Apps Script / Sheets (пакетные операции, chunked tombstones, синхронизация дохода и обязательных платежей).
 - `BackupManager.kt` — экспорт/импорт полного JSON-бэкапа (v3) и CSV с защитой от formula-инъекций.
@@ -28,7 +28,7 @@ Android-приложение для учёта семейного бюджета
 ## 3. Бизнес-логика и расчёты (`ru.familybudget.app.logic`)
 
 - `BudgetControl.kt` — централизованный расчёт контроля бюджета (`BudgetSnapshot`), лимитов на день/неделю/месяц (`Доход − Обязательные`), прогноза, сравнения темпа с прошлым месяцем (`compareWithPreviousMonth`) и топ-5 быстрых категорий (`topFrequentExpenseCategories`).
-- `Plan.kt` — сборка `MonthData` (план/факт, лимиты категорий, обязательные платежи, прогноз).
+- `Plan.kt` — сборка `MonthData` с 3-слойной моделью плана (обязательные и сплиты + гибкие лимиты на жизнь без двойного счёта + резерв + траты вне плана) и окном настройки месяца `suggestedSetupMonth` (28–31 / 1–5 числа).
 - `Stats.kt` — фильтрация операций по месяцам, балансы счетов, хронологическое автосопоставление обязательных платежей (`matchMandatoryPayments`), статистика по категориям и дням.
 - `Deposits.kt` — расчёт баланса вкладов (`BigDecimal`), капитализации с учётом `payoutDay`, ожидаемых и начисленных процентов.
 - `Installments.kt` — помесячный график слотов рассрочек и сплитов (`OVERDUE`/`CURRENT`/`PAID`/`UPCOMING`).
@@ -41,7 +41,7 @@ Android-приложение для учёта семейного бюджета
 
 - **Оболочка и тема:** `Theme.kt`, `AtelierComponents.kt`, `Common.kt`, `AppShellComponents.kt`, `AppIcons.kt`, `CategoryIcons.kt`, `TrophyOrigamiIcons.kt`, `Charts.kt`.
 - **Главная:** `HomeScreen.kt`, `HomeHeroSection.kt`, `HomeBudgetCards.kt`, `HomeAccountsCard.kt`, `HomeInstallmentsCard.kt`, `HomeGamificationSection.kt`, `HomeDialogs.kt`.
-- **План и онбординг:** `PlanScreen.kt`, `OnboardingScreen.kt`, `FixedPaymentsDialog.kt`.
+- **План и онбординг:** `PlanScreen.kt`, `MonthSetupScreen.kt`, `OnboardingScreen.kt`, `FixedPaymentsDialog.kt`.
 - **Операции:** `OperationsScreen.kt`, `OperationRowItem.kt`, `OperationEditor.kt`.
 - **Вклады и накопления:** `DepositsUi.kt`, `DepositsDialogs.kt`.
 - **Отчёты и настройки:** `ReportsScreen.kt`, `YearScreen.kt`, `ExportDialog.kt`, `SettingsScreen.kt`, `SettingsAppearanceAndProfile.kt`, `SettingsDictionariesPages.kt`, `SettingsSyncAndNotifications.kt`.

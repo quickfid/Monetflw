@@ -284,6 +284,13 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
 
         // 1. Бюджет и справочники
         MenuGroup("БЮДЖЕТ И СПРАВОЧНИКИ") {
+            AtelierMenuItem(
+                "Настроить месяц",
+                "Доход, премия и план трат на ${Fmt.monthTitle(vm.month)}",
+                AppIcons.Calendar,
+                MaterialTheme.colorScheme.primary
+            ) { vm.openMonthSetup(vm.month) }
+            MenuDivider()
             val bonusSub = buildString {
                 if (settings.monthlyIncome > 0L) append("ЗП ${Fmt.money(settings.monthlyIncome, settings.currency, false)}")
                 if (settings.expectedBonus > 0L) {

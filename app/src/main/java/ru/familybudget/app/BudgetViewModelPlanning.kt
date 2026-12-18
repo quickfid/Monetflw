@@ -216,6 +216,7 @@ internal fun BudgetViewModel.doCompleteOnboarding(d: OnboardingData) {
                 savingsPercent = d.savingsPercent.coerceIn(1, 50),
                 fixedPromptYm = nowYm.toString(),
                 bonusPromptYm = nowYm.toString(),
+                monthSetupDoneYm = nowYm.toString(),
                 onboarded = true
             )
         }
@@ -378,5 +379,100 @@ internal fun BudgetViewModel.doSubmitMonthlyBonus(
                 if (bonusCents > 0L && settings.value.autoSync) sync()
             }
         }
+    }
+}
+
+/** Данные мастера настройки нового месяца (доход, премия и план трат). */
+data class MonthSetupData(
+    val ym: YearMonth,
+    val monthlyIncomeCents: Long,
+    val fixedAllowanceCents: Long,
+    val bonusCents: Long,
+    val recordBonusNow: Boolean,
+    val bonusBaseCents: Long,
+    val bonusPercent: Float,
+    val bonusDeductNdfl: Boolean,
+    val planItems: Map<String, Long>,
+    val switchToMonth: Boolean = true
+)
+
+internal fun BudgetViewModel.doDismissMonthSetup(ym: YearMonth) {
+    val key = ym.toString()
+    store.update { st ->
+        st.copy(
+            monthSetupDoneYm = key,
+            fixedPromptYm = key,
+            bonusPromptYm = key
+        )
+    }
+    monthSetupYm = null
+}
+
+internal fun BudgetViewModel.doCompleteMonthSetup(d: MonthSetupData) {
+    viewModelScope.launch {
+        val key = d.ym.toString()
+        val income = d.monthlyIncomeCents.coerceAtLeast(0L)
+        val allowance = d.fixedAllowanceCents.coerceAtLeast(0L)
+        val bonus = d.bonusCents.coerceAtLeast(0L)
+        val todayDate = _today.value
+        val curYm = YearMonth.from(todayDate)
+        val opDate = if (d.ym == curYm) todayDate else d.ym.atDay(1)
+
+        // 1. Сохраняем план на целевой месяц
+        val rows = d.planItems.entries.mapNotNull { (k, v) ->
+            k.trim().takeIf { it.isNotEmpty() && v > 0L }?.let { PlanItem(ym = key, category = it, amountCents = v) }
+        }
+        db.withTransaction {
+            dao.clearPlan(key)
+            if (rows.isNotEmpty()) dao.insertPlans(rows)
+            if (d.recordBonusNow && bonus > 0L) {
+                val acc = dao.accountsOnce().firstOrNull()?.name.orEmpty()
+                val person = settings.value.persons.firstOrNull().orEmpty()
+                dao.insertOperation(
+                    Operation(
+                        date = opDate.toEpochDay(),
+                        amountCents = bonus,
+                        type = OpType.INCOME,
+                        category = "Премия",
+                        comment = "Премия · ${Fmt.monthTitle(d.ym)}",
+                        person = person,
+                        account = acc
+                    )
+                )
+            }
+        }
+        doSyncBills(d.ym, rows, force = false)
+
+        // 2. Обновляем настройки дохода, премии и флаг пройденной настройки
+        val activeMandTotal = dao.mandatoryOnce()
+            .filter { settings.value.isMandatoryActive(it.name, d.ym) }
+            .sumOf { it.amountCents }
+        val totalPlanBudget = rows.sumOf { it.amountCents } + activeMandTotal
+        store.update { st ->
+            st.copy(
+                monthlyIncome = if (income > 0L) income else st.monthlyIncome,
+                fixedAllowance = allowance,
+                expectedBonus = if (d.recordBonusNow) 0L else bonus,
+                bonusBase = d.bonusBaseCents.coerceAtLeast(0L),
+                bonusPercent = d.bonusPercent.coerceAtLeast(0f),
+                bonusDeductNdfl = d.bonusDeductNdfl,
+                monthlyBudget = if (totalPlanBudget > 0L && d.ym == curYm) totalPlanBudget else st.monthlyBudget,
+                monthSetupDoneYm = key,
+                fixedPromptYm = key,
+                bonusPromptYm = key
+            )
+        }
+        if (d.switchToMonth && month != d.ym) {
+            month = d.ym
+            _month.value = d.ym
+        }
+        monthSetupYm = null
+        message = buildString {
+            append("${Fmt.monthTitle(d.ym)} настроен")
+            if (d.recordBonusNow && bonus > 0L) {
+                append(" · премия +${Fmt.money(bonus, settings.value.currency, false)}")
+            }
+        }
+        if (d.recordBonusNow && bonus > 0L && settings.value.autoSync) sync()
     }
 }

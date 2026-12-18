@@ -54,6 +54,8 @@ data class AppSettings(
     val fixedPromptYm: String = "",
     /** Месяц «ГГГГ-ММ», для которого уже спросили ежемесячную премию (1-го числа). */
     val bonusPromptYm: String = "",
+    /** Месяц «ГГГГ-ММ», для которого уже пройдена или отложена настройка месяца (доход, премия, план). */
+    val monthSetupDoneYm: String = "",
     /** Вечернее напоминание каждый день в 20:00. */
     val dailyReminder: Boolean = false,
     /** Сколько процентов от дохода откладывать на подушку безопасности (5, 10, 15, 20). */
@@ -178,6 +180,7 @@ class SettingsStore(context: Context) {
             hideTips = prefs.getBoolean("hideTips", false),
             fixedPromptYm = prefs.getString("fixedPromptYm", "").orEmpty(),
             bonusPromptYm = prefs.getString("bonusPromptYm", "").orEmpty(),
+            monthSetupDoneYm = prefs.getString("monthSetupDoneYm", "").orEmpty(),
             dailyReminder = prefs.getBoolean("dailyReminder", false),
             savingsPercent = prefs.getInt("savingsPercent", 10).coerceIn(1, 50),
             activeStrategy = prefs.getString("activeStrategy", "").orEmpty(),
@@ -382,6 +385,7 @@ class SettingsStore(context: Context) {
             .putBoolean("hideTips", next.hideTips)
             .putString("fixedPromptYm", next.fixedPromptYm)
             .putString("bonusPromptYm", next.bonusPromptYm)
+            .putString("monthSetupDoneYm", next.monthSetupDoneYm)
             .putBoolean("dailyReminder", next.dailyReminder)
             .putInt("savingsPercent", next.savingsPercent)
             .putString("activeStrategy", next.activeStrategy)

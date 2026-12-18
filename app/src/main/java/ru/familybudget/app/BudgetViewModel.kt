@@ -199,6 +199,9 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     /** Месяц, для которого сейчас открыт редактор плана (null — закрыт). */
     var planEditing by mutableStateOf<YearMonth?>(null)
         internal set
+    /** Месяц, для которого сейчас открыт мастер настройки месяца (доход, премия, план). */
+    var monthSetupYm by mutableStateOf<YearMonth?>(null)
+        internal set
     /** Выгрузка красивого отчёта в Google Таблицу: 0 — нет, 1 — идёт, 2 — готово, 3 — ошибка. */
     var exportState by mutableIntStateOf(0)
         internal set
@@ -489,6 +492,10 @@ class BudgetViewModel(app: Application) : AndroidViewModel(app) {
     fun hideTips() { store.update { it.copy(hideTips = true) } }
     fun openPlan(ym: YearMonth) { planEditing = ym }
     fun closePlan() { planEditing = null }
+    fun openMonthSetup(ym: YearMonth) { monthSetupYm = ym }
+    fun closeMonthSetup() { monthSetupYm = null }
+    fun dismissMonthSetup(ym: YearMonth) = doDismissMonthSetup(ym)
+    fun completeMonthSetup(data: MonthSetupData) = doCompleteMonthSetup(data)
     fun savePlan(ym: YearMonth, items: Map<String, Long>, incomeCents: Long) = doSavePlan(ym, items, incomeCents)
     fun copyPlanFromPreviousMonth(ym: YearMonth) = doCopyPlanFromPreviousMonth(ym)
     fun saveFixed(ym: YearMonth, items: Map<String, Long>) = doSaveFixed(ym, items)
