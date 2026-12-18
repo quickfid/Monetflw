@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,9 +19,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -264,32 +264,85 @@ internal fun AccountsPage(vm: BudgetViewModel) {
     val ops by vm.operations.collectAsState()
     val cur = vm.settings.collectAsState().value.currency
     var dialog by remember { mutableStateOf<Account?>(null) }
+    var reconcileAccount by remember { mutableStateOf<Account?>(null) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         accounts.forEach { a ->
+            val currentBal = ru.familybudget.app.logic.Stats.accountBalance(a, ops)
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.2.dp, Sheet.glassBorderBrush())
+                border = BorderStroke(1.dp, Sheet.border())
             ) {
-                ListItem(
-                    headlineContent = { Text(a.name) },
-                    supportingContent = {
-                        Text(
-                            if (a.initialCents >= 0L) "Начальный остаток: " + Fmt.money(a.initialCents, cur)
-                            else "Баланс скорректирован под стартовые операции"
-                        )
-                    },
-                    trailingContent = { Text(Fmt.money(ru.familybudget.app.logic.Stats.accountBalance(a, ops), cur)) },
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    modifier = Modifier.clickable { dialog = a }
-                )
+                Column(Modifier.fillMaxWidth()) {
+                    ListItem(
+                        headlineContent = { Text(a.name, fontWeight = FontWeight.SemiBold) },
+                        supportingContent = {
+                            Text(
+                                if (a.initialCents >= 0L) "Начальный остаток: " + Fmt.money(a.initialCents, cur)
+                                else "Баланс скорректирован под стартовые операции"
+                            )
+                        },
+                        trailingContent = {
+                            Text(
+                                Fmt.money(currentBal, cur),
+                                fontWeight = FontWeight.Bold,
+                                color = if (currentBal < 0L) AppColors.expense() else MaterialTheme.colorScheme.onSurface
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        modifier = Modifier.clickable { dialog = a }
+                    )
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 12.dp, bottom = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { reconcileAccount = a },
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Icon(AppIcons.Balance, contentDescription = null, modifier = Modifier.size(15.dp))
+                            Text("  Сверить баланс", style = MaterialTheme.typography.labelMedium)
+                        }
+                        TextButton(onClick = { dialog = a }) {
+                            Text("Изменить", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
             }
         }
         OutlinedButton(onClick = { dialog = Account(name = "") }, modifier = Modifier.fillMaxWidth()) {
             Icon(AppIcons.Add, contentDescription = null)
             Text("  Новый счёт")
+        }
+    }
+
+    reconcileAccount?.let { a ->
+        val currentBal = ru.familybudget.app.logic.Stats.accountBalance(a, ops)
+        val opsDelta = currentBal - a.initialCents
+        var actualText by remember(a) { mutableStateOf(Fmt.plain(currentBal.coerceAtLeast(0L))) }
+        val actualCents = Fmt.parseCents(actualText)
+        FormDialog(
+            title = "Сверить баланс: ${a.name}",
+            onDismiss = { reconcileAccount = null },
+            confirmEnabled = actualCents != null,
+            onConfirm = {
+                val target = actualCents ?: 0L
+                val newInitial = target - opsDelta
+                vm.saveAccount(a.copy(initialCents = newInitial), a.name)
+                reconcileAccount = null
+            }
+        ) {
+            Text(
+                "Сейчас в приложении: ${Fmt.money(currentBal, cur)}. Введите реальную сумму, которая сейчас на счёте — начальный остаток скорректируется автоматически без лишних операций.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            MoneyField(actualText, { actualText = it }, "Фактический баланс сейчас, $cur")
         }
     }
 

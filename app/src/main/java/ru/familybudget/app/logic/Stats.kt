@@ -14,6 +14,7 @@ fun Operation.delta(): Long = when (type) {
     else -> 0L
 }
 
+@androidx.compose.runtime.Immutable
 data class MonthSummary(
     val opening: Long,
     val closing: Long,
@@ -23,10 +24,12 @@ data class MonthSummary(
     val mandatoryUnpaid: Long
 )
 
+@androidx.compose.runtime.Immutable
 data class CatStat(val name: String, val sum: Long, val count: Int, val share: Float)
 
 enum class Verdict { GOOD, WARN, BAD, NONE }
 
+@androidx.compose.runtime.Immutable
 data class Forecast(
     val isCurrent: Boolean,
     val isPast: Boolean,
@@ -220,22 +223,23 @@ object Stats {
         monthOps: List<Operation>,
         mandatory: List<Mandatory>
     ): Pair<Set<Long>, Set<Long>> {
-        val paidMandatoryIds = monthOps.mapNotNull { it.mandatoryId }.toMutableSet()
-        val matchedOpIds = monthOps.filter { it.mandatoryId != null }.map { it.id }.toMutableSet()
-        val freeExpenses = monthOps
-            .filter { it.type == OpType.EXPENSE && it.mandatoryId == null }
-            .sortedWith(compareBy<Operation> { it.date }.thenBy { it.id })
-        val matchedFreeIndices = HashSet<Int>()
+        val activeMandIds = mandatory.map { it.id }.toSet()
+        val paidMandatoryIds = monthOps.mapNotNull { it.mandatoryId }.filter { it in activeMandIds }.toMutableSet()
+        val matchedOpIds = monthOps.filter { it.mandatoryId != null && it.mandatoryId in activeMandIds }.map { it.id }.toMutableSet()
+        val candidateExpenses = monthOps
+            .filter { it.type == OpType.EXPENSE && (it.mandatoryId == null || it.mandatoryId !in activeMandIds) }
+            .sortedWith(compareByDescending<Operation> { it.mandatoryId != null }.thenBy { it.date }.thenBy { it.id })
+        val matchedCandidateIndices = HashSet<Int>()
 
-        // Сначала ищем точное совпадение по комментарию (названию платежа) + сумме
+        // 1. Сначала ищем точное совпадение по комментарию (названию платежа) + сумме
         for (m in mandatory) {
             if (m.id in paidMandatoryIds) continue
             val mName = m.name.trim()
             if (mName.isEmpty()) continue
             var matchIdx = -1
-            for (i in freeExpenses.indices) {
-                if (i in matchedFreeIndices) continue
-                val op = freeExpenses[i]
+            for (i in candidateExpenses.indices) {
+                if (i in matchedCandidateIndices) continue
+                val op = candidateExpenses[i]
                 if (op.amountCents == m.amountCents && op.comment.trim().equals(mName, ignoreCase = true)) {
                     matchIdx = i
                     break
@@ -243,19 +247,19 @@ object Stats {
             }
             if (matchIdx >= 0) {
                 paidMandatoryIds.add(m.id)
-                matchedFreeIndices.add(matchIdx)
-                matchedOpIds.add(freeExpenses[matchIdx].id)
+                matchedCandidateIndices.add(matchIdx)
+                matchedOpIds.add(candidateExpenses[matchIdx].id)
             }
         }
-        // Затем сопоставляем оставшиеся по категории и сумме
+        // 2. Затем сопоставляем оставшиеся по категории и сумме
         for (m in mandatory) {
             if (m.id in paidMandatoryIds) continue
             val mCat = m.category.ifBlank { m.name }.trim()
             val mName = m.name.trim()
             var matchIdx = -1
-            for (i in freeExpenses.indices) {
-                if (i in matchedFreeIndices) continue
-                val op = freeExpenses[i]
+            for (i in candidateExpenses.indices) {
+                if (i in matchedCandidateIndices) continue
+                val op = candidateExpenses[i]
                 if (op.amountCents == m.amountCents &&
                     (op.category.trim().equals(mCat, ignoreCase = true) ||
                         (mName.isNotEmpty() && op.category.trim().equals(mName, ignoreCase = true)))
@@ -266,8 +270,32 @@ object Stats {
             }
             if (matchIdx >= 0) {
                 paidMandatoryIds.add(m.id)
-                matchedFreeIndices.add(matchIdx)
-                matchedOpIds.add(freeExpenses[matchIdx].id)
+                matchedCandidateIndices.add(matchIdx)
+                matchedOpIds.add(candidateExpenses[matchIdx].id)
+            }
+        }
+        // 3. Восстановление «осиротевших» pinned-операций (mandatoryId != null после реимпорта/пересоздания платежа)
+        for (m in mandatory) {
+            if (m.id in paidMandatoryIds) continue
+            val mCat = m.category.ifBlank { m.name }.trim()
+            val mName = m.name.trim()
+            var matchIdx = -1
+            for (i in candidateExpenses.indices) {
+                if (i in matchedCandidateIndices) continue
+                val op = candidateExpenses[i]
+                if (op.mandatoryId == null) continue
+                val nameMatch = mName.isNotEmpty() &&
+                    (op.comment.trim().equals(mName, ignoreCase = true) || op.category.trim().equals(mName, ignoreCase = true))
+                val catMatch = mCat.isNotEmpty() && op.category.trim().equals(mCat, ignoreCase = true)
+                if (nameMatch || catMatch) {
+                    matchIdx = i
+                    break
+                }
+            }
+            if (matchIdx >= 0) {
+                paidMandatoryIds.add(m.id)
+                matchedCandidateIndices.add(matchIdx)
+                matchedOpIds.add(candidateExpenses[matchIdx].id)
             }
         }
         return paidMandatoryIds to matchedOpIds

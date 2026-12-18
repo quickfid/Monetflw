@@ -198,6 +198,22 @@ internal fun QuickExpenseSheet(
         map
     }
 
+    // Авто-шаблоны частых сумм (повторялись ≥2 раза за последние 45 дней, напр. «88 ₽ · Транспорт»)
+    val frequentPresets = remember(recentOps) {
+        val cutoff = java.time.LocalDate.now().minusDays(45).toEpochDay()
+        recentOps
+            .filter { it.type == OpType.EXPENSE && it.mandatoryId == null && it.date >= cutoff && it.amountCents > 0L && it.category.isNotBlank() }
+            .groupBy { it.category.trim().lowercase() to it.amountCents }
+            .values
+            .filter { it.size >= 2 }
+            .sortedWith(compareByDescending<List<ru.familybudget.app.data.Operation>> { it.size }.thenByDescending { it.maxOf { op -> op.date } })
+            .take(4)
+            .map { group ->
+                val sample = group.maxBy { it.date }
+                Triple(sample.category, sample.amountCents, sample.comment.takeIf { it.length <= 24 }.orEmpty())
+            }
+    }
+
     val parsedCents = Fmt.parseMathCents(quickAmt)
     val isMathExpr = quickAmt.contains('+') || quickAmt.contains('-') || quickAmt.contains('−')
 
@@ -225,6 +241,31 @@ internal fun QuickExpenseSheet(
                 }
                 TextButton(onClick = { onDismiss(); vm.startNew(OpType.EXPENSE) }) {
                     Text("Подробно →")
+                }
+            }
+            if (frequentPresets.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    AtelierMonoCaption("В 1 касание · частые траты")
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        frequentPresets.forEach { (cat, cents, note) ->
+                            FilterChip(
+                                selected = false,
+                                onClick = {
+                                    vm.quickAddExpense(cents, cat, quickAccount, note)
+                                    onDismiss()
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = AppIcons.Bolt,
+                                        contentDescription = null,
+                                        tint = AppColors.expense(),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                },
+                                label = { Text("${Fmt.money(cents, cur, false)} · $cat", maxLines = 1) }
+                            )
+                        }
+                    }
                 }
             }
             TextField2(

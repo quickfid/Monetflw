@@ -43,6 +43,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 
 /** Единый снимок экрана месяца, вычисляемый на фоновом потоке Dispatchers.Default. */
+@androidx.compose.runtime.Immutable
 data class MonthUiState(
     val md: MonthData,
     val snap: BudgetSnapshot,

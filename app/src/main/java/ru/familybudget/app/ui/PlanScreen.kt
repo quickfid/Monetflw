@@ -132,24 +132,43 @@ fun PlanScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                     )
                                 }
                             }
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant,
-                                contentColor = MaterialTheme.colorScheme.onSurface,
-                                border = BorderStroke(1.dp, Sheet.border()),
-                                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.openPlan(ym) }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                if (hasPrevPlan) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        contentColor = MaterialTheme.colorScheme.onSurface,
+                                        border = BorderStroke(1.dp, Sheet.border()),
+                                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.copyPlanFromPreviousMonth(ym) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(AppIcons.Copy, contentDescription = "Перенести с прошлого месяца", modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant,
+                                    contentColor = MaterialTheme.colorScheme.onSurface,
+                                    border = BorderStroke(1.dp, Sheet.border()),
+                                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.openPlan(ym) }
                                 ) {
-                                    Icon(AppIcons.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
-                                    Text(
-                                        "Изменить",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(AppIcons.Edit, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        Text(
+                                            "Изменить",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
                                 }
                             }
                         }

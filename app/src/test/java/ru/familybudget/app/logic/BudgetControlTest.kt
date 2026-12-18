@@ -461,4 +461,37 @@ class BudgetControlTest {
         assertEquals("12%", BudgetControl.formatPercent(12.0))
         assertEquals("12,5%", BudgetControl.formatPercent(12.5))
     }
+
+    @Test
+    fun `stale mandatoryId on paid operation still matches active mandatory bill`() {
+        val rent = Mandatory(id = 42, name = "Аренда квартиры", day = 10, amountCents = 35_000_00L, category = "Аренда квартиры")
+        val opWithStaleId = Operation(
+            id = 100,
+            date = LocalDate.of(2026, 12, 18).toEpochDay(),
+            amountCents = 35_000_00L,
+            type = OpType.EXPENSE,
+            category = "Аренда квартиры",
+            comment = "",
+            account = "Карта",
+            mandatoryId = 7L // старый ID после реимпорта/пересоздания
+        )
+        val (paidIds, matchedOpIds) = Stats.matchMandatoryPayments(listOf(opWithStaleId), listOf(rent))
+        assertTrue(42L in paidIds)
+        assertTrue(100L in matchedOpIds)
+    }
+
+    @Test
+    fun `bank push parser strips date, spaced card bullets, and standalone Сумма`() {
+        val parsed = BankPushParser.parsePayment(
+            title = "Покупка 1 516 ₽",
+            text = "Сумма . 17.12.2026, . Mir • • • • 8537 Яндекс Go"
+        )
+        assertTrue(parsed != null)
+        assertEquals(1_516_00L, parsed!!.amountCents)
+        assertEquals("Транспорт", parsed.category)
+        assertFalse(parsed.merchant.contains("8537"))
+        assertFalse(parsed.merchant.contains("17.12.2026"))
+        assertFalse(parsed.merchant.lowercase().contains("сумма"))
+        assertTrue(parsed.merchant.contains("Яндекс Go"))
+    }
 }

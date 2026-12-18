@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
+@androidx.compose.runtime.Immutable
 data class CategoryIconSpec(
     val key: String,
     val label: String,

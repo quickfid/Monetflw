@@ -246,9 +246,17 @@ internal fun BudgetViewModel.doCopyPlanFromPreviousMonth(ym: YearMonth) {
             message = "За прошлый месяц плана нет"
             return@launch
         }
-        val map = prevItems.associate { it.category to it.amountCents }
+        val map = prevItems.associate { it.category to it.amountCents }.toMutableMap()
+        // Подтягиваем актуальные обязательные платежи и сплиты этого месяца, чтобы не потерять новые рассрочки
+        val activeMand = dao.mandatoryOnce().filter { settings.value.isMandatoryActive(it.name, ym) && it.amountCents > 0L }
+        activeMand.groupBy { it.category.ifBlank { it.name }.trim() }.forEach { (cat, list) ->
+            if (cat.isNotEmpty()) {
+                val sum = list.sumOf { it.amountCents }
+                map[cat] = maxOf(map[cat] ?: 0L, sum)
+            }
+        }
         doSavePlanInternal(ym, map, settings.value.monthlyIncome)
-        message = "План прошлого месяца скопирован"
+        message = "План прошлого месяца скопирован (с учётом обязательных)"
     }
 }
 

@@ -32,7 +32,7 @@ internal fun BudgetViewModel.doToggleMandatory(m: Mandatory, ym: YearMonth, paid
             val (_, matchedIds) = Stats.matchMandatoryPayments(monthOps, listOf(m))
             if (paid) {
                 if (existing.isEmpty()) {
-                    val autoOp = monthOps.firstOrNull { it.id in matchedIds && it.mandatoryId == null }
+                    val autoOp = monthOps.firstOrNull { it.id in matchedIds }
                     if (autoOp != null) {
                         dao.updateOperation(autoOp.copy(mandatoryId = m.id, synced = false, updatedAt = now))
                         updated = true
@@ -62,30 +62,38 @@ internal fun BudgetViewModel.doToggleMandatory(m: Mandatory, ym: YearMonth, paid
                     dao.softDeleteMandatoryInRange(m.id, start, end, now)
                     removed = true
                 } else if (matchedIds.isNotEmpty()) {
-                    autoMatchedNotice = true
+                    val stalePinned = monthOps.filter { it.id in matchedIds && it.mandatoryId != null }
+                    if (stalePinned.isNotEmpty()) {
+                        stalePinned.forEach { dao.softDeleteOperation(it.id, now) }
+                        removed = true
+                    } else {
+                        autoMatchedNotice = true
+                    }
                 }
             }
         }
         if (autoMatchedNotice) {
             message = "Платёж зачтён по ручной операции — отредактируйте или удалите её в «Тратах»"
         }
-        // Если это связанный Сплит/рассрочка — обновляем оплаченную часть долга и отметку конкретного месяца
-        if (inserted || removed) {
+        // Двусторонняя синхронизация связанного Сплита / рассрочки (долг + сегмент месяца)
+        if (inserted || updated || removed) {
             val ymStr = ym.toString()
             store.update { s ->
                 val hasMatch = s.installments.any { it.title.trim().equals(m.name.trim(), ignoreCase = true) }
                 if (!hasMatch) s
                 else s.copy(installments = s.installments.map { inst ->
                     if (inst.title.trim().equals(m.name.trim(), ignoreCase = true)) {
-                        if (inserted) {
-                            val rawPaid = inst.paidCents + m.amountCents
+                        if (inserted || updated) {
+                            val alreadyInMonth = ymStr in inst.paidMonths
+                            val rawPaid = if (alreadyInMonth) inst.paidCents else inst.paidCents + m.amountCents
                             val nextPaid = if (inst.totalDebtCents > 0L) rawPaid.coerceAtMost(inst.totalDebtCents) else rawPaid
                             inst.copy(paidCents = nextPaid, paidMonths = inst.paidMonths + ymStr)
                         } else {
-                            val nextMonths = inst.paidMonths - ymStr
+                            val wasInMonth = ymStr in inst.paidMonths
+                            val nextPaid = if (wasInMonth) (inst.paidCents - m.amountCents).coerceAtLeast(0L) else inst.paidCents
                             inst.copy(
-                                paidCents = (inst.paidCents - m.amountCents).coerceAtLeast(0L),
-                                paidMonths = nextMonths
+                                paidCents = nextPaid,
+                                paidMonths = inst.paidMonths - ymStr
                             )
                         }
                     } else inst

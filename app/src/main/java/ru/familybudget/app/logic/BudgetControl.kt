@@ -23,6 +23,7 @@ enum class BudgetPaceStatus(val badge: String, val message: String) {
     EXCEEDED("Бюджет превышен", "Вы превысили установленный бюджет.")
 }
 
+@androidx.compose.runtime.Immutable
 data class CategoryShare(
     val name: String,
     val spentCents: Long,
@@ -30,6 +31,7 @@ data class CategoryShare(
 )
 
 /** Сравнение темпа расходов текущего месяца с прошлым месяцем на ту же дату. */
+@androidx.compose.runtime.Immutable
 data class PaceComparison(
     val currentSpent: Long,
     val previousSpent: Long,
@@ -39,6 +41,7 @@ data class PaceComparison(
     val prevYm: YearMonth
 )
 
+@androidx.compose.runtime.Immutable
 data class BudgetSnapshot(
     val monthlyLimit: Long,
     val mandatoryTotal: Long,

@@ -98,10 +98,13 @@ object BankPushParser {
     private val balanceTailRegex = Regex("""(?isu)(?:баланс|доступно|остаток|на\s+сч[её]те).*""")
     // Хвост с начисленными бонусами/кэшбэком в конце уведомления о реальной покупке (включая многострочные push)
     private val bonusTailRegex = Regex("""(?isu)(?:[.·,;\n]\s*|\s+)(?:начислен[оы]?\s+[\d.,\s₽]*(?:бонус|балл|кэшбэк|кешбэк)|(?:кэшбэк|кешбэк|бонус\w*)\s*[+:]?\s*\d).*""")
-    private val cardAndTimeRegex = Regex("""(?iu)(?:mir|visa|mastercard|mc|ecmc|карта|сч[её]т)[\s-]*[*•]{0,4}\d{4}|[*•]{1,4}\d{4}|\b\d{1,2}:\d{2}\b""")
-    private val noiseWordsRegex = Regex(
-        """(?iu)(?:^|[\s·.,:;—−-])(покупка|оплата\s+картой|оплата|по\s+сбп|сбп|списание|картой|карта|вы\s+оплатили|платёж|платеж|на\s+сумму|на|в)(?=$|[\s·.,:;—−-])"""
+    private val cardAndTimeRegex = Regex(
+        """(?iu)(?:mir|visa|mastercard|mc|ecmc|карта|сч[её]т)[\s-]*(?:[*•·]\s*){0,6}\d{4}|(?:[*•]\s*){2,6}\d{4}|\b\d{1,2}\.\d{1,2}\.(?:\d{4}|\d{2})\b|\b\d{1,2}:\d{2}\b"""
     )
+    private val noiseWordsRegex = Regex(
+        """(?iu)(?:^|[\s·.,:;—−-])(покупка|оплата\s+картой|оплата|по\s+сбп|сбп|списание|картой|карта|вы\s+оплатили|платёж|платеж|на\s+сумму|сумма|на|в)(?=$|[\s·.,:;—−-])"""
+    )
+    private val strayPunctRegex = Regex("""(?:\s*[.,;:·]+\s*)+""")
     private val spacesRegex = Regex("""[\s\u00A0\u2009\u202F]+""")
 
     // Короткие аббревиатуры и слова, которые должны совпадать только как отдельные слова
@@ -239,15 +242,17 @@ object BankPushParser {
             .replace(cardAndTimeRegex, " ")
             .replace(amountRegex, " ")
             .replace(noiseWordsRegex, " ")
+            .replace(strayPunctRegex, " ")
             .replace(spacesRegex, " ")
-            .trim(' ', '·', '.', ',', ':', ';', '-', '—', '−')
+            .trim(' ', '·', '.', ',', ':', ';', '-', '—', '−', '(', ')')
 
         val cleanTitle = title
             .replace(cardAndTimeRegex, " ")
             .replace(amountRegex, " ")
             .replace(noiseWordsRegex, " ")
+            .replace(strayPunctRegex, " ")
             .replace(spacesRegex, " ")
-            .trim(' ', '·', '.', ',', ':', ';', '-', '—', '−')
+            .trim(' ', '·', '.', ',', ':', ';', '-', '—', '−', '(', ')')
 
         val rawTitleClean = title
             .replace(cardAndTimeRegex, " ")
