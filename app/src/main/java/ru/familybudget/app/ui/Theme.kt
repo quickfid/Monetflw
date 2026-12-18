@@ -20,6 +20,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import ru.familybudget.app.R
 
@@ -144,174 +145,303 @@ private val BudgetTypography = Typography(
 enum class Tone { NEUTRAL, INCOME, EXPENSE, WARN, SAVINGS }
 
 /**
- * 100% плотные матовые поверхности Thermal Atelier (без стекла и полупрозрачности).
+ * Чистые матовые поверхности без тяжёлых рамок в светлой теме и с мягкой тональной глубиной в тёмной.
  */
 object Sheet {
-    @Composable fun header(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF191917) else Color(0xFFFFFFFF)
+    @Composable fun header(): Color = MaterialTheme.colorScheme.surface
 
-    @Composable fun glass(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF191917) else Color(0xFFFFFFFF)
+    @Composable fun glass(): Color = MaterialTheme.colorScheme.surface
+
+    @Composable fun inset(): Color = MaterialTheme.colorScheme.surfaceVariant
 
     @Composable fun border(): Color =
-        if (LocalAdaptiveDark.current) Color(0xFF33312C) else Color(0xFFE0DDD5)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (LocalAdaptiveDark.current) 0.72f else 0.50f)
+
+    @Composable fun cardBorder(): androidx.compose.foundation.BorderStroke? =
+        if (LocalAdaptiveDark.current) androidx.compose.foundation.BorderStroke(1.dp, border()) else null
+
+    @Composable fun cardElevation(): androidx.compose.ui.unit.Dp =
+        if (LocalAdaptiveDark.current) 0.dp else 1.5.dp
 
     @Composable fun glassBorderBrush(): Brush = SolidColor(border())
 
-    /** Спокойные матовые карточки: без «конфетных» цветных заливок — цвет передаётся только через текст и акцентные маркеры. */
+    /** Спокойные матовые карточки статуса: мягкий оттенок без «кислотности». */
     @Composable fun tone(t: Tone): Color =
         if (LocalAdaptiveDark.current) {
             when (t) {
-                Tone.NEUTRAL -> Color(0xFF171715)
-                Tone.INCOME -> Color(0xFF171D1A)
-                Tone.EXPENSE -> Color(0xFF1F1717)
-                Tone.WARN -> Color(0xFF1F1C15)
-                Tone.SAVINGS -> Color(0xFF161B21)
+                Tone.NEUTRAL -> MaterialTheme.colorScheme.surface
+                Tone.INCOME -> Color(0xFF15231C)
+                Tone.EXPENSE -> Color(0xFF241717)
+                Tone.WARN -> Color(0xFF231D14)
+                Tone.SAVINGS -> Color(0xFF151D26)
             }
         } else {
             when (t) {
                 Tone.NEUTRAL -> Color(0xFFFFFFFF)
-                Tone.INCOME -> Color(0xFFF7FBF8)
-                Tone.EXPENSE -> Color(0xFFFDF8F7)
-                Tone.WARN -> Color(0xFFFDFBF5)
-                Tone.SAVINGS -> Color(0xFFF7FAFD)
+                Tone.INCOME -> Color(0xFFF3FAF6)
+                Tone.EXPENSE -> Color(0xFFFDF5F4)
+                Tone.WARN -> Color(0xFFFDF9F1)
+                Tone.SAVINGS -> Color(0xFFF4F8FD)
             }
         }
 }
 
-object AppColors {
-    /** Глубокий типографский зелёный — только для доходов, «В норме» и «Оплачено». */
-    @Composable fun income(): Color = if (LocalAdaptiveDark.current) Color(0xFF4EC289) else Color(0xFF1B7A4B)
-    /** Сигнальный вермильон — только для перерасхода, просрочки и фирменной кнопки «+». */
-    @Composable fun expense(): Color = if (LocalAdaptiveDark.current) Color(0xFFF05E50) else Color(0xFFD93829)
-    /** Сдержанная охра — только для предупреждений (≥85%) и рассрочек. */
-    @Composable fun warning(): Color = if (LocalAdaptiveDark.current) Color(0xFFE5A446) else Color(0xFFB56914)
-    /** Стальной чернильно-синий — только для вкладов и накоплений. */
-    @Composable fun savings(): Color = if (LocalAdaptiveDark.current) Color(0xFF6AAEE6) else Color(0xFF215A8A)
-    @Composable fun accentBlue(): Color = if (LocalAdaptiveDark.current) Color(0xFF22221E) else Color(0xFFEDEAE2)
+private data class ThemeSpec(
+    val id: String,
+    // Light
+    val bgLight: Color,
+    val surfaceLight: Color,
+    val insetLight: Color,
+    val onBgLight: Color,
+    val mutedLight: Color,
+    val outlineLight: Color,
+    val outlineVarLight: Color,
+    val primaryLight: Color,
+    val onPrimaryLight: Color,
+    val primaryContLight: Color,
+    val onPrimaryContLight: Color,
+    val incomeLight: Color,
+    val expenseLight: Color,
+    val warnLight: Color,
+    val savingsLight: Color,
+    // Dark
+    val bgDark: Color,
+    val surfaceDark: Color,
+    val insetDark: Color,
+    val onBgDark: Color,
+    val mutedDark: Color,
+    val outlineDark: Color,
+    val outlineVarDark: Color,
+    val primaryDark: Color,
+    val onPrimaryDark: Color,
+    val primaryContDark: Color,
+    val onPrimaryContDark: Color,
+    val incomeDark: Color,
+    val expenseDark: Color,
+    val warnDark: Color,
+    val savingsDark: Color
+)
 
-    @Composable fun ambientBackground(): Brush = SolidColor(
-        if (LocalAdaptiveDark.current) Color(0xFF0E0E0D) else Color(0xFFECEAE4)
-    )
+private val ScandiThemeSpec = ThemeSpec(
+    id = "scandi",
+    bgLight = Color(0xFFF5F6F4),
+    surfaceLight = Color(0xFFFFFFFF),
+    insetLight = Color(0xFFEFEFED),
+    onBgLight = Color(0xFF131614),
+    mutedLight = Color(0xFF666C68),
+    outlineLight = Color(0xFFC9CEC9),
+    outlineVarLight = Color(0xFFE3E6E2),
+    primaryLight = Color(0xFF163326),
+    onPrimaryLight = Color.White,
+    primaryContLight = Color(0xFFE2EFE9),
+    onPrimaryContLight = Color(0xFF0E241A),
+    incomeLight = Color(0xFF168A53),
+    expenseLight = Color(0xFFD9483B),
+    warnLight = Color(0xFFC97A16),
+    savingsLight = Color(0xFF1F5D8C),
+    bgDark = Color(0xFF0F1211),
+    surfaceDark = Color(0xFF191D1B),
+    insetDark = Color(0xFF232825),
+    onBgDark = Color(0xFFF1F3F1),
+    mutedDark = Color(0xFF9EA6A1),
+    outlineDark = Color(0xFF3E4641),
+    outlineVarDark = Color(0xFF2B322E),
+    primaryDark = Color(0xFF4CC38A),
+    onPrimaryDark = Color(0xFF0A1F15),
+    primaryContDark = Color(0xFF193528),
+    onPrimaryContDark = Color(0xFFCFF2E0),
+    incomeDark = Color(0xFF4CC38A),
+    expenseDark = Color(0xFFF0675B),
+    warnDark = Color(0xFFE8A849),
+    savingsDark = Color(0xFF69AEE6)
+)
+
+private val SapphireThemeSpec = ThemeSpec(
+    id = "sapphire",
+    bgLight = Color(0xFFF2F4F8),
+    surfaceLight = Color(0xFFFFFFFF),
+    insetLight = Color(0xFFEEF1F6),
+    onBgLight = Color(0xFF11141C),
+    mutedLight = Color(0xFF656C7A),
+    outlineLight = Color(0xFFC7CDD9),
+    outlineVarLight = Color(0xFFE1E5EE),
+    primaryLight = Color(0xFF2457D6),
+    onPrimaryLight = Color.White,
+    primaryContLight = Color(0xFFE4ECFC),
+    onPrimaryContLight = Color(0xFF112D73),
+    incomeLight = Color(0xFF138A5B),
+    expenseLight = Color(0xFFDF3F40),
+    warnLight = Color(0xFFD48215),
+    savingsLight = Color(0xFF2457D6),
+    bgDark = Color(0xFF0E1117),
+    surfaceDark = Color(0xFF171B24),
+    insetDark = Color(0xFF212734),
+    onBgDark = Color(0xFFF0F3F8),
+    mutedDark = Color(0xFF9DA5B4),
+    outlineDark = Color(0xFF3C4456),
+    outlineVarDark = Color(0xFF293040),
+    primaryDark = Color(0xFF5E8FF7),
+    onPrimaryDark = Color(0xFF0A1B40),
+    primaryContDark = Color(0xFF1A2A4B),
+    onPrimaryContDark = Color(0xFFD6E4FF),
+    incomeDark = Color(0xFF49C58F),
+    expenseDark = Color(0xFFF26465),
+    warnDark = Color(0xFFEBAB4C),
+    savingsDark = Color(0xFF6B9CF8)
+)
+
+private val MinimalThemeSpec = ThemeSpec(
+    id = "minimal",
+    bgLight = Color(0xFFF7F6F3),
+    surfaceLight = Color(0xFFFFFFFF),
+    insetLight = Color(0xFFF1EFEA),
+    onBgLight = Color(0xFF1A1B1E),
+    mutedLight = Color(0xFF6D6B66),
+    outlineLight = Color(0xFFD0CCC4),
+    outlineVarLight = Color(0xFFE6E3DC),
+    primaryLight = Color(0xFF1B7A6E),
+    onPrimaryLight = Color.White,
+    primaryContLight = Color(0xFFE2F2EF),
+    onPrimaryContLight = Color(0xFF0D3D37),
+    incomeLight = Color(0xFF188652),
+    expenseLight = Color(0xFFD64545),
+    warnLight = Color(0xFFC97A18),
+    savingsLight = Color(0xFF1B7A6E),
+    bgDark = Color(0xFF111214),
+    surfaceDark = Color(0xFF1B1D21),
+    insetDark = Color(0xFF25282E),
+    onBgDark = Color(0xFFF3F2EE),
+    mutedDark = Color(0xFFA5A39D),
+    outlineDark = Color(0xFF42454D),
+    outlineVarDark = Color(0xFF2E3138),
+    primaryDark = Color(0xFF4AC0B0),
+    onPrimaryDark = Color(0xFF0A2420),
+    primaryContDark = Color(0xFF183430),
+    onPrimaryContDark = Color(0xFFCEF0EB),
+    incomeDark = Color(0xFF4DC38A),
+    expenseDark = Color(0xFFEF6666),
+    warnDark = Color(0xFFE8A64A),
+    savingsDark = Color(0xFF56C5B6)
+)
+
+private val LocalThemeSpec = compositionLocalOf { ScandiThemeSpec }
+
+fun resolveThemeKey(raw: String): String = when (raw) {
+    "sapphire", "cobalt", "ocean" -> "sapphire"
+    "minimal", "terracotta", "amber" -> "minimal"
+    else -> "scandi"
+}
+
+object AppColors {
+    @Composable fun income(): Color =
+        if (LocalAdaptiveDark.current) LocalThemeSpec.current.incomeDark else LocalThemeSpec.current.incomeLight
+
+    @Composable fun expense(): Color =
+        if (LocalAdaptiveDark.current) LocalThemeSpec.current.expenseDark else LocalThemeSpec.current.expenseLight
+
+    @Composable fun warning(): Color =
+        if (LocalAdaptiveDark.current) LocalThemeSpec.current.warnDark else LocalThemeSpec.current.warnLight
+
+    @Composable fun savings(): Color =
+        if (LocalAdaptiveDark.current) LocalThemeSpec.current.savingsDark else LocalThemeSpec.current.savingsLight
+
+    @Composable fun accentBlue(): Color = MaterialTheme.colorScheme.surfaceVariant
+
+    @Composable fun ambientBackground(): Brush = SolidColor(MaterialTheme.colorScheme.background)
 
     @Composable fun heroBrush(): Brush = SolidColor(Sheet.glass())
 
-    /** Благородная редакционная палитра графиков. */
+    /** Спокойная финтех-палитра для графиков категорий. */
     val chart: List<Color> = listOf(
-        Color(0xFF1F2421), // Уголь
-        Color(0xFF215A8A), // Стальной синий
-        Color(0xFF1B7A4B), // Изумруд
-        Color(0xFFC47A1E), // Охра
-        Color(0xFFD93829), // Вермильон
-        Color(0xFF5A6B5C), // Шалфей
-        Color(0xFF7D6F5D), // Тауп
-        Color(0xFF4B6478), // Грифель
-        Color(0xFFA64B2A), // Терракота
-        Color(0xFF8C3B4B), // Бордо
+        Color(0xFF163326), // Хвойный
+        Color(0xFF2457D6), // Сапфир
+        Color(0xFF168A53), // Изумруд
+        Color(0xFFC97A16), // Янтарь
+        Color(0xFFD9483B), // Коралл
+        Color(0xFF1B7A6E), // Морская волна
+        Color(0xFF6B5CE7), // Индиго
+        Color(0xFF4B6B8A), // Сталь
+        Color(0xFFA85432), // Терракота
+        Color(0xFF8C3B5A), // Слива
         Color(0xFFB38B3A), // Латунь
-        Color(0xFF64625B)  // Графит
+        Color(0xFF666C68)  // Графит
     )
 }
-
-private data class AtelierAccentPalette(
-    val pLight: Color,
-    val pcLight: Color,
-    val onPcLight: Color,
-    val pDark: Color,
-    val onPDark: Color,
-    val pcDark: Color,
-    val onPcDark: Color
-)
 
 @Composable
 fun BudgetTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    accentTheme: String = "graphite",
+    accentTheme: String = "scandi",
     content: @Composable () -> Unit
 ) {
-    val palette = when (accentTheme) {
-        "emerald" -> AtelierAccentPalette(
-            pLight = Color(0xFF1B7A4B), pcLight = Color(0xFFE4F2EB), onPcLight = Color(0xFF0E4027),
-            pDark = Color(0xFF4EC289), onPDark = Color(0xFF0A2115), pcDark = Color(0xFF163124), onPcDark = Color(0xFFC8F2DD)
-        )
-        "cobalt", "ocean" -> AtelierAccentPalette(
-            pLight = Color(0xFF1E54A8), pcLight = Color(0xFFE5EDF9), onPcLight = Color(0xFF0F2D63),
-            pDark = Color(0xFF629AF5), onPDark = Color(0xFF0B1C3A), pcDark = Color(0xFF162540), onPcDark = Color(0xFFD1E3FF)
-        )
-        "terracotta", "amber" -> AtelierAccentPalette(
-            pLight = Color(0xFFB35327), pcLight = Color(0xFFF6E9E2), onPcLight = Color(0xFF5D260C),
-            pDark = Color(0xFFE28152), onPDark = Color(0xFF281207), pcDark = Color(0xFF361F14), onPcDark = Color(0xFFFAD8C7)
-        )
-        "vermilion" -> AtelierAccentPalette(
-            pLight = Color(0xFFD93829), pcLight = Color(0xFFFAE6E4), onPcLight = Color(0xFF7D1B12),
-            pDark = Color(0xFFF05E50), onPDark = Color.White, pcDark = Color(0xFF3A1A17), onPcDark = Color(0xFFFFDAD6)
-        )
-        // По умолчанию ("graphite" и миграция старых значений): строгий чернильный графит без «кровавой» пестроты
-        else -> AtelierAccentPalette(
-            pLight = Color(0xFF1A1A18), pcLight = Color(0xFFE7E4DC), onPcLight = Color(0xFF121211),
-            pDark = Color(0xFFEAE7DF), onPDark = Color(0xFF121211), pcDark = Color(0xFF2A2925), onPcDark = Color(0xFFF3F1EA)
-        )
+    val spec = when (resolveThemeKey(accentTheme)) {
+        "sapphire" -> SapphireThemeSpec
+        "minimal" -> MinimalThemeSpec
+        else -> ScandiThemeSpec
     }
 
     val scheme = if (darkTheme) {
         darkColorScheme(
-            primary = palette.pDark,
-            onPrimary = palette.onPDark,
-            primaryContainer = palette.pcDark,
-            onPrimaryContainer = palette.onPcDark,
-            secondary = Color(0xFF4EC289),
+            primary = spec.primaryDark,
+            onPrimary = spec.onPrimaryDark,
+            primaryContainer = spec.primaryContDark,
+            onPrimaryContainer = spec.onPrimaryContDark,
+            secondary = spec.incomeDark,
             onSecondary = Color(0xFF0A2115),
-            secondaryContainer = Color(0xFF192B22),
+            secondaryContainer = Color(0xFF182C22),
             onSecondaryContainer = Color(0xFFCDEEE0),
-            tertiary = Color(0xFFE5A446),
+            tertiary = spec.warnDark,
             onTertiary = Color(0xFF281804),
             tertiaryContainer = Color(0xFF302413),
             onTertiaryContainer = Color(0xFFFAE4BE),
-            error = Color(0xFFF05E50),
+            error = spec.expenseDark,
             onError = Color.White,
-            background = Color(0xFF0E0E0D),
-            onBackground = Color(0xFFF3F1EA),
-            surface = Color(0xFF191917),
-            onSurface = Color(0xFFF3F1EA),
-            surfaceVariant = Color(0xFF252420),
-            onSurfaceVariant = Color(0xFFABA79D),
-            surfaceContainer = Color(0xFF151513),
-            outline = Color(0xFF45433C),
-            outlineVariant = Color(0xFF33312C)
+            background = spec.bgDark,
+            onBackground = spec.onBgDark,
+            surface = spec.surfaceDark,
+            onSurface = spec.onBgDark,
+            surfaceVariant = spec.insetDark,
+            onSurfaceVariant = spec.mutedDark,
+            surfaceContainer = spec.surfaceDark,
+            outline = spec.outlineDark,
+            outlineVariant = spec.outlineVarDark
         )
     } else {
         lightColorScheme(
-            primary = palette.pLight,
-            onPrimary = Color.White,
-            primaryContainer = palette.pcLight,
-            onPrimaryContainer = palette.onPcLight,
-            secondary = Color(0xFF1B7A4B),
+            primary = spec.primaryLight,
+            onPrimary = spec.onPrimaryLight,
+            primaryContainer = spec.primaryContLight,
+            onPrimaryContainer = spec.onPrimaryContLight,
+            secondary = spec.incomeLight,
             onSecondary = Color.White,
-            secondaryContainer = Color(0xFFE5F3EC),
+            secondaryContainer = Color(0xFFE5F4EC),
             onSecondaryContainer = Color(0xFF0F442A),
-            tertiary = Color(0xFFB56914),
+            tertiary = spec.warnLight,
             onTertiary = Color.White,
-            tertiaryContainer = Color(0xFFF8EFE0),
+            tertiaryContainer = Color(0xFFFBF1E1),
             onTertiaryContainer = Color(0xFF573206),
-            error = Color(0xFFD93829),
+            error = spec.expenseLight,
             onError = Color.White,
-            background = Color(0xFFECEAE4),
-            onBackground = Color(0xFF121211),
-            surface = Color(0xFFFFFFFF),
-            onSurface = Color(0xFF121211),
-            surfaceVariant = Color(0xFFF0EDE6),
-            onSurfaceVariant = Color(0xFF6B6860),
-            surfaceContainer = Color(0xFFF5F3EE),
-            outline = Color(0xFFC8C3B8),
-            outlineVariant = Color(0xFFE0DDD5)
+            background = spec.bgLight,
+            onBackground = spec.onBgLight,
+            surface = spec.surfaceLight,
+            onSurface = spec.onBgLight,
+            surfaceVariant = spec.insetLight,
+            onSurfaceVariant = spec.mutedLight,
+            surfaceContainer = spec.insetLight,
+            outline = spec.outlineLight,
+            outlineVariant = spec.outlineVarLight
         )
     }
-    CompositionLocalProvider(LocalAdaptiveDark provides darkTheme) {
+    CompositionLocalProvider(
+        LocalAdaptiveDark provides darkTheme,
+        LocalThemeSpec provides spec
+    ) {
         MaterialTheme(colorScheme = scheme, typography = BudgetTypography, content = content)
     }
 }
 
-/** Чистый плотный матовый фон Thermal Atelier (без стекла, без градиентов и без ряби). */
+/** Чистый матовый фон приложения. */
 @Composable
 fun AmbientAuroraBackground(
     modifier: Modifier = Modifier,

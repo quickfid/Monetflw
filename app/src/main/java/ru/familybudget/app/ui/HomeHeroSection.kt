@@ -101,11 +101,11 @@ internal fun HomeHeroBudgetCard(
         BudgetPaceStatus.ON_TRACK -> okColor
     }
     val stampLabel = when (snap.status) {
-        BudgetPaceStatus.NO_BUDGET -> "НЕТ ПЛАНА"
-        BudgetPaceStatus.EXCEEDED -> "ПРЕВЫШЕНИЕ"
-        BudgetPaceStatus.RISK -> "РИСК"
-        BudgetPaceStatus.ABOVE_PACE -> "БЫСТРЕЕ"
-        BudgetPaceStatus.ON_TRACK -> "В НОРМЕ"
+        BudgetPaceStatus.NO_BUDGET -> "Нет плана"
+        BudgetPaceStatus.EXCEEDED -> "Превышение"
+        BudgetPaceStatus.RISK -> "Риск"
+        BudgetPaceStatus.ABOVE_PACE -> "Быстрее плана"
+        BudgetPaceStatus.ON_TRACK -> "В норме"
     }
 
     val dailyExpenses = remember(md.ops, ym) { Stats.dailyExpenses(md.ops, ym) }
@@ -123,13 +123,13 @@ internal fun HomeHeroBudgetCard(
         )
     }
 
-    val ticketShape = RoundedCornerShape(20.dp)
+    val ticketShape = RoundedCornerShape(24.dp)
     Surface(
         shape = ticketShape,
         color = Sheet.glass(),
         contentColor = ink,
-        border = BorderStroke(1.dp, Sheet.border()),
-        shadowElevation = 0.dp,
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation(),
         modifier = Modifier
             .fillMaxWidth()
             .clip(ticketShape)
@@ -139,12 +139,20 @@ internal fun HomeHeroBudgetCard(
             )
     ) {
         Column(Modifier.fillMaxWidth()) {
-            // Верхняя секция тикета: штампы + остаток + спектрограмма
+            // Тонкая акцентная полоса статуса сверху карточки
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(stampColor.copy(alpha = 0.80f))
+            )
+
+            // Верхняя секция: месяц + статус + остаток + спектрограмма
             Column(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Строка 1: переключение месяца (моно-штамп) + статус-бейдж
+                // Строка 1: переключение месяца + мягкий бейдж статуса
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -152,50 +160,43 @@ internal fun HomeHeroBudgetCard(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(CircleShape)
                                 .clickable(onClick = onPrevMonth)
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("‹", fontFamily = AtelierMonoFamily, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ink)
+                            Icon(AppIcons.ChevronLeft, contentDescription = "Предыдущий месяц", tint = muted, modifier = Modifier.size(16.dp))
                         }
-                        val monthNum = ym.monthValue.toString().padStart(2, '0')
-                        val dayPart = if (isCurrentMonth) " · ${today.dayOfMonth}/${ym.lengthOfMonth()}" else ""
                         Text(
-                            "№$monthNum ${Fmt.shortMonth(ym.monthValue).uppercase()}$dayPart",
-                            fontFamily = AtelierMonoFamily,
-                            fontSize = 11.sp,
+                            Fmt.monthTitle(ym),
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.6.sp,
-                            color = muted,
+                            color = ink,
                             maxLines = 1
                         )
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(CircleShape)
                                 .clickable(onClick = onNextMonth)
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text("›", fontFamily = AtelierMonoFamily, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ink)
+                            Icon(AppIcons.ChevronRight, contentDescription = "Следующий месяц", tint = muted, modifier = Modifier.size(16.dp))
                         }
                     }
 
                     AtelierStampBadge(text = stampLabel, color = stampColor)
                 }
 
-                // Строка 2: плакатный остаток + клик на формулу
+                // Строка 2: свободный остаток с приглушённой валютой и кликом на формулу
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        if (snap.monthlyLimit > 0L) "СВОБОДНЫЙ ОСТАТОК ⓘ" else "ПОТРАЧЕНО ЗА МЕСЯЦ ⓘ",
-                        fontFamily = AtelierMonoFamily,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 0.8.sp,
+                        if (snap.monthlyLimit > 0L) "Свободный остаток ⓘ" else "Потрачено за месяц ⓘ",
+                        style = MaterialTheme.typography.labelMedium,
                         color = muted,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
@@ -231,6 +232,28 @@ internal fun HomeHeroBudgetCard(
                             displayedHeroCents = targetHeroCents
                         }
                     }
+                    val heroFormatted = money(displayedHeroCents, false)
+                    val curSymbol = settings.currency
+                    val mainColor = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) alertColor else ink
+                    val heroAnnotated = remember(heroFormatted, curSymbol, mainColor, muted) {
+                        androidx.compose.ui.text.buildAnnotatedString {
+                            val idx = heroFormatted.lastIndexOf(curSymbol)
+                            if (idx > 0 && curSymbol.isNotEmpty()) {
+                                append(heroFormatted.substring(0, idx))
+                                pushStyle(
+                                    androidx.compose.ui.text.SpanStyle(
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = muted
+                                    )
+                                )
+                                append(heroFormatted.substring(idx))
+                                pop()
+                            } else {
+                                append(heroFormatted)
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
@@ -240,16 +263,18 @@ internal fun HomeHeroBudgetCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            money(displayedHeroCents, false),
+                            heroAnnotated,
                             style = MaterialTheme.typography.displaySmall,
                             fontWeight = FontWeight.ExtraBold,
-                            color = if (snap.monthlyLimit > 0L && snap.remainingMonth < 0L) alertColor else ink,
-                            maxLines = 1
+                            color = mainColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Icon(
                             imageVector = AppIcons.Edit,
                             contentDescription = "Редактировать бюджет",
-                            tint = muted.copy(alpha = 0.7f),
+                            tint = muted.copy(alpha = 0.6f),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -266,29 +291,33 @@ internal fun HomeHeroBudgetCard(
                     }
                 }
 
-                // Строка 3: живая 31-дневная спектрограмма трат
+                // Строка 3: живая 31-дневная спектрограмма трат с линией дневного лимита
                 DailySpendSpectrogram(
                     dailyCents = dailyExpenses,
                     daysInMonth = ym.lengthOfMonth(),
                     todayDay = today.dayOfMonth,
                     isCurrentMonth = isCurrentMonth,
                     isPastMonth = isPastMonth,
+                    dailyLimitCents = snap.dailyLimit,
                     modifier = Modifier.padding(top = 2.dp)
                 )
             }
 
-            // Фирменная перфорированная линия отрыва с вырезами по бокам тикета
-            TicketPerforationDivider()
-
-            // Нижняя секция тикета: 3 колонки технических метрик + компактный футер
+            // Нижняя секция: мягкий тонированный островок с 3 метриками
             Column(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Top
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Sheet.inset(),
+                    contentColor = ink,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
                     val todayVal = if (snap.isCurrentMonth) snap.remainingToday else snap.dailyLimit
                     // Колонка 1: На сегодня / Лимит дня
                     Column(
@@ -382,7 +411,7 @@ internal fun HomeHeroBudgetCard(
                         if (paceComparison != null) {
                             val pctInt = paceComparison.deltaPercent.roundToInt()
                             val isBetter = paceComparison.deltaCents <= 0L
-                            AtelierMonoCaption("VS ${Fmt.shortMonth(paceComparison.prevYm.monthValue)}")
+                            AtelierMonoCaption("К ${Fmt.shortMonth(paceComparison.prevYm.monthValue)}")
                             Text(
                                 "${if (pctInt > 0) "+" else ""}$pctInt%",
                                 style = MaterialTheme.typography.titleMedium,
@@ -398,7 +427,7 @@ internal fun HomeHeroBudgetCard(
                                 maxLines = 1
                             )
                         } else {
-                            AtelierMonoCaption("ВКЛАДЫ")
+                            AtelierMonoCaption("Вклады")
                             Text(
                                 if (depositInfos.isNotEmpty()) money(savings, false) else "—",
                                 style = MaterialTheme.typography.titleMedium,
@@ -415,6 +444,7 @@ internal fun HomeHeroBudgetCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
+                    }
                     }
                 }
 

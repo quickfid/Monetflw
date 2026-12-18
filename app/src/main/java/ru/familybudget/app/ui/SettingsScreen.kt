@@ -235,11 +235,12 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
 
         // Верхняя карточка профиля и уровня
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             color = Sheet.glass(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, Sheet.border()),
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).clickable { open(Page.PROFILE) }
+            border = Sheet.cardBorder(),
+            shadowElevation = Sheet.cardElevation(),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).clickable { open(Page.PROFILE) }
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -338,9 +339,14 @@ private fun MenuPage(vm: BudgetViewModel, open: (Page) -> Unit) {
 
         // 3. Приложение
         MenuGroup("ПРИЛОЖЕНИЕ") {
+            val themeLabel = when (resolveThemeKey(settings.accentTheme)) {
+                "sapphire" -> "Фарфор и сапфир"
+                "minimal" -> "Тёплый минимализм"
+                else -> "Скандинавский финтех"
+            }
             AtelierMenuItem(
                 "Оформление и валюта",
-                "${if (settings.uiStyle == "classic") "Классика" else "Thermal Atelier"} · Валюта ${settings.currency}",
+                "$themeLabel · Валюта ${settings.currency}",
                 AppIcons.Sun,
                 warnColor
             ) { open(Page.APPEARANCE) }
@@ -431,13 +437,14 @@ private fun MenuGroup(title: String, content: @Composable ColumnScope.() -> Unit
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AtelierMonoCaption(
             title,
-            modifier = Modifier.padding(horizontal = 6.dp)
+            modifier = Modifier.padding(horizontal = 8.dp)
         )
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(24.dp),
             color = Sheet.glass(),
             contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, Sheet.border())
+            border = Sheet.cardBorder(),
+            shadowElevation = Sheet.cardElevation()
         ) {
             Column(content = content)
         }

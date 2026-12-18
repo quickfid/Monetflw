@@ -82,6 +82,7 @@ internal fun FloatingBottomNavBar(
     onQuickAdd: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val primary = MaterialTheme.colorScheme.primary
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -91,98 +92,88 @@ internal fun FloatingBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Surface(
                 modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.dp, Sheet.border()),
-                shadowElevation = 0.dp
+                border = Sheet.cardBorder(),
+                shadowElevation = if (isDarkTheme) 0.dp else 4.dp
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     mainNavTabs.forEachIndexed { i, t ->
                         val selected = selectedTab == i
                         val contentTint by animateColorAsState(
-                            targetValue = if (selected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (selected) primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "tabTint_$i"
                         )
-                        val indicatorColor by animateColorAsState(
-                            targetValue = if (selected) AppColors.expense()
-                            else Color.Transparent,
+                        val pillBg by animateColorAsState(
+                            targetValue = if (selected) primary.copy(alpha = 0.12f) else Color.Transparent,
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
-                            label = "tabBar_$i"
+                            label = "tabPill_$i"
                         )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(pillBg)
                                 .bouncyClickable {
                                     if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(i)
                                 }
-                                .padding(vertical = 2.dp),
+                                .padding(vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Icon(
                                 t.icon,
                                 contentDescription = t.title,
                                 tint = contentTint,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
-                                t.title.uppercase(),
-                                fontFamily = AtelierMonoFamily,
-                                fontSize = 8.5.sp,
-                                letterSpacing = 0.3.sp,
+                                t.title,
+                                fontSize = 10.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = contentTint
                             )
-                            Box(
-                                modifier = Modifier
-                                    .width(16.dp)
-                                    .height(2.dp)
-                                    .clip(RoundedCornerShape(1.dp))
-                                    .background(indicatorColor)
-                            )
                         }
                     }
                 }
             }
-            // Отдельная тактильная вермильоновая кнопка-штамп быстрого добавления операции
+            // Тактильная круглая кнопка быстрого добавления в акценте текущей темы
             Surface(
                 modifier = Modifier
-                    .size(50.dp)
-                    .clip(RoundedCornerShape(15.dp))
+                    .size(52.dp)
+                    .clip(CircleShape)
                     .bouncyClickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onQuickAdd()
                     },
-                shape = RoundedCornerShape(15.dp),
-                color = AppColors.expense(),
-                contentColor = Color.White,
-                shadowElevation = 0.dp
+                shape = CircleShape,
+                color = primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                shadowElevation = if (isDarkTheme) 0.dp else 4.dp
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = AppIcons.Add,
                         contentDescription = "Добавить операцию",
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }

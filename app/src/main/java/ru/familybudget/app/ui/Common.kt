@@ -78,10 +78,11 @@ fun Modifier.bouncyClickable(enabled: Boolean = true, onClick: () -> Unit): Modi
 fun MonthSwitcher(title: String, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(50),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Sheet.border())
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation()
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
@@ -92,18 +93,16 @@ fun MonthSwitcher(title: String, onPrev: () -> Unit, onNext: () -> Unit, modifie
             AnimatedContent(
                 targetState = title,
                 transitionSpec = {
-                    (fadeIn(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                        slideInVertically(tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 }) togetherWith
-                        (fadeOut(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                            slideOutVertically(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 4 })
+                    (fadeIn(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                        slideInVertically(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 }) togetherWith
+                        (fadeOut(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
+                            slideOutVertically(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 4 })
                 },
                 label = "monthTitle"
             ) { label ->
                 Text(
-                    label.uppercase(),
-                    fontFamily = AtelierMonoFamily,
-                    fontSize = 13.sp,
-                    letterSpacing = 0.8.sp,
+                    label,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -141,12 +140,13 @@ fun Section(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Sheet.border())
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation()
     ) {
-        Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -271,7 +271,7 @@ fun GlowProgressBar(
         animationSpec = tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "atelierProgress"
     )
-    val shape = RoundedCornerShape(3.dp)
+    val shape = RoundedCornerShape(50)
     Box(
         modifier = modifier
             .height(height)
@@ -510,10 +510,11 @@ fun Banner(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(22.dp),
         color = Sheet.tone(tone),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Sheet.border())
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation()
     ) {
         Column(
             Modifier.fillMaxWidth().padding(14.dp),

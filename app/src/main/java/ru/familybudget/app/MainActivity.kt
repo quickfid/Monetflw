@@ -174,7 +174,7 @@ private fun BudgetApp() {
             }
             window.setFormat(PixelFormat.OPAQUE)
             window.setBackgroundDrawable(
-                ColorDrawable(if (isDarkTheme) 0xFF0D0D0C.toInt() else 0xFFE7E4DC.toInt())
+                ColorDrawable(if (isDarkTheme) 0xFF0F1211.toInt() else 0xFFF5F6F4.toInt())
             )
         }
     }

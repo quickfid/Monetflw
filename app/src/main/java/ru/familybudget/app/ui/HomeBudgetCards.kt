@@ -334,13 +334,15 @@ internal fun TimelineAndBillsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(24.dp),
         color = Sheet.glass(),
-        border = BorderStroke(1.dp, Sheet.border())
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation()
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth().clickable { vm.setHomeBillsExpanded(!billsOpen) },
@@ -367,6 +369,13 @@ internal fun TimelineAndBillsCard(
                     if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (mandatory.isNotEmpty()) {
+                GlowProgressBar(
+                    progress = paidBillsCount.toFloat() / mandatory.size.toFloat(),
+                    color = incomeColor,
+                    height = 5.dp
                 )
             }
             AnimatedVisibility(visible = billsOpen) {

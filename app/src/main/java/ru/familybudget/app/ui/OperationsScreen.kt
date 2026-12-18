@@ -146,10 +146,11 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
             val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
             Surface(
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
-                border = BorderStroke(1.dp, Sheet.border())
+                border = Sheet.cardBorder(),
+                shadowElevation = Sheet.cardElevation()
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(
@@ -436,31 +437,46 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            Fmt.date(day).uppercase(),
-                            fontFamily = AtelierMonoFamily,
-                            fontSize = 11.sp,
-                            letterSpacing = 0.6.sp,
+                            Fmt.date(day),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Text(
-                            if (hidden) money(dayTotal, false) else (if (dayTotal > 0) "+" else "") + Fmt.money(dayTotal, cur, false),
-                            fontFamily = AtelierMonoFamily,
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        val dayTotalText = if (hidden) money(dayTotal, false)
+                        else (if (dayTotal > 0L) "+" else "") + Fmt.money(dayTotal, cur, false)
+                        if (dayTotal > 0L && !hidden) {
+                            Surface(
+                                shape = RoundedCornerShape(50),
+                                color = AppColors.income().copy(alpha = 0.12f)
+                            ) {
+                                Text(
+                                    dayTotalText,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AppColors.income()
+                                )
+                            }
+                        } else {
+                            Text(
+                                dayTotalText,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Surface(
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, Sheet.border()),
+                        border = Sheet.cardBorder(),
+                        shadowElevation = Sheet.cardElevation(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {

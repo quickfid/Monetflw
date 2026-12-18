@@ -138,28 +138,35 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 92.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Чистая компактная шапка (1 строка: приветствие + статус, справа — иконки)
+            // 1. Чистая шапка с медальоном уровня слева и тактильными кнопками справа
             item(key = "home_header") {
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 2.dp),
+                        .padding(horizontal = 2.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Sheet.glass(),
+                        border = Sheet.cardBorder(),
+                        shadowElevation = Sheet.cardElevation(),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
+                            Image(
+                                painter = painterResource(levelDrawable(game.level)),
+                                contentDescription = "Уровень ${game.level}",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.fillMaxSize().clip(CircleShape)
+                            )
+                        }
+                    }
                     Column(
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        Text(
-                            "MONETFLW // ${ym.monthValue.toString().padStart(2, '0')}·${(ym.year % 100).toString().padStart(2, '0')}",
-                            fontFamily = AtelierMonoFamily,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1
-                        )
                         Text(
                             if (settings.userName.isBlank()) "Добрый день" else "Привет, ${settings.userName}",
                             style = MaterialTheme.typography.titleLarge,
@@ -171,12 +178,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Image(
-                                painter = painterResource(levelDrawable(game.level)),
-                                contentDescription = "Уровень ${game.level}",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(16.dp).clip(CircleShape)
-                            )
                             Text(
                                 "Ур. ${game.level} · ${game.title} ·",
                                 style = MaterialTheme.typography.labelSmall,
@@ -187,13 +188,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             Icon(
                                 imageVector = AppIcons.Flame,
                                 contentDescription = "Серия дней",
-                                tint = AppColors.expense(),
+                                tint = AppColors.warning(),
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 "${game.streak} дн.",
-                                fontFamily = AtelierMonoFamily,
-                                fontSize = 11.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1
@@ -202,11 +202,12 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     }
                     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     Surface(
-                        shape = RoundedCornerShape(11.dp),
+                        shape = CircleShape,
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, Sheet.border()),
-                        modifier = Modifier.size(40.dp).bouncyClickable {
+                        border = Sheet.cardBorder(),
+                        shadowElevation = Sheet.cardElevation(),
+                        modifier = Modifier.size(40.dp).clip(CircleShape).bouncyClickable {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             vm.toggleHideAmounts()
                         }
@@ -223,11 +224,13 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
                         val showCount = !vm.syncing && unsynced > 0
                         Surface(
-                            shape = RoundedCornerShape(11.dp),
+                            shape = RoundedCornerShape(50),
                             color = Sheet.glass(),
                             contentColor = MaterialTheme.colorScheme.primary,
-                            border = BorderStroke(1.dp, Sheet.border()),
+                            border = Sheet.cardBorder(),
+                            shadowElevation = Sheet.cardElevation(),
                             modifier = (if (showCount) Modifier.height(40.dp) else Modifier.size(40.dp))
+                                .clip(RoundedCornerShape(50))
                                 .bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
                         ) {
                             Row(
@@ -244,8 +247,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 if (showCount) {
                                     Text(
                                         unsynced.toString(),
-                                        fontFamily = AtelierMonoFamily,
-                                        fontSize = 11.sp,
+                                        style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         color = MaterialTheme.colorScheme.primary
@@ -350,53 +352,65 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 3. Тактильные быстрые действия (− Расход / + Доход / ⇄) + моно-штампы частых категорий
+            // 3. Тактильные быстрые действия (Расход / Доход / Перевод) + частые категории
             item(key = "quick_actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                val quickHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
-                            modifier = Modifier.weight(1f).height(46.dp).bouncyClickable { showQuickExpense = true },
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            contentColor = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface)
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(50))
+                                .bouncyClickable {
+                                    quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    showQuickExpense = true
+                                },
+                            shape = RoundedCornerShape(50),
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shadowElevation = Sheet.cardElevation()
                         ) {
                             Row(
                                 Modifier.fillMaxSize(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
-                                Text("−", fontWeight = FontWeight.Black, fontSize = 16.sp, color = AppColors.expense())
+                                Text("−", fontWeight = FontWeight.Black, fontSize = 17.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f))
                                 Text(
-                                    "РАСХОД",
-                                    fontFamily = AtelierMonoFamily,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.8.sp,
+                                    "Расход",
+                                    style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.surface
+                                    color = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                         }
                         Surface(
-                            modifier = Modifier.weight(1f).height(46.dp).bouncyClickable { vm.startNew(OpType.INCOME) },
-                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(50))
+                                .bouncyClickable {
+                                    quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    vm.startNew(OpType.INCOME)
+                                },
+                            shape = RoundedCornerShape(50),
                             color = Sheet.glass(),
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, Sheet.border())
+                            border = Sheet.cardBorder(),
+                            shadowElevation = Sheet.cardElevation()
                         ) {
                             Row(
                                 Modifier.fillMaxSize(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
                             ) {
-                                Text("+", fontWeight = FontWeight.Black, fontSize = 16.sp, color = incomeColor)
+                                Text("+", fontWeight = FontWeight.Black, fontSize = 17.sp, color = incomeColor)
                                 Text(
-                                    "ДОХОД",
-                                    fontFamily = AtelierMonoFamily,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 0.8.sp,
+                                    "Доход",
+                                    style = MaterialTheme.typography.labelLarge,
                                     maxLines = 1,
                                     softWrap = false,
                                     fontWeight = FontWeight.Bold,
@@ -405,11 +419,18 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             }
                         }
                         Surface(
-                            modifier = Modifier.width(50.dp).height(46.dp).bouncyClickable { vm.startNew(OpType.TRANSFER) },
-                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .bouncyClickable {
+                                    quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    vm.startNew(OpType.TRANSFER)
+                                },
+                            shape = CircleShape,
                             color = Sheet.glass(),
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, Sheet.border())
+                            border = Sheet.cardBorder(),
+                            shadowElevation = Sheet.cardElevation()
                         ) {
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 Text(
@@ -425,31 +446,33 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     if (topCats.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             verticalAlignment = Alignment.Top
                         ) {
                             topCats.forEach { cat ->
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(78.dp)
-                                        .clip(RoundedCornerShape(12.dp))
+                                        .height(80.dp)
+                                        .clip(RoundedCornerShape(18.dp))
                                         .bouncyClickable {
+                                            quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                             quickPreselectedCat = cat
                                             showQuickExpense = true
                                         },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(18.dp),
                                     color = Sheet.glass(),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
-                                    border = BorderStroke(1.dp, Sheet.border())
+                                    border = Sheet.cardBorder(),
+                                    shadowElevation = Sheet.cardElevation()
                                 ) {
                                     val isSingleWord = !cat.trim().contains(' ')
                                     Column(
                                         modifier = Modifier.fillMaxSize().padding(horizontal = if (isSingleWord) 2.dp else 4.dp, vertical = 9.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.Top)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.Top)
                                     ) {
-                                        CategoryBadge(cat, settings.categoryIcons, size = 30.dp)
+                                        CategoryBadge(cat, settings.categoryIcons, size = 32.dp)
                                         Text(
                                             cat,
                                             fontSize = if (isSingleWord && cat.length >= 11) 8.5.sp else 9.5.sp,
