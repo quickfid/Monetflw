@@ -274,7 +274,8 @@ fun GlowProgressBar(
         label = "atelierProgress"
     )
     val shape = RoundedCornerShape(50)
-    val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
+    val markerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f)
+    val ringColor = MaterialTheme.colorScheme.surface
     Box(
         modifier = modifier
             .height(height)
@@ -292,13 +293,12 @@ fun GlowProgressBar(
         }
         if (paceRatio != null && paceRatio in 0.04f..0.96f) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
-                val x = size.width * paceRatio
-                drawLine(
-                    color = markerColor,
-                    start = androidx.compose.ui.geometry.Offset(x, 0f),
-                    end = androidx.compose.ui.geometry.Offset(x, size.height),
-                    strokeWidth = 2.dp.toPx()
-                )
+                val cx = size.width * paceRatio
+                val cy = size.height / 2f
+                val outerR = (size.height * 0.46f).coerceAtLeast(3.dp.toPx())
+                val innerR = (size.height * 0.28f).coerceAtLeast(1.8.dp.toPx())
+                drawCircle(color = ringColor, radius = outerR, center = androidx.compose.ui.geometry.Offset(cx, cy))
+                drawCircle(color = markerColor, radius = innerR, center = androidx.compose.ui.geometry.Offset(cx, cy))
             }
         }
     }

@@ -441,13 +441,36 @@ internal fun HomeHeroBudgetCard(
                         if (!settings.homeChartExpanded && snap.monthlyLimit > 0L) {
                             val daysInMonth = ym.lengthOfMonth().coerceAtLeast(1)
                             val paceTick = if (isCurrentMonth) (today.dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.03f, 0.97f) else null
-                            GlowProgressBar(
-                                progress = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
-                                color = if (snap.usedPercent > 100.0) alertColor else heroAccent,
-                                trackColor = Sheet.inset(),
-                                height = 6.dp,
-                                paceRatio = paceTick
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                GlowProgressBar(
+                                    progress = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
+                                    color = if (snap.usedPercent > 100.0) alertColor else heroAccent,
+                                    trackColor = Sheet.inset(),
+                                    height = 7.dp,
+                                    paceRatio = paceTick
+                                )
+                                if (isCurrentMonth) {
+                                    val elapsedPct = ((today.dayOfMonth.toDouble() / daysInMonth.toDouble()) * 100.0).roundToInt()
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "Потрачено ${BudgetControl.formatPercent(snap.usedPercent)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = onHeroMuted,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            "● ${today.dayOfMonth} ${Fmt.shortMonth(ym.monthValue)} · $elapsedPct% мес.",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = onHeroMuted,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         val dayTopCategories = remember(md.ops, ym) {
@@ -517,7 +540,16 @@ internal fun HomeHeroBudgetCard(
                                         .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
-                                    Text(if (snap.isCurrentMonth) "Сегодня ⓘ" else "В день", style = MaterialTheme.typography.labelSmall, color = onHeroMuted, maxLines = 1)
+                                    Text(
+                                        when {
+                                            !snap.isCurrentMonth -> "В день"
+                                            todayVal < 0L -> "Сверх дня ⓘ"
+                                            else -> "Сегодня ⓘ"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = onHeroMuted,
+                                        maxLines = 1
+                                    )
                                     Text(
                                         if (snap.monthlyLimit > 0L) money(todayVal, false) else "—",
                                         style = MaterialTheme.typography.titleMedium,
@@ -530,7 +562,7 @@ internal fun HomeHeroBudgetCard(
                                         Text(
                                             when {
                                                 reserveActive -> "лимит ${money(effectiveDailyLimit, false)}"
-                                                snap.spentToday > 0L -> "−${money(snap.spentToday, false)}"
+                                                snap.spentToday > 0L -> "траты ${money(snap.spentToday, false)}"
                                                 else -> "из ${money(effectiveDailyLimit, false)}"
                                             },
                                             style = MaterialTheme.typography.labelSmall,

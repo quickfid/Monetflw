@@ -146,7 +146,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         )
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 116.dp),
+            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 132.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. Чистая шапка с медальоном уровня слева и тактильными кнопками справа
@@ -713,6 +713,18 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
         }
+        val bgFade = MaterialTheme.colorScheme.background
+        Box(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(36.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.verticalGradient(
+                        colors = listOf(androidx.compose.ui.graphics.Color.Transparent, bgFade.copy(alpha = 0.88f), bgFade)
+                    )
+                )
+        )
     }
 }
 

@@ -286,12 +286,13 @@ internal fun HomeInstallmentsCard(
                                     Button(
                                         onClick = { vm.payInstallment(inst.id, payNowAmount, ym) },
                                         modifier = Modifier.height(34.dp),
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(50),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                                         colors = ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.onSurface,
-                                            contentColor = MaterialTheme.colorScheme.surface
+                                            containerColor = Sheet.inset(),
+                                            contentColor = MaterialTheme.colorScheme.onSurface
                                         ),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 0.dp)
                                     ) {
                                         Text("Оплатить", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                                     }
