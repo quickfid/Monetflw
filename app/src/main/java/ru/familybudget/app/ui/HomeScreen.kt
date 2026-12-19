@@ -127,6 +127,27 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         Plans.suggestedSetupMonth(today, hasPlanForCurrentMonth = hasCurPlan)
             ?.takeIf { settings.monthSetupDoneYm != it.toString() }
     }
+    val isCurrentYm = ym == java.time.YearMonth.from(today)
+    val urgentBills = remember(mandatory, md.paid, isCurrentYm, today, ym) {
+        if (!isCurrentYm) emptyList()
+        else mandatory.filter { m ->
+            if (m.id in md.paid) return@filter false
+            val dueStart = m.day.coerceIn(1, ym.lengthOfMonth())
+            val dueEnd = if (m.endDay > m.day) m.endDay.coerceIn(dueStart, ym.lengthOfMonth()) else dueStart
+            today.dayOfMonth > dueEnd || today.dayOfMonth in dueStart..dueEnd || (dueStart - today.dayOfMonth) in 1..3
+        }.sortedBy { it.day }.take(2)
+    }
+    val riskyCategory = remember(md.flexLimits, md.flexSpentByCategory) {
+        md.flexLimits.entries
+            .mapNotNull { (cat, lim) ->
+                if (lim <= 0L) return@mapNotNull null
+                val sp = md.flexSpentByCategory[cat] ?: 0L
+                val pct = (sp.toDouble() * 100.0 / lim.toDouble())
+                if (pct >= 90.0) Triple(cat, sp, lim) else null
+            }
+            .maxByOrNull { (_, sp, lim) -> sp.toDouble() / lim.toDouble() }
+    }
+    val hasUrgentSignals = urgentBills.isNotEmpty() || settings.expectedBonus > 0L || riskyCategory != null
 
     val topGlowColor = MaterialTheme.colorScheme.primary.copy(alpha = if (LocalAdaptiveDark.current) 0.14f else 0.08f)
     PullToRefreshBox(
@@ -272,27 +293,6 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
 
             // 3. Контекстный блок «Важно сейчас» (только срочные платежи, премия или категории в риске)
-            val isCurrentYm = ym == java.time.YearMonth.from(today)
-            val urgentBills = remember(mandatory, md.paid, isCurrentYm, today, ym) {
-                if (!isCurrentYm) emptyList()
-                else mandatory.filter { m ->
-                    if (m.id in md.paid) return@filter false
-                    val dueStart = m.day.coerceIn(1, ym.lengthOfMonth())
-                    val dueEnd = if (m.endDay > m.day) m.endDay.coerceIn(dueStart, ym.lengthOfMonth()) else dueStart
-                    today.dayOfMonth > dueEnd || today.dayOfMonth in dueStart..dueEnd || (dueStart - today.dayOfMonth) in 1..3
-                }.sortedBy { it.day }.take(2)
-            }
-            val riskyCategory = remember(md.flexLimits, md.flexSpentByCategory) {
-                md.flexLimits.entries
-                    .mapNotNull { (cat, lim) ->
-                        if (lim <= 0L) return@mapNotNull null
-                        val sp = md.flexSpentByCategory[cat] ?: 0L
-                        val pct = (sp.toDouble() * 100.0 / lim.toDouble())
-                        if (pct >= 90.0) Triple(cat, sp, lim) else null
-                    }
-                    .maxByOrNull { (_, sp, lim) -> sp.toDouble() / lim.toDouble() }
-            }
-            val hasUrgentSignals = urgentBills.isNotEmpty() || settings.expectedBonus > 0L || riskyCategory != null
             if (hasUrgentSignals) {
                 item(key = "important_now") {
                     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
