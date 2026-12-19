@@ -527,13 +527,66 @@ fun BudgetTheme(
     }
 }
 
-/** Чистый матовый фон приложения. */
+/**
+ * Фирменный матовый фон приложения с деликатными концентрическими круговыми линиями
+ * и еле заметным атмосферным свечением в тон активной темы.
+ */
 @Composable
 fun AmbientAuroraBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    val bg = MaterialTheme.colorScheme.background
+    val accent = AppColors.heroAccent()
+    val lineColor = MaterialTheme.colorScheme.onBackground
+    val isDark = LocalAdaptiveDark.current
+
+    Box(modifier.fillMaxSize().background(bg)) {
+        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.dp.toPx())
+
+            // Мягкое атмосферное свечение в правом верхнем углу
+            val topCenter = androidx.compose.ui.geometry.Offset(w * 0.92f, h * 0.06f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        accent.copy(alpha = if (isDark) 0.11f else 0.055f),
+                        Color.Transparent
+                    ),
+                    center = topCenter,
+                    radius = w * 0.95f
+                ),
+                radius = w * 0.95f,
+                center = topCenter
+            )
+
+            // Верхние концентрические круговые линии (еле заметные, без визуального шума)
+            val topBaseAlpha = if (isDark) 0.055f else 0.042f
+            listOf(0.26f, 0.44f, 0.64f, 0.86f, 1.10f).forEachIndexed { idx, factor ->
+                val alpha = (topBaseAlpha - idx * 0.006f).coerceAtLeast(0.014f)
+                drawCircle(
+                    color = lineColor.copy(alpha = alpha),
+                    radius = w * factor,
+                    center = topCenter,
+                    style = stroke
+                )
+            }
+
+            // Нижние встречные круговые дуги для визуального баланса композиции
+            val bottomCenter = androidx.compose.ui.geometry.Offset(w * 0.06f, h * 0.94f)
+            val bottomBaseAlpha = if (isDark) 0.045f else 0.032f
+            listOf(0.32f, 0.54f, 0.78f).forEachIndexed { idx, factor ->
+                val alpha = (bottomBaseAlpha - idx * 0.006f).coerceAtLeast(0.012f)
+                drawCircle(
+                    color = lineColor.copy(alpha = alpha),
+                    radius = w * factor,
+                    center = bottomCenter,
+                    style = stroke
+                )
+            }
+        }
         content()
     }
 }

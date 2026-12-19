@@ -329,7 +329,10 @@ internal fun HomeHeroBudgetCard(
                     val start = displayedHeroCents
                     if (start != targetHeroCents) {
                         animProgress.snapTo(0f)
-                        animProgress.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing)) {
+                        animProgress.animateTo(
+                            1f,
+                            animationSpec = tween(560, easing = androidx.compose.animation.core.CubicBezierEasing(0.16f, 1f, 0.3f, 1f))
+                        ) {
                             displayedHeroCents = start + ((targetHeroCents - start).toDouble() * value.toDouble()).toLong()
                         }
                         displayedHeroCents = targetHeroCents

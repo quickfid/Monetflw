@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,12 +72,34 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 
-/** Лёгкий клик без тяжёлого composed/animateFloatAsState — обеспечивает плавный 60/120fps скролл в LazyColumn. */
-fun Modifier.bouncyClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier =
-    this.clickable(enabled = enabled, onClick = onClick)
+/** Тактильное пружинное нажатие (GPU graphicsLayer без переразметки — 60/120fps). */
+fun Modifier.bouncyClickable(enabled: Boolean = true, onClick: () -> Unit): Modifier = composed {
+    val interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.965f else 1f,
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
+        label = "bouncyScale"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = androidx.compose.foundation.LocalIndication.current,
+            enabled = enabled,
+            onClick = onClick
+        )
+}
 
 @Composable
 fun MonthSwitcher(title: String, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+    val silkyEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(50),
@@ -94,10 +117,10 @@ fun MonthSwitcher(title: String, onPrev: () -> Unit, onNext: () -> Unit, modifie
             AnimatedContent(
                 targetState = title,
                 transitionSpec = {
-                    (fadeIn(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                        slideInVertically(tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { it / 4 }) togetherWith
-                        (fadeOut(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) +
-                            slideOutVertically(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -it / 4 })
+                    (fadeIn(tween(280, easing = silkyEasing)) +
+                        slideInVertically(tween(280, easing = silkyEasing)) { it / 3 }) togetherWith
+                        (fadeOut(tween(180, easing = silkyEasing)) +
+                            slideOutVertically(tween(180, easing = silkyEasing)) { -it / 3 })
                 },
                 label = "monthTitle"
             ) { label ->
@@ -267,7 +290,10 @@ fun GlowProgressBar(
 ) {
     val clamped by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = 0.85f,
+            stiffness = 220f
+        ),
         label = "atelierProgress"
     )
     val shape = RoundedCornerShape(50)

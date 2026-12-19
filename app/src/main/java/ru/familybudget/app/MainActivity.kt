@@ -251,11 +251,15 @@ private fun BudgetApp() {
                 else -> 3
             }
 
+            val silkyEasing = remember { androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
             AnimatedContent(
                 targetState = screenKey,
                 transitionSpec = {
-                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) + slideInVertically(tween(240, easing = FastOutSlowInEasing)) { it / 28 }) togetherWith
-                        (fadeOut(tween(180, easing = FastOutSlowInEasing)) + slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { -it / 32 })
+                    (fadeIn(tween(280, easing = silkyEasing)) +
+                        androidx.compose.animation.scaleIn(tween(280, easing = silkyEasing), initialScale = 0.985f) +
+                        slideInVertically(tween(280, easing = silkyEasing)) { it / 32 }) togetherWith
+                        (fadeOut(tween(180, easing = silkyEasing)) +
+                            slideOutVertically(tween(180, easing = silkyEasing)) { -it / 36 })
                 },
                 label = "rootScreen"
             ) { screen ->
@@ -282,8 +286,11 @@ private fun BudgetApp() {
                                 AnimatedContent(
                                     targetState = tab,
                                     transitionSpec = {
-                                        fadeIn(tween(180, easing = FastOutSlowInEasing)) togetherWith
-                                            fadeOut(tween(110, easing = FastOutSlowInEasing))
+                                        val dir = if (targetState > initialState) 1 else -1
+                                        (fadeIn(tween(260, easing = silkyEasing)) +
+                                            androidx.compose.animation.slideInHorizontally(tween(260, easing = silkyEasing)) { dir * 32 }) togetherWith
+                                            (fadeOut(tween(160, easing = silkyEasing)) +
+                                                androidx.compose.animation.slideOutHorizontally(tween(160, easing = silkyEasing)) { -dir * 20 })
                                     },
                                     label = "mainTab"
                                 ) { currentTab ->

@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -127,6 +128,14 @@ internal fun FloatingBottomNavBar(
                             animationSpec = tween(200, easing = FastOutSlowInEasing),
                             label = "tabPill_$i"
                         )
+                        val iconScale by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = if (selected) 1.09f else 1f,
+                            animationSpec = androidx.compose.animation.core.spring(
+                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                            ),
+                            label = "tabScale_$i"
+                        )
                         Column(
                             modifier = Modifier
                                 .weight(1f)
@@ -144,7 +153,12 @@ internal fun FloatingBottomNavBar(
                                 t.icon,
                                 contentDescription = t.title,
                                 tint = contentTint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    }
                             )
                             Text(
                                 t.title,
