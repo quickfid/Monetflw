@@ -47,9 +47,9 @@ private val BudgetTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.ExtraBold,
-        fontSize = 36.sp,
-        lineHeight = 40.sp,
-        letterSpacing = (-1.2).sp,
+        fontSize = 38.sp,
+        lineHeight = 42.sp,
+        letterSpacing = (-1.1).sp,
         fontFeatureSettings = "tnum"
     ),
     headlineLarge = TextStyle(
@@ -63,9 +63,9 @@ private val BudgetTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 23.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.5).sp,
+        fontSize = 22.sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.45).sp,
         fontFeatureSettings = "tnum"
     ),
     titleLarge = TextStyle(
@@ -112,7 +112,7 @@ private val BudgetTypography = Typography(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 16.5.sp,
+        lineHeight = 17.sp,
         letterSpacing = 0.05.sp,
         fontFeatureSettings = "tnum"
     ),
@@ -127,17 +127,17 @@ private val BudgetTypography = Typography(
     labelMedium = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
         letterSpacing = 0.05.sp,
         fontFeatureSettings = "tnum"
     ),
     labelSmall = TextStyle(
         fontFamily = ManropeFamily,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
-        lineHeight = 14.sp,
-        letterSpacing = 0.1.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
+        letterSpacing = 0.08.sp,
         fontFeatureSettings = "tnum"
     )
 )
@@ -155,13 +155,13 @@ object Sheet {
     @Composable fun inset(): Color = MaterialTheme.colorScheme.surfaceVariant
 
     @Composable fun border(): Color =
-        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (LocalAdaptiveDark.current) 0.72f else 0.50f)
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (LocalAdaptiveDark.current) 0.65f else 0.55f)
 
     @Composable fun cardBorder(): androidx.compose.foundation.BorderStroke? =
         if (LocalAdaptiveDark.current) androidx.compose.foundation.BorderStroke(1.dp, border()) else null
 
     @Composable fun cardElevation(): androidx.compose.ui.unit.Dp =
-        if (LocalAdaptiveDark.current) 0.dp else 1.5.dp
+        if (LocalAdaptiveDark.current) 0.dp else 1.dp
 
     @Composable fun glassBorderBrush(): Brush = SolidColor(border())
 
@@ -292,36 +292,36 @@ private val SapphireThemeSpec = ThemeSpec(
 
 private val MinimalThemeSpec = ThemeSpec(
     id = "minimal",
-    bgLight = Color(0xFFF7F5F2),
+    bgLight = Color(0xFFF7F5F0),
     surfaceLight = Color(0xFFFFFFFF),
-    insetLight = Color(0xFFF0EDE8),
-    onBgLight = Color(0xFF1C1A18),
-    mutedLight = Color(0xFF413D38),
-    outlineLight = Color(0xFFD2CCC4),
-    outlineVarLight = Color(0xFFE7E2DA),
-    primaryLight = Color(0xFF2B2724),
+    insetLight = Color(0xFFF0EDE6),
+    onBgLight = Color(0xFF1B1917),
+    mutedLight = Color(0xFF57534E),
+    outlineLight = Color(0xFFD4CEC4),
+    outlineVarLight = Color(0xFFE7E2D9),
+    primaryLight = Color(0xFF262320),
     onPrimaryLight = Color.White,
-    primaryContLight = Color(0xFFEFE9E2),
-    onPrimaryContLight = Color(0xFF2B2724),
-    incomeLight = Color(0xFF188652),
-    expenseLight = Color(0xFFB94A3E),
-    warnLight = Color(0xFFC4761C),
-    savingsLight = Color(0xFF8A6228),
-    bgDark = Color(0xFF121110),
-    surfaceDark = Color(0xFF1C1B19),
+    primaryContLight = Color(0xFFEFEAE2),
+    onPrimaryContLight = Color(0xFF1B1917),
+    incomeLight = Color(0xFF157A4B),
+    expenseLight = Color(0xFFBE483E),
+    warnLight = Color(0xFFD47B12),
+    savingsLight = Color(0xFF7C582B),
+    bgDark = Color(0xFF11100E),
+    surfaceDark = Color(0xFF1B1A18),
     insetDark = Color(0xFF262421),
     onBgDark = Color(0xFFF4F1EC),
     mutedDark = Color(0xFFA8A29A),
     outlineDark = Color(0xFF45413C),
     outlineVarDark = Color(0xFF302D29),
-    primaryDark = Color(0xFFE8B268),
+    primaryDark = Color(0xFFE5C185),
     onPrimaryDark = Color(0xFF241806),
-    primaryContDark = Color(0xFF362A1B),
-    onPrimaryContDark = Color(0xFFFAE6C8),
+    primaryContDark = Color(0xFF342A1C),
+    onPrimaryContDark = Color(0xFFFAE8C8),
     incomeDark = Color(0xFF4DC38A),
     expenseDark = Color(0xFFEF6666),
-    warnDark = Color(0xFFE8A64A),
-    savingsDark = Color(0xFFE0B06A)
+    warnDark = Color(0xFFF2A93B),
+    savingsDark = Color(0xFFD6A969)
 )
 
 private val LocalThemeSpec = compositionLocalOf { ScandiThemeSpec }

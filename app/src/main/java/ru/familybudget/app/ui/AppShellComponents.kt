@@ -65,14 +65,14 @@ internal data class NavTab(val title: String, val icon: ImageVector)
 internal val mainNavTabs = listOf(
     NavTab("Обзор", AppIcons.Home),
     NavTab("План", AppIcons.Plan),
-    NavTab("Траты", AppIcons.Expenses),
+    NavTab("История", AppIcons.Expenses),
     NavTab("Вклады", AppIcons.Savings),
     NavTab("Ещё", AppIcons.More)
 )
 
 /**
- * Фирменная нижняя док-панель Thermal Atelier:
- * матовая панель вкладок с моноширинными подписями + отдельная вермильоновая кнопка-штамп «+».
+ * Нижняя док-панель навигации Monetflw:
+ * матовая панель вкладок + отдельная тактильная кнопка быстрого добавления «+».
  */
 @Composable
 internal fun FloatingBottomNavBar(
@@ -97,7 +97,7 @@ internal fun FloatingBottomNavBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 10.dp),
+                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -136,7 +136,7 @@ internal fun FloatingBottomNavBar(
                                     if (!selected) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     onSelect(i)
                                 }
-                                .padding(vertical = 5.dp),
+                                .padding(vertical = 6.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -148,7 +148,7 @@ internal fun FloatingBottomNavBar(
                             )
                             Text(
                                 t.title,
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,

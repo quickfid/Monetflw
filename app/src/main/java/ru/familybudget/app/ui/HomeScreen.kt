@@ -146,79 +146,50 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
         )
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 132.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            contentPadding = PaddingValues(
+                start = AppSpacing.screenHorizontal,
+                end = AppSpacing.screenHorizontal,
+                top = AppSpacing.md,
+                bottom = AppSpacing.listBottomClearance
+            ),
+            verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
         ) {
-            // 1. Чистая шапка с медальоном уровня слева и тактильными кнопками справа
+            // 1. Спокойная редакционная шапка без геймификационного шума
             item(key = "home_header") {
+                val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                 Row(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 4.dp),
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = Sheet.glass(),
-                        border = Sheet.cardBorder(),
-                        shadowElevation = Sheet.cardElevation(),
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(4.dp)) {
-                            Image(
-                                painter = painterResource(levelDrawable(game.level)),
-                                contentDescription = "Уровень ${game.level}",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            )
-                        }
-                    }
                     Column(
                         Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         Text(
-                            if (settings.userName.isBlank()) "Добрый день" else "Привет, ${settings.userName}",
+                            if (settings.userName.isBlank()) "Обзор бюджета" else "Привет, ${settings.userName}",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                "Ур. ${game.level} · ${game.title} ·",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = AppIcons.Flame,
-                                contentDescription = "Серия дней",
-                                tint = AppColors.warning(),
-                                modifier = Modifier.size(13.dp)
-                            )
-                            Text(
-                                "${game.streak} дн.",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            if (f.isCurrent) "${today.dayOfMonth} ${Fmt.shortMonth(today.monthValue).lowercase()} · осталось ${budgetSnap.daysLeft} дн."
+                            else Fmt.monthTitle(ym),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
                     }
-                    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
                     Surface(
                         shape = CircleShape,
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         border = Sheet.cardBorder(),
                         shadowElevation = Sheet.cardElevation(),
-                        modifier = Modifier.size(40.dp).clip(CircleShape).bouncyClickable {
+                        modifier = Modifier.size(42.dp).clip(CircleShape).bouncyClickable {
                             haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                             vm.toggleHideAmounts()
                         }
@@ -235,19 +206,19 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     if (settings.apiUrl.isNotBlank() && settings.token.isNotBlank()) {
                         val showCount = !vm.syncing && unsynced > 0
                         Surface(
-                            shape = RoundedCornerShape(50),
+                            shape = AppRadius.pillShape,
                             color = Sheet.glass(),
                             contentColor = MaterialTheme.colorScheme.primary,
                             border = Sheet.cardBorder(),
                             shadowElevation = Sheet.cardElevation(),
-                            modifier = (if (showCount) Modifier.height(40.dp) else Modifier.size(40.dp))
-                                .clip(RoundedCornerShape(50))
+                            modifier = (if (showCount) Modifier.height(42.dp) else Modifier.size(42.dp))
+                                .clip(AppRadius.pillShape)
                                 .bouncyClickable(enabled = !vm.syncing) { vm.syncAll() }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                                modifier = if (showCount) Modifier.padding(horizontal = 10.dp) else Modifier
+                                modifier = if (showCount) Modifier.padding(horizontal = 11.dp) else Modifier
                             ) {
                                 Icon(
                                     imageVector = if (vm.syncing) AppIcons.Sync else AppIcons.Cloud,
@@ -280,7 +251,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 2. Главный тикет бюджета Thermal Atelier со спектрограммой 31 дня и перфорацией
+            // 2. Главный финансовый блок: остаток месяца + пара ориентиров (Сегодня / 7 дней) + Подушка
             item(key = "hero_balance") {
                 HomeHeroBudgetCard(
                     vm = vm,
@@ -300,190 +271,274 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
-            // 2б. Акцентная карточка ожидаемой премии с фиксацией в доход в 1 тап
-            if (settings.expectedBonus > 0L) {
-                item(key = "expected_bonus_pill") {
+            // 3. Контекстный блок «Важно сейчас» (только срочные платежи, премия или категории в риске)
+            val isCurrentYm = ym == java.time.YearMonth.from(today)
+            val urgentBills = remember(mandatory, md.paid, isCurrentYm, today, ym) {
+                if (!isCurrentYm) emptyList()
+                else mandatory.filter { m ->
+                    if (m.id in md.paid) return@filter false
+                    val dueStart = m.day.coerceIn(1, ym.lengthOfMonth())
+                    val dueEnd = if (m.endDay > m.day) m.endDay.coerceIn(dueStart, ym.lengthOfMonth()) else dueStart
+                    today.dayOfMonth > dueEnd || today.dayOfMonth in dueStart..dueEnd || (dueStart - today.dayOfMonth) in 1..3
+                }.sortedBy { it.day }.take(2)
+            }
+            val riskyCategory = remember(md.flexLimits, md.flexSpentByCategory) {
+                md.flexLimits.entries
+                    .mapNotNull { (cat, lim) ->
+                        if (lim <= 0L) return@mapNotNull null
+                        val sp = md.flexSpentByCategory[cat] ?: 0L
+                        val pct = (sp.toDouble() * 100.0 / lim.toDouble())
+                        if (pct >= 90.0) Triple(cat, sp, lim) else null
+                    }
+                    .maxByOrNull { (_, sp, lim) -> sp.toDouble() / lim.toDouble() }
+            }
+            val hasUrgentSignals = urgentBills.isNotEmpty() || settings.expectedBonus > 0L || riskyCategory != null
+            if (hasUrgentSignals) {
+                item(key = "important_now") {
                     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-                    val bonusShape = RoundedCornerShape(20.dp)
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(bonusShape)
-                            .background(AppColors.bonusCardGradient()),
-                        shape = bonusShape,
-                        color = androidx.compose.ui.graphics.Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        border = BorderStroke(1.dp, incomeColor.copy(alpha = 0.25f))
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "Важно сейчас",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                        if (settings.expectedBonus > 0L) {
                             Surface(
-                                shape = CircleShape,
-                                color = incomeColor.copy(alpha = 0.16f),
-                                modifier = Modifier.size(38.dp)
+                                shape = AppRadius.mediumShape,
+                                color = Sheet.glass(),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = Sheet.cardBorder(),
+                                shadowElevation = Sheet.cardElevation(),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = AppIcons.Gift,
-                                        contentDescription = null,
-                                        tint = incomeColor,
-                                        modifier = Modifier.size(19.dp)
-                                    )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = incomeColor.copy(alpha = 0.14f),
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(AppIcons.Gift, contentDescription = null, tint = incomeColor, modifier = Modifier.size(18.dp))
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("Ожидается премия", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            money(settings.expectedBonus, false),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = incomeColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Surface(
+                                        shape = AppRadius.pillShape,
+                                        color = incomeColor,
+                                        contentColor = androidx.compose.ui.graphics.Color.White,
+                                        modifier = Modifier
+                                            .clip(AppRadius.pillShape)
+                                            .bouncyClickable {
+                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                vm.confirmExpectedBonus()
+                                            }
+                                    ) {
+                                        Text(
+                                            "В доход",
+                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    "Ожидается премия",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    money(settings.expectedBonus, false),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = incomeColor,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                        }
+                        urgentBills.forEach { m ->
+                            val dueStart = m.day.coerceIn(1, ym.lengthOfMonth())
+                            val dueEnd = if (m.endDay > m.day) m.endDay.coerceIn(dueStart, ym.lengthOfMonth()) else dueStart
+                            val isOverdue = today.dayOfMonth > dueEnd
+                            val badgeColor = if (isOverdue) expenseColor else warnColor
+                            val dueLabel = when {
+                                isOverdue -> "Просрочено · до ${dueEnd}-го"
+                                today.dayOfMonth in dueStart..dueEnd -> "К оплате сегодня"
+                                else -> "Через ${dueStart - today.dayOfMonth} дн. · ${dueStart}-го"
                             }
                             Surface(
-                                shape = RoundedCornerShape(50),
-                                color = incomeColor,
-                                contentColor = androidx.compose.ui.graphics.Color.White,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .bouncyClickable {
-                                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                        vm.confirmExpectedBonus()
-                                    }
+                                shape = AppRadius.mediumShape,
+                                color = Sheet.glass(),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = Sheet.cardBorder(),
+                                shadowElevation = Sheet.cardElevation(),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(
-                                    "В доход",
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = badgeColor.copy(alpha = 0.14f),
+                                        modifier = Modifier.size(36.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                dueStart.toString(),
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = badgeColor
+                                            )
+                                        }
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(m.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(
+                                            "$dueLabel · ${money(m.amountCents, false)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = badgeColor,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        shape = AppRadius.pillShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        modifier = Modifier
+                                            .clip(AppRadius.pillShape)
+                                            .bouncyClickable {
+                                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                vm.toggleMandatory(m, ym, true)
+                                            }
+                                    ) {
+                                        Text(
+                                            "Оплатил",
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        riskyCategory?.let { (cat, spent, lim) ->
+                            val pct = kotlin.math.round(spent.toDouble() * 100.0 / lim.toDouble()).toInt()
+                            val over = spent > lim
+                            val toneColor = if (over) expenseColor else warnColor
+                            Surface(
+                                shape = AppRadius.mediumShape,
+                                color = Sheet.glass(),
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                border = Sheet.cardBorder(),
+                                shadowElevation = Sheet.cardElevation(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(AppRadius.mediumShape)
+                                    .clickable { vm.openCategoryOperations(cat) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    CategoryBadge(cat, settings.categoryIcons, size = 34.dp)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text(
+                                            "$cat · $pct% лимита",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            if (over) "Превышение на ${money(spent - lim, false)}"
+                                            else "Осталось ${money(lim - spent, false)} из ${money(lim, false)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = toneColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Text(
+                                        "История ›",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 3. Тактильные быстрые действия (Расход / Доход / Перевод) + частые категории
+            // 4. Компактный быстрый ввод без дублирования нижней кнопки «+»
             item(key = "quick_actions") {
                 val quickHaptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(50))
-                                .bouncyClickable {
-                                    quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                    showQuickExpense = true
-                                },
-                            shape = RoundedCornerShape(50),
-                            color = Sheet.tone(Tone.EXPENSE),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = BorderStroke(1.dp, expenseColor.copy(alpha = if (LocalAdaptiveDark.current) 0.32f else 0.24f)),
-                            shadowElevation = Sheet.cardElevation()
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                            ) {
-                                Text("−", fontWeight = FontWeight.Black, fontSize = 17.sp, color = expenseColor)
-                                Text(
-                                    "Расход",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(50))
-                                .bouncyClickable {
-                                    quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                    vm.startNew(OpType.INCOME)
-                                },
-                            shape = RoundedCornerShape(50),
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = Sheet.cardBorder(),
-                            shadowElevation = Sheet.cardElevation()
-                        ) {
-                            Row(
-                                Modifier.fillMaxSize(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
-                            ) {
-                                Text("+", fontWeight = FontWeight.Black, fontSize = 17.sp, color = incomeColor)
-                                Text(
-                                    "Доход",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                            }
-                        }
-                        Surface(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .bouncyClickable {
-                                    quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                                    vm.startNew(OpType.TRANSFER)
-                                },
-                            shape = CircleShape,
-                            color = Sheet.glass(),
-                            contentColor = MaterialTheme.colorScheme.onSurface,
-                            border = Sheet.cardBorder(),
-                            shadowElevation = Sheet.cardElevation()
-                        ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Text(
-                                    "⇄",
-                                    fontSize = 17.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Быстрый расход",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "+ Доход",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = incomeColor,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                        vm.startNew(OpType.INCOME)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                            Text(
+                                "⇄ Перевод",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                        vm.startNew(OpType.TRANSFER)
+                                    }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
                         }
                     }
 
                     if (topCats.isNotEmpty()) {
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.Top
                         ) {
-                            topCats.forEach { cat ->
+                            topCats.take(4).forEach { cat ->
                                 Surface(
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(80.dp)
-                                        .clip(RoundedCornerShape(18.dp))
+                                        .height(78.dp)
+                                        .clip(AppRadius.mediumShape)
                                         .bouncyClickable {
                                             quickHaptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                                             quickPreselectedCat = cat
                                             showQuickExpense = true
                                         },
-                                    shape = RoundedCornerShape(18.dp),
+                                    shape = AppRadius.mediumShape,
                                     color = Sheet.glass(),
                                     contentColor = MaterialTheme.colorScheme.onSurface,
                                     border = Sheet.cardBorder(),
@@ -491,15 +546,14 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 ) {
                                     val shortLabel = remember(cat) { shortQuickCategoryLabel(cat) }
                                     Column(
-                                        modifier = Modifier.fillMaxSize().padding(horizontal = 3.dp, vertical = 9.dp),
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 8.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterVertically)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
                                     ) {
                                         CategoryBadge(cat, settings.categoryIcons, size = 32.dp)
                                         Text(
                                             shortLabel,
-                                            fontSize = if (shortLabel.length >= 9) 9.5.sp else 10.5.sp,
-                                            lineHeight = 12.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             textAlign = TextAlign.Center,
                                             maxLines = 1,
@@ -515,7 +569,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 4. Обязательства месяца: регулярные платежи + рассрочки и сплит рядом
+            // 5. Обязательные платежи и рассрочки
             if (mandatory.isNotEmpty() || depositInfos.isNotEmpty()) {
                 item(key = "timeline_and_bills") {
                     TimelineAndBillsCard(
@@ -545,71 +599,58 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
-            // 5. Последние записи (чековый реестр без дублирования названия категории в комментарии)
+            // 6. Последние операции (единый компонент OperationRowItem + переход в «История»)
             item(key = "recent_operations") {
-                Section("Последние записи") {
-                    if (recentOps.isEmpty()) {
-                        HelpText("В этом месяце пока нет записей. Нажмите «− Расход» или «+» внизу экрана.")
-                    } else {
-                        recentOps.forEachIndexed { idx, op ->
-                            if (idx > 0) AtelierDottedDivider()
-                            val amountColor = when (op.type) {
-                                OpType.INCOME -> incomeColor
-                                OpType.EXPENSE -> MaterialTheme.colorScheme.onSurface
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                            val sign = when (op.type) {
-                                OpType.INCOME -> "+"
-                                OpType.EXPENSE -> "−"
-                                else -> ""
-                            }
-                            val opDate = java.time.LocalDate.ofEpochDay(op.date)
-                            val shortDate = "${opDate.dayOfMonth.toString().padStart(2, '0')}.${opDate.monthValue.toString().padStart(2, '0')}"
-                            val cleanComment = op.comment.trim()
-                                .takeUnless { op.type != OpType.TRANSFER && it.equals(op.category.trim(), ignoreCase = true) }
-                                .orEmpty()
-                            Row(
-                                Modifier.fillMaxWidth().clickable { vm.edit(op) }.padding(vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(9.dp)
-                            ) {
-                                Text(
-                                    shortDate,
-                                    fontFamily = AtelierMonoFamily,
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                CategoryBadge(
-                                    categoryName = if (op.type == OpType.TRANSFER) "Перевод" else op.category.ifBlank { "Прочее" },
-                                    overrides = settings.categoryIcons,
-                                    size = 30.dp
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        if (op.type == OpType.TRANSFER) "Перевод: ${op.account} → ${op.destAccount}"
-                                        else op.category.ifBlank { "Без категории" },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (cleanComment.isNotBlank()) {
-                                        Text(
-                                            cleanComment,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AppRadius.cardShape,
+                    color = Sheet.glass(),
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    border = Sheet.cardBorder(),
+                    shadowElevation = Sheet.cardElevation()
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                "Последние операции",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                "Вся история ›",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { vm.selectTab(2) }
+                                    .padding(horizontal = 4.dp, vertical = 2.dp)
+                            )
+                        }
+                        if (recentOps.isEmpty()) {
+                            HelpText("В этом месяце пока нет операций. Нажмите «+» внизу экрана или выберите категорию выше.")
+                        } else {
+                            recentOps.forEachIndexed { idx, op ->
+                                if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.45f))
+                                val opDate = java.time.LocalDate.ofEpochDay(op.date)
+                                val shortDate = when (opDate) {
+                                    today -> "Сегодня"
+                                    today.minusDays(1) -> "Вчера"
+                                    else -> "${opDate.dayOfMonth} ${Fmt.shortMonth(opDate.monthValue).lowercase()}"
                                 }
-                                Spacer(Modifier.width(4.dp))
-                                Text(
-                                    if (hidden) money(op.amountCents, false) else sign + Fmt.money(op.amountCents, cur, false),
-                                    fontFamily = AtelierMonoFamily,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = amountColor
+                                OperationRow(
+                                    op = op,
+                                    currency = cur,
+                                    hidden = hidden,
+                                    iconOverrides = settings.categoryIcons,
+                                    isMandatory = op.id in md.mandatoryOpIds,
+                                    dateLabel = shortDate,
+                                    compact = true,
+                                    onClick = { vm.edit(op) }
                                 )
                             }
                         }
@@ -617,66 +658,7 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 }
             }
 
-            // 6. Аналитика месяца: структура расходов, сводка и график по дням
-            item(key = "spending_structure_and_forecast") {
-                SpendingStructureCard(
-                    md = md,
-                    snap = budgetSnap,
-                    today = today,
-                    iconOverrides = settings.categoryIcons,
-                    money = { c, dec -> money(c, dec) },
-                    paceComparison = monthState.paceComparison,
-                    allOps = ops,
-                    onCategoryClick = { vm.openCategoryOperations(it) }
-                )
-            }
-
-            item(key = "month_summary") {
-                val summaryIncome = if (budgetSnap.effectiveIncome > 0L) budgetSnap.effectiveIncome else md.summary.income
-                val monthNet = summaryIncome - md.summary.expense
-                val netText = if (hidden) money(monthNet, false)
-                else (if (monthNet > 0L) "+" else "") + Fmt.money(monthNet, cur, false)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AtelierMonoCaption(
-                        "Сводка · ${Fmt.monthTitle(ym)}",
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        StatCard("Доходы", money(summaryIncome, false), Modifier.weight(1f), Tone.INCOME, icon = AppIcons.ChartUp)
-                        StatCard("Расходы", money(md.summary.expense, false), Modifier.weight(1f), Tone.EXPENSE, icon = AppIcons.Expenses)
-                        StatCard(
-                            label = "Итог",
-                            value = netText,
-                            modifier = Modifier.weight(1f),
-                            tone = if (monthNet >= 0L) Tone.INCOME else Tone.EXPENSE,
-                            icon = AppIcons.Balance
-                        )
-                    }
-                }
-            }
-
-            if (!isModernStyle && (f.isCurrent || f.isPast) && f.spent > 0) {
-                item(key = "burn_chart") {
-                    Section("Как тратим по дням") {
-                        BurnChart(
-                            actual = f.cumulative,
-                            daysInMonth = f.daysInMonth,
-                            projectedEnd = if (f.isCurrent) f.projectedExpense else null,
-                            budget = md.budget,
-                            actualColor = MaterialTheme.colorScheme.primary,
-                            projectionColor = warnColor,
-                            budgetColor = expenseColor
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            Text("● факт", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
-                            if (f.isCurrent) Text("┅ прогноз", color = warnColor, fontSize = 12.sp)
-                            if (md.budget > 0) Text("┅ план", color = expenseColor, fontSize = 12.sp)
-                        }
-                    }
-                }
-            }
-
-            // 7. Капитал и задания
+            // 7. Капитал и накопления
             item(key = "accounts_and_savings_card") {
                 AccountsAndSavingsCard(
                     vm = vm,
@@ -690,6 +672,21 @@ fun HomeScreen(vm: BudgetViewModel, padding: PaddingValues) {
                 )
             }
 
+            // 8. Аналитика месяца (свёрнута по умолчанию — второй уровень информации)
+            item(key = "spending_structure_and_forecast") {
+                SpendingStructureCard(
+                    md = md,
+                    snap = budgetSnap,
+                    today = today,
+                    iconOverrides = settings.categoryIcons,
+                    money = { c, dec -> money(c, dec) },
+                    paceComparison = monthState.paceComparison,
+                    allOps = ops,
+                    onCategoryClick = { vm.openCategoryOperations(it) }
+                )
+            }
+
+            // 9. Геймификация (ненавязчивая, свёрнута по умолчанию)
             item(key = "gamification") {
                 val hasOpToday = todayOps.isNotEmpty() || markedNoSpend
                 val withinDailyLimit = hasOpToday && (budgetSnap.dailyLimit <= 0L || budgetSnap.spentToday <= budgetSnap.dailyLimit)

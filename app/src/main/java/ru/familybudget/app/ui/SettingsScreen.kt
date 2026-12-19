@@ -440,7 +440,7 @@ private fun MenuGroup(title: String, content: @Composable ColumnScope.() -> Unit
             modifier = Modifier.padding(horizontal = 8.dp)
         )
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = AppRadius.cardShape,
             color = Sheet.glass(),
             contentColor = MaterialTheme.colorScheme.onSurface,
             border = Sheet.cardBorder(),
@@ -469,10 +469,6 @@ private fun AtelierMenuItem(
     badgeColor: Color = accentColor,
     onClick: () -> Unit
 ) {
-    val dark = LocalAdaptiveDark.current
-    val chipBg = if (dark) Color(0xFF22211E) else Color(0xFFF4F2EC)
-    val chipBorder = if (dark) Color(0xFF34322C) else Color(0xFFE0DDD5)
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -483,9 +479,8 @@ private fun AtelierMenuItem(
     ) {
         Surface(
             modifier = Modifier.size(36.dp),
-            shape = RoundedCornerShape(10.dp),
-            color = chipBg,
-            border = BorderStroke(1.dp, chipBorder)
+            shape = AppRadius.smallShape,
+            color = Sheet.inset()
         ) {
             Box(contentAlignment = Alignment.Center) {
                 Icon(

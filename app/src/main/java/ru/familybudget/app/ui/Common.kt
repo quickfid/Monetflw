@@ -141,13 +141,13 @@ fun Section(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = AppRadius.cardShape,
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = Sheet.cardBorder(),
         shadowElevation = Sheet.cardElevation()
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(AppSpacing.lg), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -161,12 +161,10 @@ fun Section(
                     )
                 }
                 Text(
-                    title.uppercase(),
-                    fontFamily = AtelierMonoFamily,
-                    fontSize = 11.5.sp,
-                    letterSpacing = 0.8.sp,
+                    title,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             content()
@@ -174,7 +172,7 @@ fun Section(
     }
 }
 
-/** Компактная карточка показателя Thermal Atelier с табличными цифрами и чёткой 1dp рамкой. */
+/** Компактная карточка показателя с табличными цифрами и единым стилем поверхности. */
 @Composable
 fun StatCard(
     label: String,
@@ -192,10 +190,11 @@ fun StatCard(
     }
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
+        shape = AppRadius.mediumShape,
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Sheet.border())
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation()
     ) {
         Column(
             Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 10.dp),
@@ -211,14 +210,12 @@ fun StatCard(
                         imageVector = icon,
                         contentDescription = null,
                         tint = valueColor,
-                        modifier = Modifier.height(13.dp).width(13.dp)
+                        modifier = Modifier.height(14.dp).width(14.dp)
                     )
                 }
                 Text(
-                    label.uppercase(),
-                    fontFamily = AtelierMonoFamily,
-                    fontSize = 10.sp,
-                    letterSpacing = 0.5.sp,
+                    label,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     maxLines = 1
@@ -228,7 +225,7 @@ fun StatCard(
                 value,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (value.length > 13) 14.sp else 16.5.sp,
+                    fontSize = if (value.length > 13) 14.sp else 16.sp,
                     letterSpacing = (-0.25).sp
                 ),
                 color = valueColor,

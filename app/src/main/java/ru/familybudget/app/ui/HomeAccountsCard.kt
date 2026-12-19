@@ -164,9 +164,11 @@ internal fun AccountsAndSavingsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = AppRadius.cardShape,
         color = Sheet.glass(),
-        border = BorderStroke(1.dp, Sheet.border())
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation()
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),

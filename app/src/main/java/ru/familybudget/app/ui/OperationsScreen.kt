@@ -63,6 +63,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
     var filter by rememberSaveable { mutableStateOf(ALL) }
     var personFilter by rememberSaveable { mutableStateOf(ALL) }
     var query by rememberSaveable { mutableStateOf("") }
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
     var onlyDuplicates by rememberSaveable { mutableStateOf(false) }
     var hideMandatory by rememberSaveable { mutableStateOf(false) }
     var lastDeleted by remember { mutableStateOf<Operation?>(null) }
@@ -126,41 +127,103 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
 
     Box(Modifier.fillMaxSize().padding(padding)) {
     Column(Modifier.fillMaxSize()) {
-        // Закреплённая шапка: переключатель месяца в стиле Thermal Atelier
-        Box(
+        // Закреплённая шапка: переключатель месяца + кнопка сворачиваемого поиска
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)
+                .padding(start = AppSpacing.screenHorizontal, end = AppSpacing.screenHorizontal, top = 10.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             MonthSwitcher(
                 title = Fmt.monthTitle(ym),
                 onPrev = { vm.shiftMonth(-1) },
-                onNext = { vm.shiftMonth(1) }
+                onNext = { vm.shiftMonth(1) },
+                modifier = Modifier.weight(1f)
+            )
+            val searchActive = searchOpen || query.isNotBlank()
+            Surface(
+                shape = CircleShape,
+                color = if (searchActive) MaterialTheme.colorScheme.primaryContainer else Sheet.glass(),
+                contentColor = if (searchActive) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                border = Sheet.cardBorder(),
+                shadowElevation = Sheet.cardElevation(),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .clickable {
+                        if (searchActive) {
+                            query = ""
+                            searchOpen = false
+                        } else {
+                            searchOpen = true
+                        }
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (searchActive) AppIcons.Close else AppIcons.Search,
+                        contentDescription = if (searchActive) "Закрыть поиск" else "Поиск по операциям",
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+        }
+        androidx.compose.animation.AnimatedVisibility(visible = searchOpen || query.isNotBlank()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                leadingIcon = {
+                    Icon(
+                        imageVector = AppIcons.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                placeholder = { Text("Категория, комментарий, сумма…", maxLines = 1) },
+                singleLine = true,
+                shape = AppRadius.mediumShape,
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        androidx.compose.material3.IconButton(onClick = { query = "" }) {
+                            Icon(AppIcons.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
+                        }
+                    }
+                } else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AppSpacing.screenHorizontal, vertical = 4.dp)
             )
         }
     LazyColumn(
         Modifier.weight(1f).fillMaxWidth(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 136.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(
+            start = AppSpacing.screenHorizontal,
+            end = AppSpacing.screenHorizontal,
+            top = 4.dp,
+            bottom = AppSpacing.listBottomClearance
+        ),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // 1. Чистая карточка-сводка с полосой Топ-3 + «Другое»
+        // 1. Компактная сводка месяца + тонкая полоса топ-3 категорий
         item(key = "ops_summary") {
             val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
             val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = AppRadius.cardShape,
                 color = Sheet.glass(),
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border = Sheet.cardBorder(),
                 shadowElevation = Sheet.cardElevation()
             ) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text(
                                 if (hideMandatory) "Необязательные" else "Расходы",
                                 style = MaterialTheme.typography.labelSmall,
@@ -169,29 +232,29 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                             )
                             Text(
                                 money(filteredExp, false),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 17.sp,
-                                color = AppColors.expense(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 softWrap = false
                             )
                         }
                         if (filteredInc > 0L) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text("Доходы", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 Text(
                                     if (hidden) money(filteredInc, false) else "+${Fmt.money(filteredInc, cur, false)}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 17.sp,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.ExtraBold,
                                     color = AppColors.income(),
                                     maxLines = 1,
                                     softWrap = false
                                 )
                             }
                         }
-                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(1.dp)) {
                             Text("Операций", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                            Text("${list.size}", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, maxLines = 1, softWrap = false)
+                            Text("${list.size}", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
                         }
                     }
                     if (filteredExp > 0L) {
@@ -207,9 +270,9 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         val rest = (filteredExp - covered).coerceAtLeast(0L)
                         val otherColor = MaterialTheme.colorScheme.outlineVariant
                         if (topCatShares.isNotEmpty()) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 Row(
-                                    Modifier.fillMaxWidth().height(7.dp).clip(RoundedCornerShape(50)),
+                                    Modifier.fillMaxWidth().height(6.dp).clip(AppRadius.pillShape),
                                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     topCatShares.forEachIndexed { idx, (_, amt) ->
@@ -233,7 +296,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 androidx.compose.foundation.layout.FlowRow(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
                                 ) {
                                     topCatShares.forEachIndexed { idx, (name, amt) ->
                                         val pct = ((amt * 100L) / filteredExp).toInt().coerceAtLeast(1)
@@ -283,7 +346,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
             }
         }
 
-        // 2. Отдельная компактная панель поиска, вкладок типа и фильтров
+        // 2. Вкладки типа и фильтры
         item(key = "ops_filters") {
             val filteredExp = remember(list) { list.filter { it.type == OpType.EXPENSE }.sumOf { it.amountCents } }
             val filteredInc = remember(list) { list.filter { it.type == OpType.INCOME }.sumOf { it.amountCents } }
@@ -295,34 +358,12 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     OpType.TRANSFER to "Переводы"
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = AppIcons.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    placeholder = { Text("Поиск по операциям", maxLines = 1) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    trailingIcon = if (query.isNotEmpty()) {
-                        {
-                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
-                                Icon(AppIcons.Close, contentDescription = "Очистить", modifier = Modifier.size(16.dp))
-                            }
-                        }
-                    } else null,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Surface(
-                    shape = RoundedCornerShape(50),
+                    shape = AppRadius.pillShape,
                     color = Sheet.glass(),
-                    border = BorderStroke(1.dp, Sheet.border()),
+                    border = Sheet.cardBorder(),
+                    shadowElevation = Sheet.cardElevation(),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -552,11 +593,11 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         val pillColor = when {
                             hidden || dayTotal == 0L -> MaterialTheme.colorScheme.onSurfaceVariant
                             dayTotal > 0L -> AppColors.income()
-                            else -> AppColors.expense()
+                            else -> MaterialTheme.colorScheme.onSurface
                         }
                         Surface(
-                            shape = RoundedCornerShape(50),
-                            color = if (hidden || dayTotal == 0L) Sheet.inset() else pillColor.copy(alpha = 0.12f)
+                            shape = AppRadius.pillShape,
+                            color = if (hidden || dayTotal <= 0L) Sheet.inset() else pillColor.copy(alpha = 0.12f)
                         ) {
                             Text(
                                 dayTotalText,
@@ -568,7 +609,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         }
                     }
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = AppRadius.cardShape,
                         color = Sheet.glass(),
                         contentColor = MaterialTheme.colorScheme.onSurface,
                         border = Sheet.cardBorder(),
@@ -578,7 +619,7 @@ fun OperationsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                         Column(Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                             dayOps.forEachIndexed { idx, op ->
                                 key(op.id) {
-                                    if (idx > 0) AtelierDottedDivider()
+                                    if (idx > 0) HorizontalDivider(color = Sheet.border().copy(alpha = 0.45f))
                                     SwipeableOperationRow(
                                         op = op,
                                         currency = cur,

@@ -189,16 +189,16 @@ internal fun HomeHeroBudgetCard(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(AppSpacing.md)
     ) {
-        // Компактная строка периода и статуса над картой — разгружает главный блок
+        // Компактная строка периода и статуса темпа
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(50),
+                shape = AppRadius.pillShape,
                 color = Sheet.glass(),
                 contentColor = ink,
                 border = Sheet.cardBorder(),
@@ -207,16 +207,16 @@ internal fun HomeHeroBudgetCard(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     Box(
                         modifier = Modifier
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onPrevMonth)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .clickable(onClick = onPrevMonth),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(AppIcons.ChevronLeft, contentDescription = "Предыдущий месяц", tint = muted, modifier = Modifier.size(15.dp))
+                        Icon(AppIcons.ChevronLeft, contentDescription = "Предыдущий месяц", tint = muted, modifier = Modifier.size(16.dp))
                     }
                     Text(
                         Fmt.monthTitle(ym),
@@ -227,22 +227,26 @@ internal fun HomeHeroBudgetCard(
                     )
                     Box(
                         modifier = Modifier
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .clickable(onClick = onNextMonth)
-                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                            .clickable(onClick = onNextMonth),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(AppIcons.ChevronRight, contentDescription = "Следующий месяц", tint = muted, modifier = Modifier.size(15.dp))
+                        Icon(AppIcons.ChevronRight, contentDescription = "Следующий месяц", tint = muted, modifier = Modifier.size(16.dp))
                     }
                 }
             }
 
             Surface(
-                shape = RoundedCornerShape(50),
-                color = stampColor.copy(alpha = if (isDark) 0.18f else 0.12f)
+                shape = AppRadius.pillShape,
+                color = stampColor.copy(alpha = if (isDark) 0.18f else 0.11f)
             ) {
+                val paceSuffix = if (paceComparison != null) {
+                    val pctInt = paceComparison.deltaPercent.roundToInt()
+                    if (pctInt != 0) " · ${if (pctInt > 0) "+" else ""}$pctInt%" else ""
+                } else ""
                 Text(
-                    stampLabel,
+                    "$stampLabel$paceSuffix",
                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
@@ -252,557 +256,464 @@ internal fun HomeHeroBudgetCard(
             }
         }
 
-        val ticketShape = RoundedCornerShape(24.dp)
+        // 1. Главная карточка свободного остатка (спокойная поверхность без лишнего шума)
         Surface(
-            shape = ticketShape,
-            color = AppColors.heroBaseColor(),
+            shape = AppRadius.cardShape,
+            color = Sheet.glass(),
             contentColor = onHero,
-            border = BorderStroke(1.dp, Sheet.border()),
+            border = Sheet.cardBorder(),
             shadowElevation = Sheet.cardElevation(),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(ticketShape)
+                .clip(AppRadius.cardShape)
                 .combinedClickable(
                     onClick = {},
                     onLongClick = { onEditHero() }
                 )
         ) {
-            Box(Modifier.fillMaxWidth().background(heroBg)) {
-                HeroCardWavePattern(
-                    accentColor = heroAccent,
-                    isDarkSurface = isDark,
-                    modifier = Modifier.matchParentSize()
-                )
-                Column(Modifier.fillMaxWidth()) {
-                    // Верхняя секция: подпись + доход справа, крупная цифра остатка и плавный график
-                    Column(
-                        Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        when {
+                            reserveActive -> "Свободно сверх подушки ⓘ"
+                            snap.monthlyLimit > 0L -> "Свободно до конца месяца ⓘ"
+                            else -> "Потрачено за месяц ⓘ"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = onHeroMuted,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                val baseLine = if (snap.effectiveIncome > 0L) {
+                                    val interestNote = if (!settings.excludeInterestFromIncome && md.depositInterestCents > 0L) {
+                                        "\n(включая % по вкладам: +${money(md.depositInterestCents, false)})"
+                                    } else ""
+                                    "Доход месяца: ${money(snap.effectiveIncome, false)}$interestNote"
+                                } else {
+                                    "План трат на месяц: ${money(md.budget, false)}"
+                                }
+                                val cushionLine = if (reserveActive) {
+                                    "\n− В подушку (${activeStrategy.name}): ${money(activeStrategy.achievableCents, false)}\n= Свободно сверх подушки: ${money(effectiveRemainingMonth, false)}"
+                                } else ""
+                                limitHint = "Прозрачный расчёт на месяц:\n\n" +
+                                    "$baseLine\n" +
+                                    "− Обязательные платежи: ${money(snap.mandatoryTotal, false)}\n" +
+                                    "= Свободный бюджет: ${money(snap.monthlyLimit, false)}\n" +
+                                    "− Потрачено свободных: ${money(snap.spentMonth, false)}\n" +
+                                    "= Осталось: ${money(snap.remainingMonth, false)}$cushionLine"
+                            }
+                            .padding(vertical = 2.dp)
+                    )
+                    if (snap.effectiveIncome > 0L) {
+                        Text(
+                            "Доход ${money(snap.effectiveIncome, false)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = onHeroMuted,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                val targetHeroCents = if (snap.monthlyLimit > 0L) effectiveRemainingMonth else snap.spentMonth
+                var displayedHeroCents by remember { mutableStateOf(targetHeroCents) }
+                val animProgress = remember { androidx.compose.animation.core.Animatable(1f) }
+                LaunchedEffect(targetHeroCents) {
+                    val start = displayedHeroCents
+                    if (start != targetHeroCents) {
+                        animProgress.snapTo(0f)
+                        animProgress.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing)) {
+                            displayedHeroCents = start + ((targetHeroCents - start).toDouble() * value.toDouble()).toLong()
+                        }
+                        displayedHeroCents = targetHeroCents
+                    }
+                }
+                val heroFormatted = money(displayedHeroCents, false)
+                val curSymbol = settings.currency
+                val mainColor = if (snap.monthlyLimit > 0L && effectiveRemainingMonth < 0L) alertColor else onHero
+                val heroAnnotated = remember(heroFormatted, curSymbol, mainColor, onHeroMuted) {
+                    androidx.compose.ui.text.buildAnnotatedString {
+                        val idx = heroFormatted.lastIndexOf(curSymbol)
+                        if (idx > 0 && curSymbol.isNotEmpty()) {
+                            append(heroFormatted.substring(0, idx))
+                            pushStyle(
+                                androidx.compose.ui.text.SpanStyle(
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = onHeroMuted
+                                )
+                            )
+                            append(heroFormatted.substring(idx))
+                            pop()
+                        } else {
+                            append(heroFormatted)
+                        }
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .clip(AppRadius.smallShape)
+                            .clickable { onEditHero() }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            heroAnnotated,
+                            style = MaterialTheme.typography.displaySmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = mainColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = AppIcons.Edit,
+                            contentDescription = "Редактировать бюджет",
+                            tint = onHeroMuted.copy(alpha = 0.65f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Surface(
+                        shape = AppRadius.pillShape,
+                        color = if (settings.homeChartExpanded) heroAccent.copy(alpha = if (isDark) 0.22f else 0.12f) else Sheet.inset(),
+                        modifier = Modifier
+                            .clip(AppRadius.pillShape)
+                            .clickable { vm.setHomeChartExpanded(!settings.homeChartExpanded) }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.ChartUp,
+                                contentDescription = "График трат",
+                                tint = if (settings.homeChartExpanded) heroAccent else onHeroMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                if (settings.homeChartExpanded) "Скрыть" else "График",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (settings.homeChartExpanded) heroAccent else onHeroMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                if (snap.monthlyLimit > 0L) {
+                    val mandatoryPart = if (snap.mandatoryTotal > 0L) " · обяз. ${money(snap.mandatoryTotal, false)}" else ""
+                    Text(
+                        "Потрачено ${money(snap.spentMonth, false)} из ${money(snap.monthlyLimit, false)}$mandatoryPart",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = onHeroMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Полоса прогресса с риской темпа или раскрытый график
+                if (!settings.homeChartExpanded && snap.monthlyLimit > 0L) {
+                    val daysInMonth = ym.lengthOfMonth().coerceAtLeast(1)
+                    val paceTick = if (isCurrentMonth) (today.dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.03f, 0.97f) else null
+                    val barColor = if (snap.usedPercent > 100.0) alertColor else MaterialTheme.colorScheme.primary
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        GlowProgressBar(
+                            progress = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
+                            color = barColor,
+                            trackColor = Sheet.inset(),
+                            height = 6.dp,
+                            paceRatio = paceTick
+                        )
+                        if (isCurrentMonth) {
+                            val elapsedPct = ((today.dayOfMonth.toDouble() / daysInMonth.toDouble()) * 100.0).roundToInt()
                             Row(
                                 Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    when {
-                                        reserveActive -> "Свободно сверх подушки ⓘ"
-                                        snap.monthlyLimit > 0L -> "Свободный остаток ⓘ"
-                                        else -> "Потрачено за месяц ⓘ"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = onHeroMuted,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable {
-                                            val baseLine = if (snap.effectiveIncome > 0L) {
-                                                val interestNote = if (!settings.excludeInterestFromIncome && md.depositInterestCents > 0L) {
-                                                    "\n(включая % по вкладам: +${money(md.depositInterestCents, false)})"
-                                                } else ""
-                                                "Доход месяца: ${money(snap.effectiveIncome, false)}$interestNote"
-                                            } else {
-                                                "План трат на месяц: ${money(md.budget, false)}"
-                                            }
-                                            val cushionLine = if (reserveActive) {
-                                                "\n− В подушку (${activeStrategy.name}): ${money(activeStrategy.achievableCents, false)}\n= Свободно сверх подушки: ${money(effectiveRemainingMonth, false)}"
-                                            } else ""
-                                            limitHint = "Прозрачный расчёт на месяц:\n\n" +
-                                                "$baseLine\n" +
-                                                "− Обязательные платежи: ${money(snap.mandatoryTotal, false)}\n" +
-                                                "= Свободный бюджет: ${money(snap.monthlyLimit, false)}\n" +
-                                                "− Потрачено свободных: ${money(snap.spentMonth, false)}\n" +
-                                                "= Осталось: ${money(snap.remainingMonth, false)}$cushionLine"
-                                        }
-                                        .padding(vertical = 2.dp)
+                                    "${BudgetControl.formatPercent(snap.usedPercent)} бюджета",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = barColor,
+                                    maxLines = 1
                                 )
-                                if (snap.effectiveIncome > 0L) {
-                                    Text(
-                                        "Доход ${money(snap.effectiveIncome, false)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = onHeroMuted,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-
-                            val targetHeroCents = if (snap.monthlyLimit > 0L) effectiveRemainingMonth else snap.spentMonth
-                            var displayedHeroCents by remember { mutableStateOf(targetHeroCents) }
-                            val animProgress = remember { androidx.compose.animation.core.Animatable(1f) }
-                            LaunchedEffect(targetHeroCents) {
-                                val start = displayedHeroCents
-                                if (start != targetHeroCents) {
-                                    animProgress.snapTo(0f)
-                                    animProgress.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing)) {
-                                        displayedHeroCents = start + ((targetHeroCents - start).toDouble() * value.toDouble()).toLong()
-                                    }
-                                    displayedHeroCents = targetHeroCents
-                                }
-                            }
-                            val heroFormatted = money(displayedHeroCents, false)
-                            val curSymbol = settings.currency
-                            val mainColor = if (snap.monthlyLimit > 0L && effectiveRemainingMonth < 0L) alertColor else onHero
-                            val heroAnnotated = remember(heroFormatted, curSymbol, mainColor, onHeroMuted) {
-                                androidx.compose.ui.text.buildAnnotatedString {
-                                    val idx = heroFormatted.lastIndexOf(curSymbol)
-                                    if (idx > 0 && curSymbol.isNotEmpty()) {
-                                        append(heroFormatted.substring(0, idx))
-                                        pushStyle(
-                                            androidx.compose.ui.text.SpanStyle(
-                                                fontSize = 22.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = onHeroMuted
-                                            )
-                                        )
-                                        append(heroFormatted.substring(idx))
-                                        pop()
-                                    } else {
-                                        append(heroFormatted)
-                                    }
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f, fill = false)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .clickable { onEditHero() }
-                                        .padding(vertical = 1.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        heroAnnotated,
-                                        style = MaterialTheme.typography.displaySmall,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = mainColor,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Icon(
-                                        imageVector = AppIcons.Edit,
-                                        contentDescription = "Редактировать бюджет",
-                                        tint = onHeroMuted.copy(alpha = 0.75f),
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                                Surface(
-                                    shape = RoundedCornerShape(50),
-                                    color = if (settings.homeChartExpanded) heroAccent.copy(alpha = if (isDark) 0.22f else 0.14f) else Sheet.inset(),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (settings.homeChartExpanded) heroAccent.copy(alpha = 0.45f) else Sheet.border()
-                                    ),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .clickable { vm.setHomeChartExpanded(!settings.homeChartExpanded) }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = AppIcons.ChartUp,
-                                            contentDescription = "График трат",
-                                            tint = if (settings.homeChartExpanded) heroAccent else onHeroMuted,
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            if (settings.homeChartExpanded) "Скрыть" else "График",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (settings.homeChartExpanded) heroAccent else onHeroMuted,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-
-                            if (snap.monthlyLimit > 0L) {
-                                val mandatoryPart = if (snap.mandatoryTotal > 0L) " · обяз. ${money(snap.mandatoryTotal, false)}" else ""
-                                val pctPart = if (settings.homeChartExpanded) " (${BudgetControl.formatPercent(snap.usedPercent)})" else ""
                                 Text(
-                                    "Потрачено ${money(snap.spentMonth, false)} из ${money(snap.monthlyLimit, false)}$pctPart$mandatoryPart",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    "${today.dayOfMonth} ${Fmt.shortMonth(ym.monthValue).lowercase()} · $elapsedPct% месяца",
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = onHeroMuted,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                val dayTopCategories = remember(md.ops, ym) {
+                    val count = ym.lengthOfMonth().coerceIn(28, 31)
+                    val byDay = Array(count) { HashMap<String, Long>() }
+                    md.ops.forEach { op ->
+                        if (op.type == ru.familybudget.app.data.OpType.EXPENSE && op.mandatoryId == null) {
+                            val d = LocalDate.ofEpochDay(op.date)
+                            if (YearMonth.from(d) == ym) {
+                                val idx = d.dayOfMonth - 1
+                                if (idx in 0 until count) {
+                                    val catName = op.category.trim().ifBlank { "Прочее" }
+                                    byDay[idx][catName] = (byDay[idx][catName] ?: 0L) + op.amountCents
+                                }
+                            }
+                        }
+                    }
+                    byDay.map { m -> m.maxByOrNull { it.value }?.key.orEmpty() }
+                }
+
+                AnimatedVisibility(
+                    visible = settings.homeChartExpanded,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(240)),
+                    exit = fadeOut(tween(160)) + shrinkVertically(tween(200))
+                ) {
+                    SmoothSpendAreaChart(
+                        dailyCents = dailyExpenses,
+                        daysInMonth = ym.lengthOfMonth(),
+                        todayDay = today.dayOfMonth,
+                        isCurrentMonth = isCurrentMonth,
+                        isPastMonth = isPastMonth,
+                        lineColor = heroAccent,
+                        dailyLimitCents = effectiveDailyLimit,
+                        dayTopCategories = dayTopCategories,
+                        monthShortName = Fmt.shortMonth(ym.monthValue),
+                        formatMoney = { cents -> money(cents, false) }
+                    )
+                }
+
+                if (snap.status == BudgetPaceStatus.ABOVE_PACE || snap.status == BudgetPaceStatus.RISK || snap.status == BudgetPaceStatus.EXCEEDED) {
+                    Text(
+                        snap.status.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = stampColor
+                    )
+                }
+            }
+        }
+
+        // 2. Две просторные карточки ключевых ориентиров: «Доступно сегодня» + «На 7 дней»
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(AppSpacing.md)
+        ) {
+            val todayVal = effectiveTodayVal
+            Surface(
+                shape = AppRadius.cardShape,
+                color = Sheet.glass(),
+                contentColor = onHero,
+                border = Sheet.cardBorder(),
+                shadowElevation = Sheet.cardElevation(),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(AppRadius.cardShape)
+                    .clickable {
+                        val reserveNote = if (reserveActive) {
+                            "\n\nУчтён резерв на подушку (${activeStrategy.name}: ${money(activeStrategy.achievableCents, false)})."
+                        } else ""
+                        limitHint = "Осталось на сегодня = Дневной лимит (${money(effectiveDailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(effectiveTomorrowLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) отложены отдельно.$reserveNote"
+                    }
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        when {
+                            !snap.isCurrentMonth -> "Ориентир в день"
+                            todayVal < 0L -> "Сверх дня ⓘ"
+                            else -> "Доступно сегодня ⓘ"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onHeroMuted,
+                        maxLines = 1
+                    )
+                    Text(
+                        if (snap.monthlyLimit > 0L) money(todayVal, false) else "—",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (snap.isCurrentMonth && todayVal < 0L) alertColor else onHero,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        when {
+                            !snap.isCurrentMonth || snap.monthlyLimit <= 0L -> "на ${snap.daysLeft} дн."
+                            reserveActive -> "лимит ${money(effectiveDailyLimit, false)}"
+                            snap.spentToday > 0L -> "потрачено ${money(snap.spentToday, false)}"
+                            else -> "из ${money(effectiveDailyLimit, false)}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onHeroMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                shape = AppRadius.cardShape,
+                color = Sheet.glass(),
+                contentColor = onHero,
+                border = Sheet.cardBorder(),
+                shadowElevation = Sheet.cardElevation(),
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(AppRadius.cardShape)
+                    .clickable {
+                        limitHint = "Ориентир на ${snap.weekDaysCount} дн. — пропорциональная доля текущего остатка месяца (${money(effectiveRemainingMonth.coerceAtLeast(0L), false)} ÷ ${snap.daysLeft.coerceAtLeast(1)} дн. × ${snap.weekDaysCount}).\n\nЗавтрашний дневной ориентир: ${money(effectiveTomorrowLimit, false)}/д."
+                    }
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        "На ${snap.weekDaysCount} дн. ⓘ",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onHeroMuted,
+                        maxLines = 1
+                    )
+                    Text(
+                        if (snap.monthlyLimit > 0L) money(effectiveWeeklyLimit, false) else "—",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (snap.monthlyLimit > 0L) onHero else onHeroMuted,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        when {
+                            snap.monthlyLimit <= 0L -> "нет плана"
+                            snap.isCurrentMonth && snap.daysLeft > 1 -> "завтра ${money(effectiveTomorrowLimit, false)}/д"
+                            else -> "до конца месяца"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = onHeroMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // 3. Компактная строка стратегии подушки
+        if (!isPastMonth) {
+            val dotColor = when (activeStrategy.pace) {
+                BudgetControl.SavingsStrategyPace.ON_TRACK,
+                BudgetControl.SavingsStrategyPace.REALISTIC -> okColor
+                BudgetControl.SavingsStrategyPace.SLOW_DOWN -> warnColor
+                BudgetControl.SavingsStrategyPace.STRICT -> alertColor
+            }
+            Surface(
+                shape = AppRadius.mediumShape,
+                color = Sheet.glass(),
+                border = Sheet.cardBorder(),
+                shadowElevation = Sheet.cardElevation(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(AppRadius.mediumShape)
+                    .clickable { showStrategySheet = true }
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(okColor.copy(alpha = if (isDark) 0.18f else 0.11f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Shield,
+                                contentDescription = "Стратегия подушки",
+                                tint = okColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    "Подушка · ${activeStrategy.name}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = onHero,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                        }
-
-                        // Компактная полоска прогресса (когда график свёрнут) или интерактивный график по тапу
-                        if (!settings.homeChartExpanded && snap.monthlyLimit > 0L) {
-                            val daysInMonth = ym.lengthOfMonth().coerceAtLeast(1)
-                            val paceTick = if (isCurrentMonth) (today.dayOfMonth.toFloat() / daysInMonth.toFloat()).coerceIn(0.03f, 0.97f) else null
-                            val barColor = if (snap.usedPercent > 100.0) alertColor else heroAccent
-                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                GlowProgressBar(
-                                    progress = (snap.usedPercent / 100.0).toFloat().coerceIn(0f, 1f),
-                                    color = barColor,
-                                    trackColor = Sheet.inset(),
-                                    height = 7.dp,
-                                    paceRatio = paceTick
+                                Box(
+                                    Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
                                 )
-                                if (isCurrentMonth) {
-                                    val elapsedPct = ((today.dayOfMonth.toDouble() / daysInMonth.toDouble()) * 100.0).roundToInt()
-                                    Row(
-                                        Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            "Расходы ${BudgetControl.formatPercent(snap.usedPercent)}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = barColor,
-                                            maxLines = 1
-                                        )
-                                        Text(
-                                            "● ${today.dayOfMonth} ${Fmt.shortMonth(ym.monthValue).lowercase()} · $elapsedPct% месяца",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = onHeroMuted,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
                             }
-                        }
-
-                        val dayTopCategories = remember(md.ops, ym) {
-                            val count = ym.lengthOfMonth().coerceIn(28, 31)
-                            val byDay = Array(count) { HashMap<String, Long>() }
-                            md.ops.forEach { op ->
-                                if (op.type == ru.familybudget.app.data.OpType.EXPENSE && op.mandatoryId == null) {
-                                    val d = LocalDate.ofEpochDay(op.date)
-                                    if (YearMonth.from(d) == ym) {
-                                        val idx = d.dayOfMonth - 1
-                                        if (idx in 0 until count) {
-                                            val catName = op.category.trim().ifBlank { "Прочее" }
-                                            byDay[idx][catName] = (byDay[idx][catName] ?: 0L) + op.amountCents
-                                        }
-                                    }
-                                }
-                            }
-                            byDay.map { m -> m.maxByOrNull { it.value }?.key.orEmpty() }
-                        }
-
-                        AnimatedVisibility(
-                            visible = settings.homeChartExpanded,
-                            enter = fadeIn(tween(220)) + expandVertically(tween(240)),
-                            exit = fadeOut(tween(160)) + shrinkVertically(tween(200))
-                        ) {
-                            SmoothSpendAreaChart(
-                                dailyCents = dailyExpenses,
-                                daysInMonth = ym.lengthOfMonth(),
-                                todayDay = today.dayOfMonth,
-                                isCurrentMonth = isCurrentMonth,
-                                isPastMonth = isPastMonth,
-                                lineColor = heroAccent,
-                                dailyLimitCents = effectiveDailyLimit,
-                                dayTopCategories = dayTopCategories,
-                                monthShortName = Fmt.shortMonth(ym.monthValue),
-                                formatMoney = { cents -> money(cents, false) }
+                            Text(
+                                if (snap.monthlyLimit > 0L && snap.remainingMonth > 0L) {
+                                    "Цель: +${money(activeStrategy.achievableCents, false)}/мес · до ${money(activeStrategy.dailyTargetCents, false)}/д"
+                                } else {
+                                    "Нажмите, чтобы выбрать стратегию накоплений"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = onHeroMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-
-                    // Нижняя секция: лёгкий островок с 3 метриками + компактная строка «Подушка»
-                    Column(
-                        Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 0.dp, bottom = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = Sheet.inset().copy(alpha = if (isDark) 0.72f else 0.78f),
-                            contentColor = onHero,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                val todayVal = effectiveTodayVal
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            val reserveNote = if (reserveActive) {
-                                                "\n\nУчтён резерв на подушку (${activeStrategy.name}: ${money(activeStrategy.achievableCents, false)})."
-                                            } else ""
-                                            limitHint = "Осталось на сегодня = Дневной лимит (${money(effectiveDailyLimit, false)}) − Потрачено сегодня (${money(snap.spentToday, false)}).\n\nС завтрашнего дня лимит пересчитается на ${money(effectiveTomorrowLimit, false)}/день с учётом всех сегодняшних трат.\n\nОбязательные платежи (${money(snap.mandatoryTotal, false)}) отложены отдельно.$reserveNote"
-                                        }
-                                        .padding(end = 6.dp, top = 2.dp, bottom = 2.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        when {
-                                            !snap.isCurrentMonth -> "В день"
-                                            todayVal < 0L -> "Сверх дня ⓘ"
-                                            else -> "Сегодня ⓘ"
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = onHeroMuted,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        if (snap.monthlyLimit > 0L) money(todayVal, false) else "—",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (snap.isCurrentMonth && todayVal < 0L) alertColor else onHero,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    if (snap.isCurrentMonth && snap.monthlyLimit > 0L) {
-                                        Text(
-                                            when {
-                                                reserveActive -> "лимит ${money(effectiveDailyLimit, false)}"
-                                                snap.spentToday > 0L -> "траты ${money(snap.spentToday, false)}"
-                                                else -> "из ${money(effectiveDailyLimit, false)}"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = onHeroMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-
-                                Box(
-                                    Modifier
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                        .width(1.dp)
-                                        .height(40.dp)
-                                        .background(onHeroDivider)
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable {
-                                            limitHint = "Ориентир на ${snap.weekDaysCount} дн. — пропорциональная доля текущего остатка месяца (${money(effectiveRemainingMonth.coerceAtLeast(0L), false)} ÷ ${snap.daysLeft.coerceAtLeast(1)} дн. × ${snap.weekDaysCount}).\n\nЗавтрашний дневной ориентир: ${money(effectiveTomorrowLimit, false)}/д."
-                                        }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text("На ${snap.weekDaysCount} дн. ⓘ", style = MaterialTheme.typography.labelSmall, color = onHeroMuted, maxLines = 1)
-                                    Text(
-                                        if (snap.monthlyLimit > 0L) money(effectiveWeeklyLimit, false) else "—",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        color = if (snap.monthlyLimit > 0L) onHero else onHeroMuted,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Text(
-                                        when {
-                                            snap.monthlyLimit <= 0L -> "нет плана"
-                                            snap.isCurrentMonth && snap.daysLeft > 1 -> "завтра ${money(effectiveTomorrowLimit, false)}"
-                                            else -> "до конца мес."
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = onHeroMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-
-                                Box(
-                                    Modifier
-                                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                                        .width(1.dp)
-                                        .height(40.dp)
-                                        .background(onHeroDivider)
-                                )
-
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(start = 6.dp, top = 2.dp, bottom = 2.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    if (paceComparison != null) {
-                                        val pctInt = paceComparison.deltaPercent.roundToInt()
-                                        val isBetter = paceComparison.deltaCents <= 0L
-                                        Text("К ${Fmt.shortMonth(paceComparison.prevYm.monthValue)}", style = MaterialTheme.typography.labelSmall, color = onHeroMuted, maxLines = 1)
-                                        Text(
-                                            "${if (pctInt > 0) "+" else ""}$pctInt%",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (isBetter) okColor else alertColor,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                        Text(
-                                            if (isBetter) "экономнее" else "быстрее",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = onHeroMuted,
-                                            maxLines = 1
-                                        )
-                                    } else {
-                                        Text("Вклады", style = MaterialTheme.typography.labelSmall, color = onHeroMuted, maxLines = 1)
-                                        Text(
-                                            if (depositInfos.isNotEmpty()) money(savings, false) else "—",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = if (depositInfos.isNotEmpty()) savingsColor else onHeroMuted,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                        Text(
-                                            if (expectedInterest > 0L) "+${money(expectedInterest, false)}/м" else "накопления",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = onHeroMuted,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Компактная кликабельная строка «Подушка» — открывает выбор стратегии накоплений
-                        if (!isPastMonth) {
-                            val dotColor = when (activeStrategy.pace) {
-                                BudgetControl.SavingsStrategyPace.ON_TRACK,
-                                BudgetControl.SavingsStrategyPace.REALISTIC -> okColor
-                                BudgetControl.SavingsStrategyPace.SLOW_DOWN -> warnColor
-                                BudgetControl.SavingsStrategyPace.STRICT -> alertColor
-                            }
-                            Surface(
-                                shape = RoundedCornerShape(16.dp),
-                                color = okColor.copy(alpha = if (isDark) 0.13f else 0.08f),
-                                border = BorderStroke(1.dp, okColor.copy(alpha = if (isDark) 0.28f else 0.22f)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable { showStrategySheet = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        modifier = Modifier.weight(1f).padding(end = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(30.dp)
-                                                .clip(CircleShape)
-                                                .background(okColor.copy(alpha = if (isDark) 0.22f else 0.15f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = AppIcons.Shield,
-                                                contentDescription = "Стратегия подушки",
-                                                tint = okColor,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
-                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Text(
-                                                    "Подушка · ${activeStrategy.name}",
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = onHero,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Box(
-                                                    Modifier
-                                                        .size(7.dp)
-                                                        .clip(CircleShape)
-                                                        .background(dotColor)
-                                                )
-                                            }
-                                            Text(
-                                                if (snap.monthlyLimit > 0L && snap.remainingMonth > 0L) {
-                                                    "Цель дня: до ${money(activeStrategy.dailyTargetCents, false)} → +${money(activeStrategy.achievableCents, false)}/мес"
-                                                } else {
-                                                    "Нажмите, чтобы выбрать стратегию накоплений"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = onHeroMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Text(
-                                            "${activeStrategy.targetPercent}%",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            color = okColor,
-                                            maxLines = 1
-                                        )
-                                        Icon(
-                                            imageVector = AppIcons.ChevronRight,
-                                            contentDescription = "Выбрать стратегию",
-                                            tint = onHeroMuted,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (snap.status == BudgetPaceStatus.ABOVE_PACE || snap.status == BudgetPaceStatus.RISK || snap.status == BudgetPaceStatus.EXCEEDED) {
-                            Text(
-                                snap.status.message,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = stampColor,
-                                modifier = Modifier.padding(horizontal = 4.dp)
-                            )
-                        }
-
-                        // Компактный футер вкладов (только когда правая колонка занята сравнением темпа)
-                        if (paceComparison != null && depositInfos.isNotEmpty()) {
-                            val interestPart = if (expectedInterest > 0) " (+${money(expectedInterest, false)}/м)" else ""
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = AppIcons.Bank,
-                                    contentDescription = null,
-                                    tint = savingsColor,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Box(Modifier.width(5.dp))
-                                Text(
-                                    "${money(savings, false)}$interestPart",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = savingsColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        Text(
+                            "${activeStrategy.targetPercent}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = okColor,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = AppIcons.ChevronRight,
+                            contentDescription = "Выбрать стратегию",
+                            tint = onHeroMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
             }

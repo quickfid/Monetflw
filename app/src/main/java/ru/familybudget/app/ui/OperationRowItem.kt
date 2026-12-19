@@ -111,48 +111,68 @@ internal fun SwipeableOperationRow(
             }
         },
         content = {
-            OperationRow(op, currency, hidden, iconOverrides, isPossibleDuplicate, isMandatory, onClick)
+            OperationRow(
+                op = op,
+                currency = currency,
+                hidden = hidden,
+                iconOverrides = iconOverrides,
+                isPossibleDuplicate = isPossibleDuplicate,
+                isMandatory = isMandatory,
+                onClick = onClick
+            )
         }
     )
 }
 
 @Composable
-private fun OperationRow(
+internal fun OperationRow(
     op: Operation,
     currency: String,
     hidden: Boolean,
     iconOverrides: Map<String, String>,
-    isPossibleDuplicate: Boolean,
-    isMandatory: Boolean,
+    isPossibleDuplicate: Boolean = false,
+    isMandatory: Boolean = false,
+    dateLabel: String? = null,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     val transfer = op.type == OpType.TRANSFER
     val title = if (transfer) "Перевод: ${op.account} → ${op.destAccount}" else op.category.ifBlank { "Без категории" }
     val cleanComment = cleanOperationComment(op.comment, op.category, transfer)
-    val subtitle = listOf(
-        cleanComment,
-        op.person,
-        if (transfer) "" else op.account
-    ).filter { it.isNotBlank() }.distinct().joinToString(" · ")
+    val subtitleParts = if (compact) {
+        listOf(cleanComment, dateLabel.orEmpty())
+    } else {
+        listOf(
+            cleanComment,
+            op.person,
+            if (transfer) "" else op.account,
+            dateLabel.orEmpty()
+        )
+    }
+    val subtitle = subtitleParts.filter { it.isNotBlank() }.distinct().joinToString(" · ")
+    // Обычные расходы — нейтральным цветом текста (красный остаётся для перерасхода и предупреждений).
     val color = when (op.type) {
         OpType.INCOME -> AppColors.income()
-        OpType.EXPENSE -> AppColors.expense()
-        else -> MaterialTheme.colorScheme.onSurface
+        OpType.EXPENSE -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
     val sign = when (op.type) {
         OpType.INCOME -> "+"
         OpType.EXPENSE -> "−"
-        else -> ""
+        else -> "⇄ "
     }
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = if (compact) 8.dp else 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         CategoryBadge(
             categoryName = if (transfer) "Перевод" else op.category.ifBlank { "Прочее" },
             overrides = iconOverrides,
-            size = 36.dp
+            size = if (compact) 34.dp else 36.dp
         )
         Column(Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(
@@ -161,7 +181,8 @@ private fun OperationRow(
             ) {
                 Text(
                     title,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -178,10 +199,9 @@ private fun OperationRow(
             if (subtitle.isNotEmpty()) {
                 Text(
                     subtitle,
-                    fontSize = 12.sp,
-                    lineHeight = 15.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = if (compact) 1 else 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -198,7 +218,7 @@ private fun OperationRow(
                     )
                     Text(
                         "Возможный дубль · свайп влево чтобы удалить",
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = AppColors.expense()
                     )
@@ -207,8 +227,9 @@ private fun OperationRow(
         }
         Text(
             if (hidden) "•••• $currency" else sign + Fmt.money(op.amountCents, currency, false),
+            style = MaterialTheme.typography.bodyMedium,
             color = color,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false
         )

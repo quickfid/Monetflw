@@ -154,9 +154,9 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                     "На ${money(abs(paceComparison.deltaCents))} $dir$pctText, чем в $prevLabel к ${paceComparison.comparedDay}-му"
                 }
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = AppRadius.cardShape,
                     color = toneColor.copy(alpha = 0.11f),
-                    border = BorderStroke(1.dp, toneColor.copy(alpha = 0.28f)),
+                    border = BorderStroke(1.dp, toneColor.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -229,7 +229,7 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { vm.openCategoryOperations(s.name) }
-                                .padding(vertical = 3.dp),
+                                .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(Modifier.size(10.dp).background(AppColors.chart[i % AppColors.chart.size], CircleShape))
@@ -240,11 +240,15 @@ fun ReportsScreen(vm: BudgetViewModel, padding: PaddingValues) {
                                 Text(s.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
                                     "${s.count} · ${Fmt.percent(s.share)}",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(money(s.sum), fontWeight = FontWeight.SemiBold, color = if (showIncome) incomeColor else expenseColor)
+                            Text(
+                                money(s.sum),
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (showIncome) incomeColor else MaterialTheme.colorScheme.onSurface
+                            )
                             Spacer(Modifier.width(4.dp))
                             Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f))
                         }

@@ -189,7 +189,7 @@ internal fun HomeInstallmentsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = AppRadius.cardShape,
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = Sheet.cardBorder(),

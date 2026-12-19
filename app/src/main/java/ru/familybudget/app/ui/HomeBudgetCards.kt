@@ -74,10 +74,11 @@ internal fun SpendingStructureCard(
     }
 
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = AppRadius.cardShape,
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, Sheet.border()),
+        border = Sheet.cardBorder(),
+        shadowElevation = Sheet.cardElevation(),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -334,7 +335,7 @@ internal fun TimelineAndBillsCard(
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = AppRadius.cardShape,
         color = Sheet.glass(),
         contentColor = MaterialTheme.colorScheme.onSurface,
         border = Sheet.cardBorder(),
@@ -351,9 +352,9 @@ internal fun TimelineAndBillsCard(
             ) {
                 Column(Modifier.weight(1f)) {
                     Text(
-                        if (mandatory.isNotEmpty()) "Платежи в этом месяце ($paidBillsCount/${mandatory.size})"
+                        if (mandatory.isNotEmpty()) "Обязательные платежи ($paidBillsCount/${mandatory.size})"
                         else "Календарь платежей",
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
                     if (mandatory.isNotEmpty()) {
@@ -366,7 +367,7 @@ internal fun TimelineAndBillsCard(
                     }
                 }
                 Text(
-                    if (billsOpen) "Свернуть ▴" else "Развернуть ▾",
+                    if (billsOpen) "Свернуть ▴" else "Показать ▾",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -402,7 +403,7 @@ internal fun TimelineAndBillsCard(
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                     vm.toggleMandatory(m, ym, !isPaid)
                                 }
-                                .padding(vertical = 4.dp, horizontal = 2.dp),
+                                .padding(vertical = 5.dp, horizontal = 2.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -432,12 +433,12 @@ internal fun TimelineAndBillsCard(
                                         )
                                         urgency?.let { (badgeText, badgeColor) ->
                                             Surface(
-                                                shape = RoundedCornerShape(50),
-                                                color = badgeColor.copy(alpha = 0.16f)
+                                                shape = AppRadius.pillShape,
+                                                color = badgeColor.copy(alpha = 0.14f)
                                             ) {
                                                 Text(
                                                     badgeText,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = badgeColor,
@@ -457,7 +458,11 @@ internal fun TimelineAndBillsCard(
                                 "−${money(m.amountCents, false)}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (isPaid) MaterialTheme.colorScheme.onSurfaceVariant else expenseColor
+                                color = when {
+                                    isPaid -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    urgency?.first == "Просрочено" -> expenseColor
+                                    else -> MaterialTheme.colorScheme.onSurface
+                                }
                             )
                         }
                     }
